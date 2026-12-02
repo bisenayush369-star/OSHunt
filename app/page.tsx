@@ -532,7 +532,7 @@ type FeatureRowProps = {
   title: string
   description: string
   points: string[]
-  visual: React.ReactNode
+  visual: React.ReactElement<{ className?: string; style?: React.CSSProperties; ref?: React.Ref<HTMLDivElement> }>
 }
 
 const FeatureRow = ({ id, glow, reverse = false, eyebrow, eyebrowColor, title, description, points, visual }: FeatureRowProps) => (
@@ -876,7 +876,6 @@ const CareerHubSection = () => {
                 </div>
               </Reveal>
             ))}
-
           </div>
 
           <Reveal>

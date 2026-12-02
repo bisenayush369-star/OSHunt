@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Eye, EyeOff, Heart } from "lucide-react";
 import { ADMIN_PATHS, GATE_ERRORS, type GateRequest, type GateResponse } from "@/components/lib/admin/contract";
 import { AdminApiError, adminFetch } from "./api";
-import { Button, Field, Input, Notice } from "./kit";
+import { Button, Field, Input, Notice, Panel } from "./kit";
 import { AdminRoot } from "./scope";
 
 /**
@@ -56,14 +56,16 @@ export function LoginForm() {
     <AdminRoot>
       <main id="main" className="grid min-h-dvh place-items-center px-4 py-10">
         <div className="w-full max-w-[380px]">
-          <div className="osa-panel p-5 sm:p-6">
+          <Panel className="p-5 sm:p-6">
             <div className="mb-5 flex items-center gap-3">
-              <span className="grid size-10 flex-none place-items-center rounded-full border border-[var(--osa-lime-line)] bg-[var(--osa-lime-soft)]">
-                <Heart className="size-4 text-[var(--osa-lime)]" fill="currentColor" aria-hidden />
+              <span className="grid size-10 flex-none place-items-center rounded-full border border-[color:var(--osa-lime-line)] bg-[color:var(--osa-lime-soft)]">
+                <Heart className="size-4 text-[color:var(--osa-lime)]" fill="currentColor" aria-hidden />
               </span>
               <div className="min-w-0">
-                <h1 className="text-[18px] font-semibold leading-tight">Owner sign-in</h1>
-                <p className="osa-prompt mt-1 text-[12px]">osh auth --owner</p>
+                <h1 className="text-[18px] font-medium leading-tight">Owner sign-in</h1>
+                <p className="osa-mono osa-faint mt-1 text-[12px]">
+                  <span style={{ color: "var(--osa-lime)" }}>$</span> osh auth --owner
+                </p>
               </div>
             </div>
 
@@ -88,9 +90,11 @@ export function LoginForm() {
                   title={problem.message}
                   action={
                     expired ? (
-                      <Link href="/" prefetch={false} className="osa-btn osa-btn--sm">
-                        Back to OSHunt
-                      </Link>
+                      <Button size="sm" asChild>
+                        <Link href="/" prefetch={false}>
+                          Back to OSHunt
+                        </Link>
+                      </Button>
                     ) : undefined
                   }
                 />
@@ -100,8 +104,8 @@ export function LoginForm() {
                 Sign in
               </Button>
             </form>
-          </div>
-          <p className="osa-faint mt-4 text-center text-[12px]">Sessions last 2 hours.</p>
+          </Panel>
+          <p className="osa-faint mt-4 text-center text-[12px]">Sessions last 2 hours</p>
         </div>
       </main>
     </AdminRoot>

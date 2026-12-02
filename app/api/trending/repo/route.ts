@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 import { GithubApiError, NeedsGithubConnectError, createGithubClient, type GithubClient } from "@/components/lib/github"
 import { readReadme } from "@/components/lib/readme-insight"
+import { detectStack, pickManifests } from "@/components/lib/stack-insight"
 import { checkRateLimit } from "@/components/lib/ratelimit"
 import { canAffordUsage, consumeQuota } from "@/components/lib/quota"
 
@@ -11,13 +12,14 @@ export const maxDuration = 30
 // (the usage log counts every one of them); raise this if the allowance should reflect that more closely.
 const DETAILS_COST = 1
 
-// Details load in two calls so the panel can show the facts, README and issues at once and the charts when they arrive:
+// Details load in three calls so the panel can show the facts, README and issues at once and the rest as it arrives:
 //   core    repository, README, languages, issues, contributors, latest release
 //   history star history and weekly commit activity (the slow part: GitHub counts stars page by page)
+//   extra   community health, releases, recent commits, pull requests, how fast issues close, and the tech stack
 const querySchema = z.object({
   owner: z.string().regex(/^[A-Za-z0-9._-]{1,100}$/),
   repo: z.string().regex(/^[A-Za-z0-9._-]{1,100}$/),
-  part: z.enum(["core", "history"]).default("core"),
+  part: z.enum(["core", "history", "extra"]).default("core"),
 })
 
 // ─── Reading GitHub's answers safely ───────────────────────────────────────
@@ -77,7 +79,8 @@ async function loadCore(gh: GithubClient, path: string) {
     try {
       return await run()
     } catch (err) {
-      if (err instanceof NeedsGithubConnectError) throw err
+      // A rate limit would fail every call that follows, so it is reported as one clear error, not as several gaps.
+      if (err instanceof NeedsGithubConnectError || (err instanceof GithubApiError && err.rateLimited)) throw err
       partial.push(name)
       return fallback
     }
@@ -278,13 +281,181 @@ async function loadHistory(gh: GithubClient, path: string) {
     try {
       return await run()
     } catch (err) {
-      if (err instanceof NeedsGithubConnectError) throw err
+      if (err instanceof NeedsGithubConnectError || (err instanceof GithubApiError && err.rateLimited)) throw err
       partial.push(name)
       return null
     }
   }
   const [starHistory, commitActivity] = await Promise.all([soft("stars", () => starHistoryOf(gh, path, stars, createdAt)), soft("commits", () => commitActivityOf(gh, path))])
   return { starHistory, commitActivity, partial }
+}
+
+// ─── extra ─────────────────────────────────────────────────────────────────
+
+const DAY = 86_400_000
+const median = (values: number[]) => {
+  if (values.length === 0) return null
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return Math.round((sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2) * 10) / 10
+}
+// With `per_page=1`, the page number of the "last" link is the number of items.
+const lastPage = (res: Response) => {
+  const m = /[?&]page=(\d+)[^>]*>;\s*rel="last"/.exec(res.headers.get("link") ?? "")
+  return m ? Number(m[1]) : null
+}
+const spanDays = (from: unknown, to: unknown) => (Date.parse(iso(to)) - Date.parse(iso(from))) / DAY
+
+async function loadExtra(gh: GithubClient, path: string) {
+  const partial: string[] = []
+  const soft = async <T,>(name: string, run: () => Promise<T>, fallback: T): Promise<T> => {
+    try {
+      return await run()
+    } catch (err) {
+      // A rate limit would fail every call that follows, so it is reported as one clear error, not as several gaps.
+      if (err instanceof NeedsGithubConnectError || (err instanceof GithubApiError && err.rateLimited)) throw err
+      partial.push(name)
+      return fallback
+    }
+  }
+  const nonNull = <T,>(v: T | null): v is T => v !== null
+
+  const [community, releases, commits, openPulls, closedPulls, closedIssues, contributorsCount, workflows, stack] = await Promise.all([
+    soft(
+      "community",
+      async () => {
+        const data = obj(await read(gh, `/repos/${path}/community/profile`, "/repos/{repo}/community/profile", { emptyOn: [404] }))
+        if (Object.keys(data).length === 0) return null
+        const files = obj(data.files)
+        const has = (key: string) => Object.keys(obj(files[key])).length > 0
+        return {
+          health: Math.min(100, Math.max(0, num(data.health_percentage))),
+          files: { readme: has("readme"), license: has("license"), codeOfConduct: has("code_of_conduct") || has("code_of_conduct_file"), contributing: has("contributing"), issueTemplate: has("issue_template"), pullRequestTemplate: has("pull_request_template") },
+        }
+      },
+      null
+    ),
+    soft(
+      "releases",
+      async () => {
+        const data = await read(gh, `/repos/${path}/releases?per_page=6`, "/repos/{repo}/releases", { emptyOn: [404] })
+        return (Array.isArray(data) ? data : [])
+          .map(raw => {
+            const r = obj(raw)
+            const url = str(r.html_url, 300)
+            if (!r.tag_name || r.draft === true || !url.startsWith("https://github.com/")) return null
+            return { tag: str(r.tag_name, 80), name: str(r.name, 120), publishedAt: iso(r.published_at) || iso(r.created_at), url, prerelease: r.prerelease === true }
+          })
+          .filter(nonNull)
+          .slice(0, 6)
+      },
+      [] as { tag: string; name: string; publishedAt: string; url: string; prerelease: boolean }[]
+    ),
+    soft(
+      "commits",
+      async () => {
+        const data = await read(gh, `/repos/${path}/commits?per_page=8`, "/repos/{repo}/commits", { emptyOn: [404, 409] }) // 409: an empty repository
+        return (Array.isArray(data) ? data : [])
+          .map(raw => {
+            const c = obj(raw)
+            const commit = obj(c.commit)
+            const by = obj(commit.author)
+            const url = str(c.html_url, 300)
+            const sha = str(c.sha, 40)
+            if (!sha || !url.startsWith("https://github.com/")) return null
+            return { sha: sha.slice(0, 7), message: str(commit.message, 300).split("\n")[0].trim(), author: str(by.name, 80), login: login(obj(c.author).login), avatarUrl: avatar(obj(c.author).avatar_url), date: iso(by.date), url }
+          })
+          .filter(nonNull)
+          .slice(0, 8)
+      },
+      [] as { sha: string; message: string; author: string; login: string; avatarUrl: string; date: string; url: string }[]
+    ),
+    soft(
+      "pulls",
+      async () => {
+        const res = await gh.get(`/repos/${path}/pulls?state=open&per_page=1`, { label: "/repos/{repo}/pulls" })
+        if (res.status === 404) return null
+        if (!res.ok) throw await gh.fail(res, "pulls")
+        const rows = await res.json().catch(() => null)
+        return lastPage(res) ?? (Array.isArray(rows) ? rows.length : 0)
+      },
+      null as number | null
+    ),
+    soft(
+      "pulls",
+      async () => {
+        const data = await read(gh, `/repos/${path}/pulls?state=closed&sort=updated&direction=desc&per_page=30`, "/repos/{repo}/pulls", { emptyOn: [404] })
+        const rows = Array.isArray(data) ? data : []
+        if (rows.length === 0) return null
+        const merged = rows.filter(r => iso(obj(r).merged_at))
+        const days = merged.map(r => spanDays(obj(r).created_at, obj(r).merged_at)).filter(d => Number.isFinite(d) && d >= 0)
+        return { sample: rows.length, merged: merged.length, medianDays: median(days) }
+      },
+      null as { sample: number; merged: number; medianDays: number | null } | null
+    ),
+    soft(
+      "closed issues",
+      async () => {
+        const data = await read(gh, `/repos/${path}/issues?state=closed&sort=updated&direction=desc&per_page=30`, "/repos/{repo}/issues", { emptyOn: [404, 410] })
+        const rows = (Array.isArray(data) ? data : []).filter(r => !obj(r).pull_request)
+        if (rows.length === 0) return null
+        const days = rows.map(r => spanDays(obj(r).created_at, obj(r).closed_at)).filter(d => Number.isFinite(d) && d >= 0)
+        return { sample: rows.length, medianDays: median(days) }
+      },
+      null as { sample: number; medianDays: number | null } | null
+    ),
+    soft(
+      "contributors",
+      async () => {
+        const res = await gh.get(`/repos/${path}/contributors?per_page=1&anon=1`, { label: "/repos/{repo}/contributors" })
+        if (res.status === 204 || res.status === 404) return 0
+        if (!res.ok) throw await gh.fail(res, "contributors")
+        const rows = await res.json().catch(() => null)
+        return lastPage(res) ?? (Array.isArray(rows) ? rows.length : 0)
+      },
+      null as number | null
+    ),
+    soft(
+      "workflows",
+      async () => {
+        const data = await read(gh, `/repos/${path}/contents/.github/workflows`, "/repos/{repo}/contents/workflows", { emptyOn: [404] })
+        return (Array.isArray(data) ? data : []).filter(f => /\.ya?ml$/i.test(str(obj(f).name, 100))).length
+      },
+      0
+    ),
+    soft(
+      "files",
+      async () => {
+        const data = await read(gh, `/repos/${path}/contents`, "/repos/{repo}/contents", { emptyOn: [404] })
+        const names = (Array.isArray(data) ? data : []).map(f => str(obj(f).name, 100)).filter(Boolean).slice(0, 400)
+        // The manifests are read raw. One that cannot be read is skipped; the root file names still count.
+        const texts: Record<string, string> = {}
+        await Promise.all(
+          pickManifests(names).map(async name => {
+            try {
+              const res = await gh.get(`/repos/${path}/contents/${encodeURIComponent(name)}`, { label: "/repos/{repo}/contents/{file}", accept: "application/vnd.github.raw+json" })
+              if (res.ok) texts[name] = (await res.text()).slice(0, 200_000)
+            } catch (err) {
+              if (err instanceof NeedsGithubConnectError) throw err
+            }
+          })
+        )
+        return { items: detectStack(names, texts), manifests: Object.keys(texts) }
+      },
+      { items: [], manifests: [] } as { items: ReturnType<typeof detectStack>; manifests: string[] }
+    ),
+  ])
+
+  return {
+    community,
+    releases,
+    commits,
+    pulls: { open: openPulls, closed: closedPulls },
+    issueFlow: closedIssues,
+    contributorsCount,
+    stack: { ...stack, workflows },
+    partial: [...new Set(partial)],
+  }
 }
 
 // ─── Route ─────────────────────────────────────────────────────────────────
@@ -319,7 +490,7 @@ export async function GET(req: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: "Invalid query parameters." }, { status: 400 })
   const { owner, repo, part } = parsed.data
 
-  const limited = await checkRateLimit(`trending-repo:${getClientIp(req)}`, { limit: 8, windowMs: 10_000 })
+  const limited = await checkRateLimit(`trending-repo:${getClientIp(req)}`, { limit: 12, windowMs: 10_000 })
   if (!limited.success) {
     return NextResponse.json({ error: "Too many requests. Please try again shortly." }, { status: 429, headers: { "Retry-After": String(limited.retryAfter || 10) } })
   }
@@ -342,7 +513,7 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    const data = part === "core" ? await loadCore(gh, path) : await loadHistory(gh, path)
+    const data = part === "core" ? await loadCore(gh, path) : part === "history" ? await loadHistory(gh, path) : await loadExtra(gh, path)
 
     if (charge && gh.userId) {
       try {

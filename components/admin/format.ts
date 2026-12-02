@@ -131,20 +131,6 @@ export function hash32(text: string): number {
   return h >>> 0;
 }
 
-/** Evenly thins a series to at most `max` points (average per slot) so a sparkline stays readable. */
-export function thin(values: readonly number[], max: number): number[] {
-  if (values.length <= max) return [...values];
-  const out: number[] = [];
-  const step = values.length / max;
-  for (let i = 0; i < max; i++) {
-    const from = Math.floor(i * step);
-    const to = Math.max(from + 1, Math.floor((i + 1) * step));
-    const slice = values.slice(from, to);
-    out.push(slice.reduce((a, b) => a + b, 0) / slice.length);
-  }
-  return out;
-}
-
 /**
  * Axis ticks on round numbers: 0, 5, 10, 15 instead of 0, 7, 13, 20. Starts at 0, covers `max`, never fewer than 4
  * (so a day with one signup does not fill the chart) and never more than `maxIntervals` gaps.

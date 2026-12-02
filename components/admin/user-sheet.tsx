@@ -12,8 +12,8 @@ import {
 } from "@/components/lib/admin/contract";
 import type { UserSheetProps } from "./types";
 import { AdminApiError } from "./api";
-import { Avatar, Button, Chip, Confirm, Drawer, DrawerClose, Input, Notice, Skeleton } from "./kit";
-import { ago, cx, dateTime, humanize, num, shortDate } from "./format";
+import { Avatar, Button, Chip, Confirm, Drawer, DrawerClose, Field, Input, Notice, Skeleton } from "./kit";
+import { ago, dateTime, humanize, num, shortDate } from "./format";
 import { useUserDetail } from "./use-user-detail";
 
 /**
@@ -40,21 +40,21 @@ function eventName(type: string): string {
 
 function Fact({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: React.ReactNode }) {
   return (
-    <div className="min-w-0 rounded-[10px] border border-[var(--osa-line)] bg-[var(--osa-panel)] p-3">
-      <dt className="osa-eyebrow flex items-center gap-1.5">
-        <Icon className="size-3.5" aria-hidden />
+    <div className="min-w-0 rounded-xl border border-[color:var(--osa-line)] bg-[color:var(--osa-panel)] p-3">
+      <dt className="osa-eyebrow flex items-center gap-2">
+        <Icon className="size-4" aria-hidden />
         {label}
       </dt>
-      <dd className="mt-1.5 min-w-0 text-[13px]">{children}</dd>
+      <dd className="mt-2 min-w-0 text-[13px]">{children}</dd>
     </div>
   );
 }
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
-    <section className="border-t border-[var(--osa-line)] px-4 py-4 sm:px-5">
+    <section className="border-t border-[color:var(--osa-line)] px-4 py-4 sm:px-5">
       <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h3 className="text-[13px] font-semibold">{title}</h3>
+        <h3 className="text-[13px] font-medium">{title}</h3>
         {hint ? <span className="osa-faint text-[12px]">{hint}</span> : null}
       </div>
       {children}
@@ -63,8 +63,8 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 }
 
 function GithubBlock({ github, username }: { github: NonNullable<ReturnType<typeof useUserDetail>["detail"]>["github"]; username: string | null }) {
-  if (!username) return <p className="osa-muted text-[13px]">No GitHub username on this account.</p>;
-  if (github === null) return <p className="osa-muted text-[13px]">No GitHub data yet.</p>;
+  if (!username) return <p className="osa-muted text-[13px]">No GitHub username on this account</p>;
+  if (github === null) return <p className="osa-muted text-[13px]">No GitHub data yet</p>;
   if (isGitHubError(github)) {
     return (
       <Notice tone="warn" title="GitHub data unavailable">
@@ -78,9 +78,9 @@ function GithubBlock({ github, username }: { github: NonNullable<ReturnType<type
       <div className="flex items-center gap-3">
         <Avatar name={g.login} src={g.avatar} size={40} />
         <div className="min-w-0 flex-1">
-          <a href={safeGithubUrl(g.url, g.login)} target="_blank" rel="noopener noreferrer" className="osa-mono inline-flex max-w-full items-center gap-1.5 font-medium underline decoration-[var(--osa-line-strong)] underline-offset-4 hover:decoration-[var(--osa-lime)]">
+          <a href={safeGithubUrl(g.url, g.login)} target="_blank" rel="noopener noreferrer" className="osa-mono inline-flex max-w-full items-center gap-2 font-medium underline decoration-[color:var(--osa-line-strong)] underline-offset-4 hover:decoration-[color:var(--osa-lime)]">
             <span className="osa-truncate">{g.login}</span>
-            <ExternalLink className="size-3.5 flex-none" aria-hidden />
+            <ExternalLink className="size-4 flex-none" aria-hidden />
             <span className="sr-only">(opens GitHub in a new tab)</span>
           </a>
           <p className="osa-faint text-[12px]">On GitHub since {shortDate(g.createdAt)}</p>
@@ -96,8 +96,8 @@ function GithubBlock({ github, username }: { github: NonNullable<ReturnType<type
       </dl>
       {g.events.length > 0 ? (
         <div>
-          <p className="osa-eyebrow mb-1.5">Recent public events</p>
-          <ul className="grid gap-1.5 text-[13px]">
+          <p className="osa-eyebrow mb-2">Recent public events</p>
+          <ul className="grid gap-2 text-[13px]">
             {g.events.slice(0, 6).map((e) => (
               <li key={e.id} className="flex items-baseline justify-between gap-3">
                 <span className="min-w-0">
@@ -110,19 +110,19 @@ function GithubBlock({ github, username }: { github: NonNullable<ReturnType<type
           </ul>
         </div>
       ) : (
-        <p className="osa-faint text-[12px]">No public events lately.</p>
+        <p className="osa-faint text-[12px]">No public events lately</p>
       )}
     </div>
   );
 }
 
 function ActivityList({ items, now }: { items: AdminActivity[]; now: number }) {
-  if (items.length === 0) return <p className="osa-muted text-[13px]">This account has not done anything yet.</p>;
+  if (items.length === 0) return <p className="osa-muted text-[13px]">This account has not done anything yet</p>;
   return (
     <ol className="grid gap-0">
       {items.map((a) => (
-        <li key={a.id} className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-3 border-b border-[var(--osa-line)] py-2 last:border-b-0">
-          <span className={cx("osa-dot translate-y-[1px]", a.action.startsWith("admin_") && "!bg-[var(--osa-warn)]")} aria-hidden />
+        <li key={a.id} className="grid grid-cols-[auto_1fr_auto] items-baseline gap-x-3 border-b border-[color:var(--osa-line)] py-2 last:border-b-0">
+          <span className="osa-dot self-center" style={a.action.startsWith("admin_") ? ({ "--dot": "var(--osa-warn)" } as React.CSSProperties) : undefined} aria-hidden />
           <span className="min-w-0 text-[13px]">
             {humanize(a.action)}
             {a.detail ? <span className="osa-faint osa-truncate block text-[12px]">{a.detail}</span> : null}
@@ -167,14 +167,14 @@ export function UserSheet({ userId, listUser, side, now, onClose, onBlock }: Use
   return (
     <>
       <Drawer open={userId !== null} onOpenChange={(open) => !open && onClose()} side={side} title={title} description="Account details, GitHub data, this account's own activity, and the block switch.">
-        <header className="flex items-start gap-3 border-b border-[var(--osa-line)] p-4 sm:p-5">
+        <header className="flex items-start gap-3 border-b border-[color:var(--osa-line)] p-4 sm:p-5">
           {user ? <Avatar name={user.name || user.email} size={44} /> : <Skeleton w={44} h={44} radius={999} />}
           <div className="min-w-0 flex-1">
             {user ? (
               <>
-                <p className="osa-truncate text-[17px] font-semibold leading-snug">{user.name || "Unnamed account"}</p>
+                <p className="osa-truncate text-[16px] font-medium leading-snug">{user.name || "Unnamed account"}</p>
                 <p className="osa-truncate osa-muted text-[13px]">{user.email}</p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
+                <div className="mt-2 flex flex-wrap gap-2">
                   {user.blocked ? (
                     <Chip tone="bad" icon={Ban}>
                       Blocked
@@ -193,7 +193,7 @@ export function UserSheet({ userId, listUser, side, now, onClose, onBlock }: Use
                 </div>
               </>
             ) : error ? (
-              <p className="text-[13px] text-[var(--osa-bad-text)]">{error}</p>
+              <p className="text-[13px] text-[color:var(--osa-bad-text)]">{error}</p>
             ) : (
               <div className="grid gap-2">
                 <Skeleton w="50%" h={16} />
@@ -264,7 +264,7 @@ export function UserSheet({ userId, listUser, side, now, onClose, onBlock }: Use
         </div>
 
         {user ? (
-          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--osa-line)] p-4 sm:px-5">
+          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--osa-line)] p-4 sm:px-5">
             <p className="osa-faint max-w-[30ch] text-[12px]">{user.blocked ? "Unblocking lets them use OSHunt again." : "Blocking signs them out of OSHunt features until you unblock."}</p>
             {user.blocked ? (
               <Button variant="primary" onClick={() => setAskBlock("unblock")}>
@@ -296,14 +296,11 @@ export function UserSheet({ userId, listUser, side, now, onClose, onBlock }: Use
         onConfirm={() => void submit()}
       >
         <div className="grid gap-3">
-          <div>
-            <label htmlFor="osa-block-reason" className="osa-label">
-              Reason {askBlock === "block" ? "(optional)" : "(optional note)"}
-            </label>
-            <Input id="osa-block-reason" value={reason} maxLength={BLOCK_REASON_MAX} onChange={(e) => setReason(e.target.value)} placeholder="Why? Only you will see this" autoComplete="off" />
-          </div>
+          <Field label={`Reason ${askBlock === "block" ? "(optional)" : "(optional note)"}`}>
+            {(field) => <Input {...field} value={reason} maxLength={BLOCK_REASON_MAX} onChange={(e) => setReason(e.target.value)} placeholder="Why? Only you will see this" autoComplete="off" />}
+          </Field>
           {askBlock === "block" ? (
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Common reasons">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Common reasons">
               {BLOCK_REASON_PRESETS.map((p) => (
                 <Button key={p} size="sm" variant={reason === p ? "primary" : "default"} aria-pressed={reason === p} onClick={() => setReason(p)}>
                   {p}

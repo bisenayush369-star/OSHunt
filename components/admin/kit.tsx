@@ -1,14 +1,26 @@
 "use client";
 
 import * as React from "react";
-import { AlertDialog, Avatar as AvatarPrimitive, Dialog, VisuallyHidden } from "radix-ui";
 import { CircleAlert, Info, LoaderCircle, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/admin/ui/alert";
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/admin/ui/alert-dialog";
+import { Avatar as UiAvatar, AvatarFallback, AvatarImage } from "@/components/admin/ui/avatar";
+import { Badge } from "@/components/admin/ui/badge";
+import { Button as UiButton } from "@/components/admin/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/admin/ui/card";
+import { Input as UiInput } from "@/components/admin/ui/input";
+import { Kbd as UiKbd } from "@/components/admin/ui/kbd";
+import { Label } from "@/components/admin/ui/label";
+import { Progress } from "@/components/admin/ui/progress";
+import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/admin/ui/sheet";
+import { Skeleton as UiSkeleton } from "@/components/admin/ui/skeleton";
+import { ToggleGroup, ToggleGroupItem } from "@/components/admin/ui/toggle-group";
 import { cx, initials } from "./format";
 
 /**
- * The admin's small component kit. shadcn/ui patterns (Radix primitives, composable parts, `cn`, data
- * attributes) owned by the admin, styled by the tokens in app/admin/admin.css. See /design.md.
- * Nothing in here fetches data or knows about accounts or providers.
+ * The admin's domain layer on top of shadcn/ui (components/admin/ui, copies of the new-york-v4 source whose colour
+ * classes read the scoped variables in app/admin/admin.css). It keeps the names the screens already use and adds the
+ * admin's looks: tones, loading state, sizes. Nothing in here fetches data or knows about accounts or providers.
  */
 
 /* ── Button ─────────────────────────────────────────────────────────────── */
@@ -20,27 +32,45 @@ export type ButtonProps = React.ComponentProps<"button"> & {
   size?: "md" | "sm" | "icon";
   /** Shows a spinner, sets aria-busy and ignores clicks. The label stays so the width does not jump. */
   loading?: boolean;
+  /** Render the single child (a link) with the button's look instead of a <button>. */
+  asChild?: boolean;
 };
 
-export function Button({ variant = "default", size = "md", loading = false, className, children, disabled, type = "button", ...rest }: ButtonProps) {
+const BUTTON_LOOK: Record<ButtonVariant, { variant: "default" | "outline" | "ghost" | "destructive"; className: string }> = {
+  default: { variant: "outline", className: "border-[color:var(--osa-line-strong)] bg-transparent text-[color:var(--osa-ink)] hover:bg-[color:var(--osa-raised)]" },
+  primary: { variant: "default", className: "hover:bg-[color:#bcff6a]" },
+  ghost: { variant: "ghost", className: "text-[color:var(--osa-ink-2)] hover:bg-[color:rgba(255,255,255,0.05)] hover:text-[color:var(--osa-ink)]" },
+  danger: { variant: "outline", className: "border-[color:rgba(208,59,59,0.5)] bg-transparent text-[color:var(--osa-bad-text)] hover:bg-[color:rgba(208,59,59,0.12)]" },
+  "danger-solid": { variant: "destructive", className: "bg-[color:var(--osa-bad)] text-white hover:bg-[color:#e04a4a]" },
+};
+
+const BUTTON_SIZE = {
+  md: "h-10 rounded-xl px-4 [@media(pointer:coarse)]:min-h-11",
+  sm: "h-8 rounded-[10px] px-3 text-[13px] [@media(pointer:coarse)]:min-h-10",
+  icon: "size-10 rounded-xl p-0 [@media(pointer:coarse)]:size-11",
+} as const;
+
+export function Button({ variant = "default", size = "md", loading = false, asChild = false, className, children, disabled, type = "button", ...rest }: ButtonProps) {
+  const look = BUTTON_LOOK[variant];
   return (
-    <button
-      type={type}
-      data-slot="button"
+    <UiButton
+      asChild={asChild}
+      type={asChild ? undefined : type}
+      variant={look.variant}
       aria-busy={loading || undefined}
-      disabled={disabled || loading}
-      className={cx(
-        "osa-btn",
-        variant !== "default" && `osa-btn--${variant}`,
-        size === "sm" && "osa-btn--sm",
-        size === "icon" && "osa-btn--icon",
-        className,
-      )}
+      disabled={asChild ? undefined : disabled || loading}
+      className={cx("gap-2 font-medium shadow-none", BUTTON_SIZE[size], look.className, className)}
       {...rest}
     >
-      {loading ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
-      {children}
-    </button>
+      {asChild ? (
+        children
+      ) : (
+        <>
+          {loading ? <LoaderCircle className="animate-spin" aria-hidden /> : null}
+          {children}
+        </>
+      )}
+    </UiButton>
   );
 }
 
@@ -51,10 +81,19 @@ export type Tone = "neutral" | "lime" | "good" | "warn" | "serious" | "bad" | "m
 /** Status is never colour alone: pass an icon and the chip always carries words. */
 export function Chip({ tone = "neutral", icon: Icon, children, className, title }: { tone?: Tone; icon?: LucideIcon; children: React.ReactNode; className?: string; title?: string }) {
   return (
-    <span className={cx("osa-chip", tone !== "neutral" && `osa-chip--${tone}`, className)} title={title}>
-      {Icon ? <Icon aria-hidden /> : null}
+    <Badge
+      variant="outline"
+      title={title}
+      className={cx(
+        "osa-chip min-h-6 gap-1.5 border-[color:color-mix(in_srgb,var(--chip)_38%,transparent)] bg-[color:color-mix(in_srgb,var(--chip)_12%,transparent)] px-2 py-0.5 leading-[1.2] text-[color:var(--chip)]",
+        tone !== "neutral" && `osa-chip--${tone}`,
+        className,
+      )}
+    >
+      {/* 12px: the shadcn Badge sizes a direct child icon itself and that rule outranks a size class. */}
+      {Icon ? <Icon aria-hidden className="size-3" /> : null}
       {children}
-    </span>
+    </Badge>
   );
 }
 
@@ -68,133 +107,76 @@ export function Count({ n, label }: { n: number; label: string }) {
   );
 }
 
-/* ── Segmented control (radio semantics, arrow keys) ────────────────────── */
+/* ── Segmented control (shadcn ToggleGroup, single choice) ──────────────── */
 
 export type SegmentOption<T extends string> = { value: T; label: React.ReactNode; title?: string; disabled?: boolean };
 
-export function Segmented<T extends string>({ value, onChange, options, label, mono = false, className }: { value: T; onChange: (value: T) => void; options: readonly SegmentOption<T>[]; label: string; mono?: boolean; className?: string }) {
-  const refs = React.useRef<Array<HTMLButtonElement | null>>([]);
-
-  const move = (from: number, step: 1 | -1) => {
-    for (let i = 1; i <= options.length; i++) {
-      const idx = (from + step * i + options.length * i) % options.length;
-      if (!options[idx]!.disabled) {
-        onChange(options[idx]!.value);
-        refs.current[idx]?.focus();
-        return;
-      }
-    }
-  };
-
+/**
+ * One choice out of a few. "range" is the big switch under a page title (the selected option is filled lime);
+ * "quiet" is for the secondary switches (one surface step, the label stays white).
+ */
+export function Segmented<T extends string>({ value, onChange, options, label, mono = false, variant = "quiet", className }: { value: T; onChange: (value: T) => void; options: readonly SegmentOption<T>[]; label: string; mono?: boolean; variant?: "range" | "quiet"; className?: string }) {
+  const range = variant === "range";
   return (
-    <div role="radiogroup" aria-label={label} className={cx("osa-seg", mono && "osa-seg--mono", className)}>
-      {options.map((o, i) => {
-        const selected = o.value === value;
-        return (
-          <button
-            key={o.value}
-            ref={(el) => {
-              refs.current[i] = el;
-            }}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            tabIndex={selected ? 0 : -1}
-            disabled={o.disabled}
-            title={o.title}
-            onClick={() => onChange(o.value)}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowRight" || e.key === "ArrowDown") {
-                e.preventDefault();
-                move(i, 1);
-              } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
-                e.preventDefault();
-                move(i, -1);
-              }
-            }}
-          >
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
+    <ToggleGroup
+      type="single"
+      value={value}
+      // Pressing the selected option would clear a single-choice group; the screens always need one value.
+      onValueChange={(next) => {
+        if (next) onChange(next as T);
+      }}
+      aria-label={label}
+      spacing={0.5}
+      className={cx("max-w-full rounded-xl border border-[color:var(--osa-line)] bg-[color:rgba(255,255,255,0.035)] p-[3px] shadow-none", range && "osa-range", className)}
+    >
+      {options.map((o) => (
+        <ToggleGroupItem
+          key={o.value}
+          value={o.value}
+          disabled={o.disabled}
+          title={o.title}
+          className={cx(
+            "h-8 min-w-10 rounded-[9px] px-3 text-[13px] font-medium text-[color:var(--osa-ink-2)] shadow-none hover:bg-transparent hover:text-[color:var(--osa-ink)] [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:min-w-11",
+            "data-[state=on]:bg-[color:rgba(255,255,255,0.1)] data-[state=on]:text-[color:var(--osa-ink)] data-[state=on]:shadow-[inset_0_0_0_1px_var(--osa-line-strong)]",
+            range && "h-[38px] min-w-[52px] px-[13px] text-sm data-[state=on]:bg-[color:var(--osa-lime)] data-[state=on]:text-[color:var(--osa-lime-ink)] data-[state=on]:shadow-none data-[state=on]:font-semibold",
+            mono && "font-mono text-xs tracking-[0.02em]",
+          )}
+        >
+          {o.label}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
   );
 }
 
-/* ── Tabs (top navigation) ──────────────────────────────────────────────── */
+/* ── Meter (shadcn Progress) ────────────────────────────────────────────── */
 
-export type TabItem<T extends string> = { value: T; label: string; icon?: LucideIcon; badge?: React.ReactNode };
-
-export function Tabs<T extends string>({ value, onChange, tabs, label, idPrefix }: { value: T; onChange: (value: T) => void; tabs: readonly TabItem<T>[]; label: string; idPrefix: string }) {
-  const refs = React.useRef<Array<HTMLButtonElement | null>>([]);
-  const focusTab = (idx: number) => {
-    const next = (idx + tabs.length) % tabs.length;
-    onChange(tabs[next]!.value);
-    refs.current[next]?.focus();
-  };
-
-  return (
-    <div role="tablist" aria-label={label} className="osa-tabs">
-      {tabs.map((t, i) => {
-        const selected = t.value === value;
-        const Icon = t.icon;
-        return (
-          <button
-            key={t.value}
-            ref={(el) => {
-              refs.current[i] = el;
-            }}
-            id={`${idPrefix}-tab-${t.value}`}
-            role="tab"
-            type="button"
-            aria-selected={selected}
-            aria-controls={`${idPrefix}-panel-${t.value}`}
-            tabIndex={selected ? 0 : -1}
-            className="osa-tab"
-            onClick={() => onChange(t.value)}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowRight") {
-                e.preventDefault();
-                focusTab(i + 1);
-              } else if (e.key === "ArrowLeft") {
-                e.preventDefault();
-                focusTab(i - 1);
-              } else if (e.key === "Home") {
-                e.preventDefault();
-                focusTab(0);
-              } else if (e.key === "End") {
-                e.preventDefault();
-                focusTab(tabs.length - 1);
-              }
-            }}
-          >
-            {Icon ? <Icon className="size-4" aria-hidden /> : null}
-            {t.label}
-            {t.badge}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/* ── Meter ──────────────────────────────────────────────────────────────── */
-
-/** used / max as a bar. Over 100% stays full and turns red; from `warnAt` percent it turns amber. */
+/**
+ * used / max as a bar. Neutral while it is fine, amber from `warnAt` percent, red at 100% (it stays full). The fill is as wide
+ * as the track and is moved with a transform, so the bar animates without animating a width.
+ */
 export function Meter({ value, max, label, warnAt = 80, className }: { value: number; max: number; label: string; warnAt?: number; className?: string }) {
   const pct = max > 0 ? (value / max) * 100 : 0;
-  const tone = pct >= 100 ? "bad" : pct >= warnAt ? "warn" : "lime";
+  const tone = pct >= 100 ? "bad" : pct >= warnAt ? "warn" : null;
+  const shown = Math.min(100, Math.max(pct > 0 ? 2 : 0, pct));
   return (
-    <div className={cx("osa-meter", tone !== "lime" && `osa-meter--${tone}`, className)} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={Math.min(value, max)} aria-valuetext={`${Math.round(pct)}% used`}>
-      <i style={{ width: `${Math.min(100, Math.max(pct > 0 ? 2 : 0, pct))}%` }} />
-    </div>
+    <Progress
+      value={shown}
+      aria-label={label}
+      aria-valuetext={`${Math.round(pct)}% used`}
+      className={cx(
+        "h-2 border border-[color:var(--osa-line)] bg-[color:var(--osa-raised)] [&>[data-slot=progress-indicator]]:bg-[color:var(--fill)] [&>[data-slot=progress-indicator]]:duration-300",
+        tone === "bad" ? "[--fill:var(--osa-bad)]" : tone === "warn" ? "[--fill:var(--osa-warn)]" : "[--fill:var(--osa-ink-3)]",
+        className,
+      )}
+    />
   );
 }
 
 /* ── Skeleton, spinner, empty, notice ───────────────────────────────────── */
 
 export function Skeleton({ w, h = 14, className, radius }: { w?: number | string; h?: number | string; className?: string; radius?: number }) {
-  return <span aria-hidden className={cx("osa-skel", className)} style={{ width: w ?? "100%", height: h, borderRadius: radius }} />;
+  return <UiSkeleton aria-hidden className={cx("bg-[color:var(--osa-raised)]", className)} style={{ width: w ?? "100%", height: h, borderRadius: radius }} />;
 }
 
 export function Spinner({ className }: { className?: string }) {
@@ -214,53 +196,78 @@ export function EmptyState({ icon: Icon, title, children, action, className }: {
 
 const NOTICE_ICON: Record<"bad" | "warn" | "info", LucideIcon> = { bad: CircleAlert, warn: TriangleAlert, info: Info };
 
+/** shadcn Alert with a tone: the border and wash come from one variable, the icon always sits next to words. */
 export function Notice({ tone = "info", title, children, action, className }: { tone?: "bad" | "warn" | "info"; title: string; children?: React.ReactNode; action?: React.ReactNode; className?: string }) {
   const Icon = NOTICE_ICON[tone];
   return (
-    <div role={tone === "bad" ? "alert" : "status"} className={cx("osa-notice", `osa-notice--${tone}`, className)}>
+    <Alert
+      role={tone === "bad" ? "alert" : "status"}
+      className={cx(
+        `osa-notice osa-notice--${tone}`,
+        "rounded-2xl border-[color:color-mix(in_srgb,var(--tone)_40%,transparent)] bg-[color:color-mix(in_srgb,var(--tone)_9%,var(--osa-panel))] px-4 py-3 text-[color:var(--osa-ink)] has-[>svg]:grid-cols-[16px_minmax(0,1fr)] sm:has-[>svg]:grid-cols-[16px_minmax(0,1fr)_auto] [&>svg]:text-[color:var(--tone)]",
+        className,
+      )}
+    >
       <Icon aria-hidden />
-      <div className="min-w-0 flex-1">
-        <p className="font-medium">{title}</p>
-        {children ? <div className="osa-muted mt-0.5 text-[13px]">{children}</div> : null}
-      </div>
-      {action ? <div className="flex-none">{action}</div> : null}
-    </div>
+      <AlertTitle className="line-clamp-none">{title}</AlertTitle>
+      {children ? <AlertDescription className="text-[13px] text-[color:var(--osa-ink-2)]">{children}</AlertDescription> : null}
+      {/* Phones: the button sits under the words (the words need the width). From sm up it sits beside them. */}
+      {action ? <div className="col-start-2 pt-2 sm:col-start-3 sm:row-span-2 sm:row-start-1 sm:self-center sm:pl-3 sm:pt-0">{action}</div> : null}
+    </Alert>
   );
 }
 
-/* ── Panel ──────────────────────────────────────────────────────────────── */
+/* ── Panel (shadcn Card) ────────────────────────────────────────────────── */
 
-export function Panel({ className, children, ...rest }: React.ComponentProps<"section">) {
+/** The card surface as plain classes, for the few clickable cards that must be a <button> (the stat tiles). */
+export const PANEL_SURFACE = "min-w-0 rounded-3xl border border-[color:var(--osa-line)] bg-[color:var(--osa-panel)] text-[color:var(--osa-ink)]";
+
+export function Panel({ className, children, ...rest }: React.ComponentProps<"div">) {
+  const named = rest["aria-labelledby"] || rest["aria-label"];
   return (
-    <section className={cx("osa-panel", className)} {...rest}>
+    <Card role={named ? "region" : undefined} className={cx(PANEL_SURFACE, "gap-0 py-0 shadow-none", className)} {...rest}>
       {children}
-    </section>
+    </Card>
   );
 }
 
+/** Card header: title and a one-line hint on the left, actions on the right. */
 export function PanelHead({ title, hint, actions, id, className }: { title: React.ReactNode; hint?: React.ReactNode; actions?: React.ReactNode; id?: string; className?: string }) {
   return (
-    <header className={cx("osa-panel-head", className)}>
+    <CardHeader className={cx("flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-5 pb-0 pt-5 sm:px-6", className)}>
       <div className="min-w-0">
-        <h2 id={id} className="text-[15px] font-semibold leading-tight">
+        <h2 id={id} className="osa-card-title">
           {title}
         </h2>
-        {hint ? <p className="osa-faint mt-0.5 text-[12px]">{hint}</p> : null}
+        {hint ? <p className="osa-card-note">{hint}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
-    </header>
+    </CardHeader>
   );
+}
+
+export function PanelBody({ className, children }: { className?: string; children: React.ReactNode }) {
+  return <CardContent className={cx("flex min-w-0 flex-1 flex-col px-5 pb-5 pt-3 sm:px-6 sm:pb-6", className)}>{children}</CardContent>;
 }
 
 export function Kbd({ children }: { children: React.ReactNode }) {
-  return <kbd className="osa-kbd">{children}</kbd>;
+  return <UiKbd className="h-6 min-w-6 rounded-md border border-[color:var(--osa-line-strong)] bg-[color:var(--osa-page)] px-1.5 font-mono text-xs font-normal text-[color:var(--osa-ink-2)]">{children}</UiKbd>;
 }
 
 /* ── Field ──────────────────────────────────────────────────────────────── */
 
-export const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(function Input({ className, ...rest }, ref) {
-  return <input ref={ref} data-slot="input" className={cx("osa-input", className)} {...rest} />;
-});
+export function Input({ className, ...rest }: React.ComponentProps<"input">) {
+  return (
+    <UiInput
+      className={cx(
+        // 16px on a phone stops iOS zooming into the field.
+        "h-10 rounded-xl border-[color:var(--osa-line-strong)] bg-[color:var(--osa-page)] px-3 text-base text-[color:var(--osa-ink)] shadow-none placeholder:text-[color:var(--osa-ink-3)] hover:border-[color:rgba(255,255,255,0.24)] md:text-sm [@media(pointer:coarse)]:min-h-11",
+        className,
+      )}
+      {...rest}
+    />
+  );
+}
 
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string | null; children: (props: { id: string; "aria-describedby"?: string; "aria-invalid"?: true }) => React.ReactNode }) {
   const id = React.useId();
@@ -268,12 +275,12 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
   const note = error || hint;
   return (
     <div>
-      <label htmlFor={id} className="osa-label">
+      <Label htmlFor={id} className="mb-2 block text-[13px] font-normal text-[color:var(--osa-ink-2)]">
         {label}
-      </label>
+      </Label>
       {children({ id, "aria-describedby": note ? noteId : undefined, "aria-invalid": error ? true : undefined })}
       {note ? (
-        <p id={noteId} className={cx("mt-1.5 text-[12px]", error ? "text-[var(--osa-bad-text)]" : "osa-faint")}>
+        <p id={noteId} className={cx("mt-2 text-[12px]", error ? "text-[color:var(--osa-bad-text)]" : "osa-faint")}>
           {note}
         </p>
       ) : null}
@@ -285,17 +292,12 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
 
 export function Avatar({ name, src, size = 32 }: { name: string; src?: string | null; size?: number }) {
   return (
-    <AvatarPrimitive.Root
-      data-slot="avatar"
-      aria-hidden="true"
-      className="inline-grid flex-none place-items-center overflow-hidden rounded-full border border-[var(--osa-line-strong)] bg-[var(--osa-raised)]"
-      style={{ width: size, height: size }}
-    >
-      {src ? <AvatarPrimitive.Image src={src} alt="" referrerPolicy="no-referrer" className="size-full object-cover" /> : null}
-      <AvatarPrimitive.Fallback delayMs={src ? 400 : 0} className="osa-mono text-[11px] font-medium text-[var(--osa-ink-2)]" style={{ fontSize: Math.max(10, Math.round(size * 0.36)) }}>
+    <UiAvatar aria-hidden="true" className="flex-none border border-[color:var(--osa-line-strong)] bg-[color:var(--osa-raised)]" style={{ width: size, height: size }}>
+      {src ? <AvatarImage src={src} alt="" referrerPolicy="no-referrer" /> : null}
+      <AvatarFallback delayMs={src ? 400 : 0} className="bg-transparent font-mono font-medium text-[color:var(--osa-ink-2)]" style={{ fontSize: Math.max(10, Math.round(size * 0.36)) }}>
         {initials(name)}
-      </AvatarPrimitive.Fallback>
-    </AvatarPrimitive.Root>
+      </AvatarFallback>
+    </UiAvatar>
   );
 }
 
@@ -323,63 +325,68 @@ export function useRestoreFocus() {
   };
 }
 
-/* ── Drawer: right side panel on wide screens, bottom sheet on phones ───── */
+/* ── Drawer (shadcn Sheet): right side panel on wide screens, bottom sheet on phones ───── */
 
 export function Drawer({ open, onOpenChange, side, title, description, children }: { open: boolean; onOpenChange: (open: boolean) => void; side: "right" | "bottom"; title: string; description: string; children: React.ReactNode }) {
   const focus = useRestoreFocus();
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay data-osa-portal className="osa-overlay" />
-        <Dialog.Content data-osa-portal data-slot="drawer" className={cx("osa-sheet", `osa-sheet--${side}`)} {...focus}>
-          <VisuallyHidden.Root>
-            <Dialog.Title>{title}</Dialog.Title>
-            <Dialog.Description>{description}</Dialog.Description>
-          </VisuallyHidden.Root>
-          {children}
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side={side}
+        showCloseButton={false}
+        data-osa-portal
+        className={cx(
+          "gap-0 border-[color:var(--osa-line-strong)] bg-[color:var(--osa-popover)] p-0 text-[color:var(--osa-ink)] shadow-none data-[state=closed]:duration-200 data-[state=open]:duration-300",
+          side === "right" ? "w-full sm:max-w-[480px]" : "max-h-[min(88dvh,calc(100dvh-24px))] rounded-t-2xl pb-[env(safe-area-inset-bottom)]",
+        )}
+        {...focus}
+      >
+        <SheetHeader className="sr-only p-0">
+          <SheetTitle>{title}</SheetTitle>
+          <SheetDescription>{description}</SheetDescription>
+        </SheetHeader>
+        {children}
+      </SheetContent>
+    </Sheet>
   );
 }
 
 export function DrawerClose({ label = "Close" }: { label?: string }) {
   return (
-    <Dialog.Close asChild>
+    <SheetClose asChild>
       <Button variant="ghost" size="icon" aria-label={label}>
         <X />
       </Button>
-    </Dialog.Close>
+    </SheetClose>
   );
 }
 
-/* ── Confirm dialog (destructive actions always ask) ────────────────────── */
+/* ── Confirm dialog (shadcn AlertDialog; destructive actions always ask) ── */
 
 export function Confirm({ open, onOpenChange, title, description, confirmLabel, cancelLabel = "Cancel", tone = "danger", busy = false, onConfirm, children }: { open: boolean; onOpenChange: (open: boolean) => void; title: string; description: string; confirmLabel: string; cancelLabel?: string; tone?: "danger" | "primary"; busy?: boolean; onConfirm: () => void; children?: React.ReactNode }) {
   const focus = useRestoreFocus();
   return (
-    <AlertDialog.Root open={open} onOpenChange={(next) => (busy ? undefined : onOpenChange(next))}>
-      <AlertDialog.Portal>
-        <AlertDialog.Overlay data-osa-portal className="osa-overlay" />
-        <AlertDialog.Content data-osa-portal className="osa-dialog" {...focus}>
-          <AlertDialog.Title className="text-[17px] font-semibold leading-snug">{title}</AlertDialog.Title>
-          <AlertDialog.Description className="osa-muted mt-1.5 text-[14px]">{description}</AlertDialog.Description>
-          {children ? <div className="mt-4">{children}</div> : null}
-          <div className="mt-5 flex flex-wrap justify-end gap-2">
-            <AlertDialog.Cancel asChild>
-              <Button disabled={busy}>{cancelLabel}</Button>
-            </AlertDialog.Cancel>
-            <Button variant={tone === "danger" ? "danger-solid" : "primary"} loading={busy} onClick={onConfirm}>
-              {confirmLabel}
-            </Button>
-          </div>
-        </AlertDialog.Content>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+    <AlertDialog open={open} onOpenChange={(next) => (busy ? undefined : onOpenChange(next))}>
+      <AlertDialogContent data-osa-portal className="max-w-[min(440px,calc(100vw-32px))] gap-0 rounded-2xl border-[color:var(--osa-line-strong)] bg-[color:var(--osa-popover)] p-5 text-[color:var(--osa-ink)] shadow-none" {...focus}>
+        <AlertDialogHeader className="place-items-start gap-0 text-left">
+          <AlertDialogTitle className="text-base leading-snug">{title}</AlertDialogTitle>
+          <AlertDialogDescription className="osa-muted mt-2 text-sm">{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        {children ? <div className="mt-4">{children}</div> : null}
+        <AlertDialogFooter className="mt-5 flex-row flex-wrap justify-end gap-2">
+          <AlertDialogCancel asChild>
+            <Button disabled={busy}>{cancelLabel}</Button>
+          </AlertDialogCancel>
+          <Button variant={tone === "danger" ? "danger-solid" : "primary"} loading={busy} onClick={onConfirm}>
+            {confirmLabel}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
 /** Words for screen readers only. */
 export function SrOnly({ children }: { children: React.ReactNode }) {
-  return <VisuallyHidden.Root>{children}</VisuallyHidden.Root>;
+  return <span className="sr-only">{children}</span>;
 }

@@ -48,21 +48,10 @@ function toIso(date: Date | string | null | undefined): string {
   return Number.isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString();
 }
 
-function isDatabaseUnavailableError(error: unknown): boolean {
-  const text = error instanceof Error ? error.message : String(error ?? "");
-  const code = typeof (error as { code?: string } | null)?.code === "string" ? (error as { code?: string }).code : "";
-  return /can't reach database server|database server.*running|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|P1001|P1002|P1017|connection.*timeout|timeout.*database/i.test(`${text} ${code}`);
-}
-
 async function safe<T>(label: string, fallback: T, run: () => Promise<T>, strict?: boolean): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    if (isDatabaseUnavailableError(error)) {
-      console.warn(`[admin-store] ${label} skipped because the database is unavailable.`);
-      return fallback;
-    }
-
     console.error(`[admin-store] ${label} failed`, error);
     if (strict) throw error;
     return fallback;

@@ -1,10 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { Ban, BadgeCheck, FolderGit2, SearchX, Users } from "lucide-react";
+import { Ban, BadgeCheck, FolderGit2, Search, SearchX, Users } from "lucide-react";
 import type { AdminUser } from "@/components/lib/admin/contract";
+import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/admin/ui/table";
 import type { AccountFilter, UsersPanelProps } from "./types";
-import { Avatar, Button, Chip, EmptyState, Input, Notice, Panel, Segmented, Skeleton, type SegmentOption } from "./kit";
+import { Avatar, Button, Chip, EmptyState, Input, Notice, Panel, PanelHead, Segmented, Skeleton, type SegmentOption } from "./kit";
 import { ago, cx, num, shortDate } from "./format";
 
 /**
@@ -64,11 +65,11 @@ function Status({ u }: { u: AdminUser }) {
   );
 }
 
-function Github({ name }: { name: string | null }) {
+function GithubCell({ name }: { name: string | null }) {
   if (!name) return <span className="osa-faint">Not linked</span>;
   return (
-    <span className="osa-mono inline-flex min-w-0 items-center gap-1.5">
-      <FolderGit2 className="size-3.5 flex-none osa-faint" aria-hidden />
+    <span className="osa-mono inline-flex min-w-0 items-center gap-2">
+      <FolderGit2 className="size-4 flex-none osa-faint" aria-hidden />
       <span className="osa-truncate">{name}</span>
     </span>
   );
@@ -85,6 +86,9 @@ function Who({ u, size = 32 }: { u: AdminUser; size?: number }) {
     </span>
   );
 }
+
+const HEAD = "h-10 px-4 text-xs font-medium text-[color:var(--osa-ink-3)]";
+const CELL = "px-4 py-3";
 
 export function UsersPanel({ users, total, error, now, selectedId, onOpen, onRetry, billingConnected, initialFilter }: UsersPanelProps) {
   const [query, setQuery] = React.useState("");
@@ -120,181 +124,207 @@ export function UsersPanel({ users, total, error, now, selectedId, onOpen, onRet
 
   const visible = rows.slice(0, shown);
   const capped = users !== null && total > users.length;
+  const frame = "osa-stack pt-5 md:pt-6";
 
   if (users === null) {
     return (
-      <Panel className="overflow-hidden" aria-labelledby="accounts-title">
-        <h2 id="accounts-title" className="sr-only">
-          Accounts
-        </h2>
-        {error ? (
-          <div className="p-4">
-            <Notice
-              tone="bad"
-              title="Could not load accounts"
-              action={
-                <Button size="sm" onClick={onRetry}>
-                  Try again
-                </Button>
-              }
-            >
-              {error}
-            </Notice>
-          </div>
-        ) : (
-          <div className="grid gap-4 p-4" aria-hidden>
-            {Array.from({ length: 6 }, (_, i) => (
-              <div key={i} className="flex items-center gap-3">
-                <Skeleton w={32} h={32} radius={999} />
-                <div className="grid flex-1 gap-2">
-                  <Skeleton w="40%" h={12} />
-                  <Skeleton w="60%" h={10} />
+      <div className={frame}>
+        <h1 className="sr-only">Accounts</h1>
+        <Panel className="overflow-hidden" aria-labelledby="accounts-title">
+          <h2 id="accounts-title" className="sr-only">
+            Accounts
+          </h2>
+          {error ? (
+            <div className="p-5">
+              <Notice
+                tone="bad"
+                title="Could not load accounts"
+                action={
+                  <Button size="sm" onClick={onRetry}>
+                    Try again
+                  </Button>
+                }
+              >
+                {error}
+              </Notice>
+            </div>
+          ) : (
+            <div className="grid gap-4 p-5" aria-hidden>
+              {Array.from({ length: 6 }, (_, i) => (
+                <div key={i} className="flex items-center gap-3">
+                  <Skeleton w={32} h={32} radius={999} />
+                  <div className="grid flex-1 gap-2">
+                    <Skeleton w="40%" h={12} />
+                    <Skeleton w="60%" h={10} />
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Panel>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </div>
     );
   }
 
   return (
-    <Panel className="overflow-hidden" aria-labelledby="accounts-title">
-      <div className="osa-panel-head">
-        <div className="min-w-0">
-          <h2 id="accounts-title" className="text-[15px] font-semibold leading-tight">
-            Accounts
-          </h2>
-          <p className="osa-faint mt-0.5 text-[12px]" aria-live="polite">
-            {rows.length === users.length ? `${num(users.length)} ${users.length === 1 ? "account" : "accounts"}` : `${num(rows.length)} of ${num(users.length)}`}
-            {capped ? ` (newest ${num(users.length)} of ${num(total)})` : ""}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Segmented value={filter} onChange={changeFilter} options={filters} label="Filter accounts" />
-          <Segmented value={sort} onChange={setSort} options={SORTS} label="Sort accounts" />
-        </div>
-      </div>
-
-      <div className="border-b border-[var(--osa-line)] p-3">
-        <label htmlFor={searchId} className="sr-only">
-          Search accounts by name, e-mail or GitHub username
-        </label>
-        <Input
-          id={searchId}
-          type="search"
-          inputMode="search"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="Search name, e-mail or GitHub"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setShown(PAGE);
-          }}
-        />
-      </div>
-
-      {users.length === 0 ? (
-        <EmptyState icon={Users} title="No accounts yet">
-          Accounts appear here as soon as someone signs in to OSHunt.
-        </EmptyState>
-      ) : rows.length === 0 ? (
-        <EmptyState
-          icon={SearchX}
-          title="Nothing matches"
-          action={
-            <Button
-              size="sm"
-              onClick={() => {
-                setQuery("");
-                setFilter("all");
-              }}
-            >
-              Clear search and filter
-            </Button>
+    <div className={frame}>
+      <h1 className="sr-only">Accounts</h1>
+      <Panel className="overflow-hidden" aria-labelledby="accounts-title">
+        <PanelHead
+          id="accounts-title"
+          title="Accounts"
+          hint={
+            <span aria-live="polite">
+              {rows.length === users.length ? `${num(users.length)} ${users.length === 1 ? "account" : "accounts"}` : `${num(rows.length)} of ${num(users.length)}`}
+              {capped ? ` (newest ${num(users.length)} of ${num(total)})` : ""}
+            </span>
           }
-        >
-          Try a different name, or switch the filter back to All.
-        </EmptyState>
-      ) : (
-        <>
-          {/* Wide screens: a table. */}
-          <div className="hidden md:block">
-            <table className="osa-table">
-              <caption className="sr-only">Accounts. Choose a name to open the account.</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Account</th>
-                  <th scope="col">GitHub</th>
-                  <th scope="col">Status</th>
-                  <th scope="col" className="text-right">
-                    Actions
-                  </th>
-                  <th scope="col">Last seen</th>
-                  <th scope="col">Joined</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((u) => (
-                  <tr key={u.id} aria-selected={u.id === selectedId} onClick={() => onOpen(u.id)}>
-                    <td className="max-w-[280px]">
-                      <button type="button" className="block w-full min-w-0 border-0 bg-transparent p-0 text-left text-inherit [font:inherit]" onClick={(e) => {
-                          e.stopPropagation();
-                          onOpen(u.id);
-                        }}>
-                        <Who u={u} />
-                      </button>
-                    </td>
-                    <td className="max-w-[160px]">
-                      <Github name={u.githubUsername} />
-                    </td>
-                    <td>
-                      <span className="flex flex-wrap gap-1.5">
-                        <Status u={u} />
-                      </span>
-                    </td>
-                    <td className="osa-num text-right">{num(u.actions)}</td>
-                    <td className="osa-muted whitespace-nowrap">{ago(u.lastSeen, now)}</td>
-                    <td className="osa-muted whitespace-nowrap">{shortDate(u.joinedAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          actions={
+            <>
+              <Segmented value={filter} onChange={changeFilter} options={filters} label="Filter accounts" />
+              <Segmented value={sort} onChange={setSort} options={SORTS} label="Sort accounts" />
+            </>
+          }
+        />
 
-          {/* Phones: one card per account. */}
-          <ul className="osa-list md:hidden">
-            {visible.map((u) => (
-              <li key={u.id}>
-                <button type="button" className={cx("osa-row flex-col items-stretch gap-2")} data-selected={u.id === selectedId} onClick={() => onOpen(u.id)}>
-                  <Who u={u} />
-                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px]">
-                    <Status u={u} />
-                    <Github name={u.githubUsername} />
-                  </span>
-                  <span className="osa-faint flex flex-wrap gap-x-3 gap-y-0.5 text-[12px]">
-                    <span>Seen {ago(u.lastSeen, now)}</span>
-                    <span>Joined {shortDate(u.joinedAt)}</span>
-                    <span>{num(u.actions)} actions</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+        <div className="relative mx-5 mb-4 mt-4 sm:mx-6">
+          <label htmlFor={searchId} className="sr-only">
+            Search accounts by name, e-mail or GitHub username
+          </label>
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 osa-faint" aria-hidden />
+          <Input
+            id={searchId}
+            type="search"
+            inputMode="search"
+            autoComplete="off"
+            spellCheck={false}
+            className="pl-9"
+            placeholder="Search name, e-mail or GitHub"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setShown(PAGE);
+            }}
+          />
+        </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--osa-line)] px-4 py-3">
-            <p className="osa-faint text-[12px]">
-              Showing {num(visible.length)} of {num(rows.length)}
-            </p>
-            {visible.length < rows.length ? (
-              <Button size="sm" onClick={() => setShown((n) => n + PAGE)}>
-                Show {num(Math.min(PAGE, rows.length - visible.length))} more
+        {users.length === 0 ? (
+          <EmptyState icon={Users} title="No accounts yet" className="border-t border-[color:var(--osa-line)]">
+            Accounts appear here as soon as someone signs in to OSHunt.
+          </EmptyState>
+        ) : rows.length === 0 ? (
+          <EmptyState
+            icon={SearchX}
+            title="Nothing matches"
+            className="border-t border-[color:var(--osa-line)]"
+            action={
+              <Button
+                size="sm"
+                onClick={() => {
+                  setQuery("");
+                  setFilter("all");
+                }}
+              >
+                Clear search and filter
               </Button>
-            ) : null}
-          </div>
-        </>
-      )}
-    </Panel>
+            }
+          >
+            Try a different name, or switch the filter back to All.
+          </EmptyState>
+        ) : (
+          <>
+            {/* From 1280px: a table. Six columns need about 930px, and the sidebar plus gutters leave less than that below
+                1280px, where the last column would be cut off behind the panel edge. */}
+            <div className="hidden border-t border-[color:var(--osa-line)] xl:block">
+              <Table>
+                <TableCaption className="sr-only">Accounts. Choose a name to open the account.</TableCaption>
+                <TableHeader>
+                  <TableRow className="border-[color:var(--osa-line)] hover:bg-transparent">
+                    <TableHead scope="col" className={HEAD}>
+                      Account
+                    </TableHead>
+                    <TableHead scope="col" className={HEAD}>
+                      GitHub
+                    </TableHead>
+                    <TableHead scope="col" className={HEAD}>
+                      Status
+                    </TableHead>
+                    <TableHead scope="col" className={cx(HEAD, "text-right")}>
+                      Actions
+                    </TableHead>
+                    <TableHead scope="col" className={HEAD}>
+                      Last seen
+                    </TableHead>
+                    <TableHead scope="col" className={HEAD}>
+                      Joined
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {visible.map((u) => (
+                    <TableRow key={u.id} data-state={u.id === selectedId ? "selected" : undefined} className="cursor-pointer border-[color:var(--osa-line)] hover:bg-[color:rgba(255,255,255,0.035)] data-[state=selected]:bg-[color:rgba(255,255,255,0.06)]" onClick={() => onOpen(u.id)}>
+                      <TableCell className={cx(CELL, "max-w-[280px]")}>
+                        <button
+                          type="button"
+                          className="block w-full min-w-0 border-0 bg-transparent p-0 text-left text-inherit [font:inherit]"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpen(u.id);
+                          }}
+                        >
+                          <Who u={u} />
+                        </button>
+                      </TableCell>
+                      <TableCell className={cx(CELL, "max-w-[160px]")}>
+                        <GithubCell name={u.githubUsername} />
+                      </TableCell>
+                      <TableCell className={CELL}>
+                        <span className="flex flex-wrap gap-2">
+                          <Status u={u} />
+                        </span>
+                      </TableCell>
+                      <TableCell className={cx(CELL, "osa-num text-right")}>{num(u.actions)}</TableCell>
+                      <TableCell className={cx(CELL, "osa-muted")}>{ago(u.lastSeen, now)}</TableCell>
+                      <TableCell className={cx(CELL, "osa-muted")}>{shortDate(u.joinedAt)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+
+            {/* Below 1280px: one card per account. */}
+            <ul className="osa-list border-t border-[color:var(--osa-line)] xl:hidden">
+              {visible.map((u) => (
+                <li key={u.id}>
+                  <button type="button" className="osa-row flex-col items-stretch gap-2 data-[selected=true]:bg-[color:rgba(255,255,255,0.06)]" data-selected={u.id === selectedId} onClick={() => onOpen(u.id)}>
+                    <Who u={u} />
+                    <span className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[12px]">
+                      <Status u={u} />
+                      <GithubCell name={u.githubUsername} />
+                    </span>
+                    <span className="osa-faint flex flex-wrap gap-x-3 gap-y-0.5 text-[12px]">
+                      <span>Seen {ago(u.lastSeen, now)}</span>
+                      <span>Joined {shortDate(u.joinedAt)}</span>
+                      <span>{num(u.actions)} actions</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[color:var(--osa-line)] px-5 py-3 sm:px-6">
+              <p className="osa-faint text-[12px]">
+                Showing {num(visible.length)} of {num(rows.length)}
+              </p>
+              {visible.length < rows.length ? (
+                <Button size="sm" onClick={() => setShown((n) => n + PAGE)}>
+                  Show {num(Math.min(PAGE, rows.length - visible.length))} more
+                </Button>
+              ) : null}
+            </div>
+          </>
+        )}
+      </Panel>
+    </div>
   );
 }

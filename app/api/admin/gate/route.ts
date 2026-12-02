@@ -43,8 +43,7 @@ export async function POST(req: NextRequest) {
     return res;
   }
 
-  const localDevBypass = process.env.NODE_ENV !== "production";
-  if (!localDevBypass && !(await verifyKnock(req.cookies.get(COOKIES.knock)?.value))) {
+  if (!(await verifyKnock(req.cookies.get(COOKIES.knock)?.value))) {
     return fail(401, GATE_ERRORS.noKnock, "That sign-in expired. Open it again from the heart.");
   }
 

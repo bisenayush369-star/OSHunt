@@ -1,16 +1,17 @@
 "use client";
 
 import * as React from "react";
-import { Dialog, VisuallyHidden } from "radix-ui";
 import { Clock, Cpu, LayoutDashboard, LogOut, RefreshCw, Search, User, Users, type LucideIcon } from "lucide-react";
 import { LLM_STATE_LABEL, RANGES, RANGE_META, type AdminUser, type LlmSection } from "@/components/lib/admin/contract";
+import { Dialog, DialogContent, DialogTitle } from "@/components/admin/ui/dialog";
 import type { CommandMenuProps } from "./types";
-import { Kbd, useRestoreFocus } from "./kit";
+import { Input, Kbd, useRestoreFocus } from "./kit";
 import { cx } from "./format";
 
 /**
- * Command menu (Ctrl/Cmd + K). A small combobox + listbox written for this admin, so it adds no dependency.
- * Go to a screen, change the chart range, jump to an LLM provider, open an account by name / e-mail / GitHub,
+ * Command menu (Ctrl/Cmd + K). A small combobox + listbox inside shadcn's Dialog. shadcn's own Command wraps the cmdk
+ * package, which this project does not have, so the list is written here and adds no dependency.
+ * Go to a screen, change the time range, jump to an LLM provider, open an account by name / e-mail / GitHub,
  * refresh, or sign out. Arrow keys move, Enter runs, Escape closes.
  */
 
@@ -22,14 +23,14 @@ function buildItems(p: Pick<CommandMenuProps, "users" | "llm" | "onNavigate" | "
   const items: Item[] = [
     { id: "go-overview", group: "Go to", label: "Overview", icon: LayoutDashboard, search: "overview home numbers growth", run: () => p.onNavigate("overview") },
     { id: "go-accounts", group: "Go to", label: "Accounts", icon: Users, search: "accounts users people", run: () => p.onNavigate("accounts") },
-    { id: "go-llm", group: "Go to", label: "LLM APIs", icon: Cpu, search: "llm apis providers limits keys models", run: () => p.onNavigate("llm") },
+    { id: "go-llm", group: "Go to", label: "LLM APIs", icon: Cpu, search: "llm apis providers limits keys models router", run: () => p.onNavigate("llm") },
     ...RANGES.map<Item>((r) => ({
       id: `range-${r}`,
-      group: "Growth chart",
+      group: "Time range",
       label: `Show the last ${RANGE_META[r].long}`,
-      hint: RANGE_META[r].label,
+      hint: r,
       icon: Clock,
-      search: `range chart growth ${RANGE_META[r].label} ${RANGE_META[r].long}`,
+      search: `range chart growth time ${r} ${RANGE_META[r].label} ${RANGE_META[r].long}`,
       run: () => {
         p.onRange(r);
         p.onNavigate("overview");
@@ -107,9 +108,10 @@ function Body({ onOpenChange, ...props }: CommandMenuProps) {
 
   return (
     <>
-      <div className="osa-cmd-search flex items-center gap-3 border-b border-[var(--osa-line)] px-4">
+      {/* The lime line under the field is the focus indicator for this row. */}
+      <div className="flex items-center gap-3 border-b border-[color:var(--osa-line)] px-4 focus-within:border-[color:var(--osa-lime)]">
         <Search className="size-4 flex-none osa-faint" aria-hidden />
-        <input
+        <Input
           autoFocus
           role="combobox"
           aria-expanded="true"
@@ -126,12 +128,12 @@ function Body({ onOpenChange, ...props }: CommandMenuProps) {
             setActive(0);
           }}
           onKeyDown={onKeyDown}
-          className="osa-cmd-input h-12 min-w-0 flex-1 border-0 bg-transparent text-[15px] text-[var(--osa-ink)] placeholder:text-[var(--osa-ink-3)] focus:outline-none"
+          className="h-12 min-w-0 flex-1 border-0 bg-transparent px-0 text-[15px] focus-visible:ring-0 md:text-[15px]"
         />
         <Kbd>esc</Kbd>
       </div>
 
-      <div id={listId} role="listbox" aria-label="Results" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
+      <div id={listId} role="listbox" aria-label="Results" className="max-h-[min(52dvh,380px)] min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
         {items.length === 0 ? (
           <p className="osa-muted px-3 py-8 text-center text-[13px]">No results for &ldquo;{query.trim()}&rdquo;</p>
         ) : (
@@ -149,13 +151,17 @@ function Body({ onOpenChange, ...props }: CommandMenuProps) {
                   role="option"
                   aria-selected={i === current}
                   data-active={i === current}
-                  className={cx("osa-cmd-item")}
+                  className={cx(
+                    "flex min-h-10 cursor-pointer items-center gap-3 rounded-xl px-3 text-[14px] text-[color:var(--osa-ink-2)] transition-colors [&_svg]:size-4 [&_svg]:flex-none [@media(pointer:coarse)]:min-h-11",
+                    "data-[active=true]:bg-[color:rgba(255,255,255,0.07)] data-[active=true]:text-[color:var(--osa-ink)]",
+                  )}
                   onMouseMove={() => i !== current && setActive(i)}
                   onClick={() => run(item)}
                 >
                   <Icon aria-hidden />
                   <span className="osa-truncate flex-1">{item.label}</span>
-                  {item.hint ? <span className="osa-faint osa-truncate max-w-[45%] text-[12px]">{item.hint}</span> : null}
+                  {/* On the highlighted row the hint steps up one grey: the faint grey on the lighter highlight is 4.45:1, just under the 4.5:1 AA line. */}
+                  {item.hint ? <span className={cx("osa-truncate max-w-[45%] text-[12px]", i === current ? "text-[color:var(--osa-ink-2)]" : "osa-faint")}>{item.hint}</span> : null}
                 </div>
               </React.Fragment>
             );
@@ -163,12 +169,12 @@ function Body({ onOpenChange, ...props }: CommandMenuProps) {
         )}
       </div>
 
-      <div className="hidden items-center gap-4 border-t border-[var(--osa-line)] px-4 py-2 text-[12px] osa-faint sm:flex">
-        <span className="inline-flex items-center gap-1.5">
+      <div className="osa-faint hidden items-center gap-4 border-t border-[color:var(--osa-line)] px-4 py-2 text-[12px] sm:flex">
+        <span className="inline-flex items-center gap-2">
           <Kbd>↑</Kbd>
           <Kbd>↓</Kbd> move
         </span>
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-2">
           <Kbd>↵</Kbd> open
         </span>
       </div>
@@ -179,17 +185,18 @@ function Body({ onOpenChange, ...props }: CommandMenuProps) {
 export function CommandMenu(props: CommandMenuProps) {
   const focus = useRestoreFocus();
   return (
-    <Dialog.Root open={props.open} onOpenChange={props.onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Overlay data-osa-portal className="osa-overlay" />
-        <Dialog.Content data-osa-portal className="osa-cmd" aria-describedby={undefined} {...focus}>
-          <VisuallyHidden.Root>
-            <Dialog.Title>Command menu</Dialog.Title>
-          </VisuallyHidden.Root>
-          {/* Mounted only while open, so every opening starts with an empty search. */}
-          <Body {...props} />
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <DialogContent
+        data-osa-portal
+        showCloseButton={false}
+        aria-describedby={undefined}
+        className="top-[10dvh] flex max-h-[80dvh] translate-y-0 flex-col gap-0 overflow-hidden rounded-2xl border-[color:var(--osa-line-strong)] bg-[color:var(--osa-popover)] p-0 text-[color:var(--osa-ink)] shadow-none sm:max-w-[560px]"
+        {...focus}
+      >
+        <DialogTitle className="sr-only">Command menu</DialogTitle>
+        {/* Mounted only while open, so every opening starts with an empty search. */}
+        <Body {...props} />
+      </DialogContent>
+    </Dialog>
   );
 }

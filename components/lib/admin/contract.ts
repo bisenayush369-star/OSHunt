@@ -205,8 +205,11 @@ export type UsageSection =
       totals: { github: number; llm: number; errors: number; tokens: number };
       /** Same-length window immediately before this one, for "vs previous" deltas. */
       previous: { github: number; llm: number };
-      /** Top providers/models by calls in the window. */
-      models: Array<{ service: UsageService; name: string; calls: number }>;
+      /**
+       * Top provider + model pairs by calls in the window. `name` is the provider (or the endpoint for GitHub); `model` is
+       * the model that provider was asked for, or null when none was recorded.
+       */
+      models: Array<{ service: UsageService; name: string; model: string | null; calls: number }>;
     };
 
 /* ── Billing (paid accounts) ────────────────────────────────────────────── */

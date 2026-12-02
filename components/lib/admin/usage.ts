@@ -104,11 +104,14 @@ export async function loadUsageSection(win: { start: number; bucketMs: number; b
         bucketMs,
         end,
       ),
-      q<{ service: string; name: string; calls: number }>(
-        `SELECT service, COALESCE(NULLIF(provider, ''), NULLIF(model, ''), 'unknown') AS name, count(*)::int AS calls
+      q<{ service: string; name: string; model: string | null; calls: number }>(
+        `SELECT service,
+                COALESCE(NULLIF(provider, ''), NULLIF(model, ''), 'unknown') AS name,
+                CASE WHEN NULLIF(provider, '') IS NULL THEN NULL ELSE NULLIF(model, '') END AS model,
+                count(*)::int AS calls
            FROM "ApiUsage"
           WHERE "at" >= ${ts("$1")} AND "at" < ${ts("$2")} AND service IN ('github', 'llm')
-          GROUP BY 1, 2 ORDER BY calls DESC, name LIMIT 6`,
+          GROUP BY 1, 2, 3 ORDER BY calls DESC, name, model LIMIT 8`,
         start,
         end,
       ),
@@ -139,7 +142,7 @@ export async function loadUsageSection(win: { start: number; bucketMs: number; b
         tokens: sum(tokens, bucketCount, length),
       },
       previous: { github: sum(github, 0, bucketCount), llm: sum(llm, 0, bucketCount) },
-      models: models.map((m) => ({ service: m.service === "github" ? "github" : "llm", name: String(m.name), calls: n(m.calls) })),
+      models: models.map((m) => ({ service: m.service === "github" ? "github" : "llm", name: String(m.name), model: m.model ? String(m.model) : null, calls: n(m.calls) })),
     };
   } catch (error) {
     if (!isMissingRelation(error)) console.error("[admin-usage] section failed", error);

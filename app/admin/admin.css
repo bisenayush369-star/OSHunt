@@ -1,15 +1,25 @@
 /*
- * OSHunt admin: design tokens + component classes. Single source of truth: /design.md.
+ * OSHunt admin: scoped theme + the few classes that utilities cannot express. Single source of truth: /design.md.
  *
- * Why plain CSS and not Tailwind colour utilities: app/globals.css has no `@theme` block, so classes such as
- * bg-primary / text-muted-foreground / border-border emit no CSS in this project (checked by compiling it).
- * The admin therefore owns its colours here as custom properties and only uses Tailwind for layout, spacing,
- * type size and responsive rules. Everything is scoped to `.osa-root` (the page) and `body.osa-body` (Radix
- * portals render under <body>, outside .osa-root), so nothing leaks into the rest of OSHunt.
+ * Why scoped variables and not Tailwind colour utilities: app/globals.css keeps its shadcn theme in a plain :root block and
+ * has no `@theme`, so classes such as bg-primary / text-muted-foreground / border-border emit no CSS in this project (checked
+ * by compiling it). The shadcn components in components/admin/ui are copies of shadcn/ui new-york-v4 whose colour classes were
+ * bound to the variables below (var(--primary), var(--muted-foreground), ...). Layout, spacing, radius, type and animation
+ * classes are untouched Tailwind; the radius classes read a corner scale pinned below, because globals.css redefines
+ * Tailwind's. Everything is scoped to `.osa-root` (the page) and `body.osa-body` (Radix portals render under <body>,
+ * outside .osa-root), so nothing leaks into the rest of OSHunt.
  *
- * Measured contrast (WCAG 2 ratio) on the page colour #090909: ink 17.0, ink-2 9.6, ink-3 6.2, lime 16.2,
- * good 5.9, warning 10.9, serious 7.6, critical-text 7.9. ink-4 (3.8) is decoration only, never text.
+ * Craft rules (type, spacing, icons, motion) follow unslop (heydamir/unslop by Damir Sokolovsky, CC BY 4.0). The look
+ * (tinted tiles, sparklines, sidebar, provider cards) is the owner's, restored from his screenshots; each sign unslop
+ * flags that was kept at his request is listed, with a one-line revert, in /design.md section 14.
+ *
+ * Measured contrast (WCAG 2 ratio) on the page colour #090909: ink 17.0, ink-2 9.6, ink-3 6.2, lime 16.2, warning 10.9,
+ * serious 7.6, critical-text 7.9. ink-4 (3.8) is decoration only, never text. Series colours (gold, github, llm) go on marks
+ * (lines, bars, dots, swatches, icons), never on text.
  */
+
+/* Same statement as app/globals.css: it fixes the layer order whichever stylesheet the browser reads first. */
+@layer theme, base, components, utilities;
 
 .osa-root,
 body.osa-body {
@@ -22,9 +32,9 @@ body.osa-body {
   --osa-popover: #1a1a1c;
 
   /* lines */
-  --osa-line: rgba(255, 255, 255, 0.08);
+  --osa-line: rgba(255, 255, 255, 0.09);
   --osa-line-strong: rgba(255, 255, 255, 0.16);
-  --osa-grid: rgba(255, 255, 255, 0.09);
+  --osa-grid: rgba(255, 255, 255, 0.07);
 
   /* ink */
   --osa-ink: #ededee;
@@ -32,60 +42,173 @@ body.osa-body {
   --osa-ink-3: #8f8f96;
   --osa-ink-4: #6b6b72;
 
-  /* accent: one colour, used for the primary series, the active marker, focus and the primary button */
+  /* The brand accent. Also the identity colour of "users". Focus ring, primary button, active nav and range. */
   --osa-lime: #a8ff3e;
+  --osa-lime-rgb: 168, 255, 62;
   --osa-lime-ink: #0b1200;
   --osa-lime-soft: rgba(168, 255, 62, 0.12);
   --osa-lime-line: rgba(168, 255, 62, 0.3);
 
+  /* Identity colours: one entity, one colour, everywhere. users = lime, paid = gold, GitHub = cyan, LLM = violet. */
+  --osa-gold: #ffc15e;
+  --osa-gold-rgb: 255, 193, 94;
+  --osa-github: #1aa1c9;
+  --osa-github-rgb: 26, 161, 201;
+  --osa-llm: #7740ea;
+  --osa-llm-rgb: 119, 64, 234;
+  --osa-actions: #dfe2df;
+
+  /* Paid-plan ramp: the warm family, largest plan first. Lime, cyan and violet already mean accounts, GitHub and LLM. */
+  --osa-plan-1: #ffc15e;
+  --osa-plan-2: #f4894b;
+  --osa-plan-3: #e5607f;
+  --osa-plan-4: #bf4a7d;
+  --osa-plan-5: #8c4f96;
+
   /* status (fixed meaning, always paired with an icon and a word) */
-  --osa-good: #0ca30c;
+  --osa-good: #4cd98a;
   --osa-warn: #fab219;
   --osa-serious: #ec835a;
   --osa-bad: #d03b3b;
   --osa-bad-text: #ff7b7b;
 
-  /* second chart series (dataviz default palette, dark slot 1) */
-  --osa-series-2: #3987e5;
-
   --osa-radius: 12px;
-  --osa-radius-sm: 8px;
-  --osa-gutter: 16px;
+  --osa-radius-lg: 24px;
+
+  /* Corner scale. Tailwind's rounded-* classes read --radius-*, and app/globals.css redefines those site-wide as
+     calc(var(--radius) * n) (shadcn's scale: there xl is 14px, 2xl 18px and 3xl 22px). The admin pins Tailwind's own values so
+     its corners are the ones in design.md (12, 16 and 24px) and do not move when the site's --radius does. */
+  --radius-xs: 0.125rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1rem;
+  --radius-3xl: 1.5rem;
+  --radius-4xl: 2rem;
+
+  --osa-gutter: clamp(14px, 3.4vw, 32px);
+  --osa-nav-w: 248px;
+  --osa-bar-h: 64px;
   --osa-font: var(--font-sans, "Outfit", ui-sans-serif, system-ui, sans-serif);
   --osa-mono: var(--font-mono, "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace);
-}
 
-@media (min-width: 768px) {
-  .osa-root {
-    --osa-gutter: 24px;
-  }
+  /* motion: one curve. 150ms for state changes, 200ms for dialogs, 300ms for the sheet and the usage fill. Only colour,
+     background, border, opacity and transform ever animate (design.md section 9). */
+  --osa-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --default-transition-timing-function: var(--osa-ease);
+  --default-transition-duration: 150ms;
+
+  /* shadcn/ui semantic tokens: what the generated components in components/admin/ui read. */
+  --background: var(--osa-page);
+  --foreground: var(--osa-ink);
+  --card: var(--osa-panel);
+  --card-foreground: var(--osa-ink);
+  --popover: var(--osa-popover);
+  --popover-foreground: var(--osa-ink);
+  --primary: var(--osa-lime);
+  --primary-foreground: var(--osa-lime-ink);
+  --secondary: var(--osa-raised);
+  --secondary-foreground: var(--osa-ink);
+  --muted: var(--osa-raised);
+  --muted-foreground: var(--osa-ink-3);
+  --accent: #1e1e20;
+  --accent-foreground: var(--osa-ink);
+  --destructive: var(--osa-bad);
+  --border: var(--osa-line);
+  --input: var(--osa-line-strong);
+  --ring: var(--osa-lime);
 }
 
 /* The page itself. Background goes on <html> too (see scope.tsx) so iOS overscroll is dark. */
 .osa-root {
+  position: relative;
   min-height: 100dvh;
   background: var(--osa-page);
   color: var(--osa-ink);
   font-family: var(--osa-font);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow-x: clip;
 }
 
-.osa-root *,
-body.osa-body [data-osa-portal] * {
-  box-sizing: border-box;
+/* Ambient light, two fixed layers and no filters: a fading dot grid, and three soft colour pools (the identity colours,
+   at a whisper). Decoration only: they take no pointer events and nothing moves. */
+.osa-root::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1.2px);
+  background-size: 28px 28px;
+  -webkit-mask-image: linear-gradient(to bottom, #000, transparent 60%);
+  mask-image: linear-gradient(to bottom, #000, transparent 60%);
+}
+.osa-root::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(900px 520px at 6% -10%, rgba(var(--osa-lime-rgb), 0.07), transparent 64%),
+    radial-gradient(760px 480px at 98% -6%, rgba(var(--osa-llm-rgb), 0.1), transparent 62%),
+    radial-gradient(1000px 560px at 62% 116%, rgba(var(--osa-github-rgb), 0.06), transparent 64%);
+}
+
+@layer base {
+  /* Tailwind 4 draws borders in currentColor unless told otherwise, and this project's `border-border` is empty. */
+  :is(.osa-root, body.osa-body) *,
+  :is(.osa-root, body.osa-body) ::before,
+  :is(.osa-root, body.osa-body) ::after {
+    border-color: var(--osa-line);
+    box-sizing: border-box;
+  }
+  :is(.osa-root, body.osa-body) :is(h1, h2, h3, p, dl, dd, ul, ol, figure) {
+    margin: 0;
+  }
+  :is(.osa-root, body.osa-body) :is(ul, ol) {
+    list-style: none;
+    padding: 0;
+  }
+  /* shadcn parts ship their own focus ring; everything else gets this outline. */
+  .osa-root :is(a, button, [tabindex]):focus-visible {
+    outline: 2px solid var(--osa-lime);
+    outline-offset: 2px;
+  }
+  .osa-root :is(a, button, input, select, textarea) {
+    font-family: inherit;
+  }
+  .osa-root a {
+    color: inherit;
+  }
+  :is(.osa-root, body.osa-body) ::selection {
+    background: var(--osa-lime);
+    color: var(--osa-lime-ink);
+  }
+  /* Lucide draws with stroke="currentColor"; one stroke weight for every icon. */
+  :is(.osa-root, body.osa-body) svg[stroke="currentColor"] {
+    stroke-width: 1.5;
+  }
 }
 
 @layer components {
   /* ── Type ─────────────────────────────────────────────────────────────── */
   .osa-eyebrow {
     font-family: var(--osa-mono);
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--osa-ink-3);
+  }
+  /* The one uppercase label: the provider cards (MODEL, KEY, USAGE) and their state chips. Kept from the old UI at the owner's request. */
+  .osa-cap {
     font-size: 11px;
-    line-height: 1.2;
-    letter-spacing: 0.08em;
+    font-weight: 500;
+    line-height: 16px;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
     color: var(--osa-ink-3);
   }
@@ -95,14 +218,6 @@ body.osa-body [data-osa-portal] * {
   .osa-num {
     font-family: var(--osa-mono);
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.01em;
-  }
-  .osa-hero-num {
-    font-family: var(--osa-font);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
-    line-height: 1;
   }
   .osa-muted {
     color: var(--osa-ink-2);
@@ -116,221 +231,738 @@ body.osa-body [data-osa-portal] * {
     white-space: nowrap;
     min-width: 0;
   }
-
-  /* ── Layout ───────────────────────────────────────────────────────────── */
-  .osa-shell {
-    width: 100%;
-    max-width: 1240px;
-    margin-inline: auto;
-    padding-inline: max(var(--osa-gutter), env(safe-area-inset-left)) max(var(--osa-gutter), env(safe-area-inset-right));
+  .osa-link {
+    /* A real tap target (WCAG 2.2 AA asks for 24px; a finger deserves more), still flowing with the text. */
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: var(--osa-line-strong);
+    text-underline-offset: 3px;
+    transition: text-decoration-color var(--default-transition-duration) var(--osa-ease);
   }
-  .osa-topbar {
+  .osa-link:hover {
+    text-decoration-color: var(--osa-lime);
+  }
+  @media (pointer: coarse) {
+    .osa-link {
+      min-height: 32px;
+    }
+  }
+  .osa-skip {
+    position: fixed;
+    left: 12px;
+    top: -64px;
+    z-index: 100;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: var(--osa-lime);
+    color: var(--osa-lime-ink);
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .osa-skip:focus {
+    top: calc(12px + env(safe-area-inset-top));
+  }
+
+  /* ── Shell: bottom bar on phones and tablets, left sidebar from 1024px ─── */
+  .osa-app {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 100dvh;
+  }
+  .osa-column {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .osa-main {
+    width: 100%;
+    max-width: 1480px;
+    margin-inline: auto;
+    padding: 4px max(var(--osa-gutter), env(safe-area-inset-right)) calc(var(--osa-bar-h) + 32px + env(safe-area-inset-bottom)) max(var(--osa-gutter), env(safe-area-inset-left));
+    outline: none;
+  }
+
+  .osa-nav {
+    position: fixed;
+    z-index: 40;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    align-items: stretch;
+    justify-content: space-around;
+    gap: 4px;
+    padding: 6px max(8px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    background: rgba(10, 11, 12, 0.97);
+    border-top: 1px solid var(--osa-line);
+  }
+  .osa-navbrand,
+  .osa-who {
+    display: none;
+  }
+  .osa-navlist,
+  .osa-navfoot {
+    display: contents;
+  }
+  .osa-navbtn {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    min-height: 52px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    border: 0;
+    border-radius: 12px;
+    background: none;
+    color: var(--osa-ink-2);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition:
+      color var(--default-transition-duration) var(--osa-ease),
+      background-color var(--default-transition-duration) var(--osa-ease);
+  }
+  .osa-navbtn svg {
+    width: 20px;
+    height: 20px;
+    flex: none;
+  }
+  .osa-navbtn:hover {
+    color: var(--osa-ink);
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .osa-navbtn[aria-current="page"] {
+    color: var(--osa-ink);
+  }
+  .osa-navbtn[aria-current="page"] svg {
+    color: var(--osa-lime);
+  }
+  .osa-navbtn > span:not(.osa-navrail) {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The active marker: a lime bar above the item on phones, on the sidebar's edge on desktop. A line, no glow. */
+  .osa-navrail {
+    position: absolute;
+    top: -7px;
+    left: 24%;
+    right: 24%;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--osa-lime);
+  }
+
+  .osa-brand {
+    display: flex;
+    flex: none; /* never squeezed: a shrunken brand spills its tag over the search box (seen at 768px) */
+    align-items: center;
+    gap: 10px;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .osa-brand img {
+    width: 26px;
+    height: 26px;
+    object-fit: contain;
+  }
+  .osa-brand-tag {
+    padding: 2px 8px;
+    border: 1px solid var(--osa-line-strong);
+    border-radius: 6px;
+    color: var(--osa-ink-2);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+
+  .osa-header {
     position: sticky;
     top: 0;
     z-index: 30;
-    background: var(--osa-page);
-    border-bottom: 1px solid var(--osa-line);
-    padding-top: env(safe-area-inset-top);
-  }
-  .osa-main {
-    padding-block: 20px calc(48px + env(safe-area-inset-bottom));
-  }
-
-  /* ── Surfaces ─────────────────────────────────────────────────────────── */
-  .osa-panel {
-    background: var(--osa-panel);
-    border: 1px solid var(--osa-line);
-    border-radius: var(--osa-radius);
-    min-width: 0;
-  }
-  .osa-panel-head {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px 12px;
-    padding: 12px 16px;
+    gap: 12px;
+    padding: calc(10px + env(safe-area-inset-top)) max(var(--osa-gutter), env(safe-area-inset-right)) 10px max(var(--osa-gutter), env(safe-area-inset-left));
+    background: rgba(9, 9, 9, 0.94);
     border-bottom: 1px solid var(--osa-line);
   }
-  .osa-panel-body {
-    padding: 16px;
-  }
-  .osa-rule {
-    height: 1px;
-    background: var(--osa-line);
-    border: 0;
-    margin: 0;
-  }
-  /* Terminal card: the one memorable element. Mono prompt line, lime prompt sign, no window-chrome dots. */
-  .osa-prompt {
-    font-family: var(--osa-mono);
-    font-size: 12px;
+  .osa-headtitle {
+    display: none;
+    min-width: 90px;
     color: var(--osa-ink-2);
-    min-width: 0;
-  }
-  .osa-prompt::before {
-    content: "$";
-    color: var(--osa-lime);
-    margin-right: 8px;
-  }
-  .osa-readout {
-    font-family: var(--osa-mono);
-    font-size: 12px;
-    color: var(--osa-ink-2);
-    font-variant-numeric: tabular-nums;
-  }
-  .osa-readout b {
+    font-size: 15px;
     font-weight: 500;
-    color: var(--osa-ink);
   }
-
-  /* ── Buttons ──────────────────────────────────────────────────────────── */
-  .osa-btn {
+  .osa-search {
     display: inline-flex;
+    flex: none;
     align-items: center;
-    justify-content: center;
     gap: 8px;
-    min-height: 36px;
-    padding: 0 14px;
-    border-radius: var(--osa-radius-sm);
-    border: 1px solid var(--osa-line-strong);
-    background: transparent;
-    color: var(--osa-ink);
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0 11px;
+    border: 1px solid var(--osa-line);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--osa-ink-2);
     font: inherit;
-    font-weight: 500;
-    line-height: 1;
-    white-space: nowrap;
+    font-size: 14px;
     cursor: pointer;
-    user-select: none;
-    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+    transition:
+      color var(--default-transition-duration) var(--osa-ease),
+      border-color var(--default-transition-duration) var(--osa-ease),
+      background-color var(--default-transition-duration) var(--osa-ease);
   }
-  .osa-btn:hover:not(:disabled) {
-    background: var(--osa-raised);
+  .osa-search:hover {
+    color: var(--osa-ink);
+    border-color: var(--osa-line-strong);
+    background: rgba(255, 255, 255, 0.07);
   }
-  .osa-btn:disabled,
-  .osa-btn[aria-busy="true"] {
-    opacity: 0.55;
-    cursor: not-allowed;
-  }
-  .osa-btn svg {
+  .osa-search svg {
     width: 16px;
     height: 16px;
     flex: none;
   }
-  .osa-btn--primary {
-    background: var(--osa-lime);
-    border-color: var(--osa-lime);
-    color: var(--osa-lime-ink);
-    font-weight: 600;
+  .osa-header .osa-sync {
+    flex: none;
+    margin-left: auto;
   }
-  .osa-btn--primary:hover:not(:disabled) {
-    background: #bcff6a;
-    border-color: #bcff6a;
+  @media (max-width: 379px) {
+    .osa-brand-mobile > span {
+      display: none;
+    }
   }
-  .osa-btn--ghost {
-    border-color: transparent;
-    color: var(--osa-ink-2);
+  @media (min-width: 640px) {
+    .osa-search {
+      flex: 0 1 540px;
+      min-width: 210px;
+    }
   }
-  .osa-btn--ghost:hover:not(:disabled) {
-    color: var(--osa-ink);
-  }
-  .osa-btn--danger {
-    border-color: rgba(208, 59, 59, 0.5);
-    color: var(--osa-bad-text);
-  }
-  .osa-btn--danger:hover:not(:disabled) {
-    background: rgba(208, 59, 59, 0.12);
-  }
-  .osa-btn--danger-solid {
-    background: var(--osa-bad);
-    border-color: var(--osa-bad);
-    color: #fff;
-    font-weight: 600;
-  }
-  .osa-btn--danger-solid:hover:not(:disabled) {
-    background: #e04a4a;
-  }
-  .osa-btn--sm {
-    min-height: 30px;
-    padding: 0 10px;
-    font-size: 13px;
-  }
-  .osa-btn--icon {
-    width: 36px;
-    padding: 0;
-  }
-  @media (pointer: coarse) {
-    .osa-btn {
+  @media (min-width: 1024px) {
+    .osa-app {
+      grid-template-columns: var(--osa-nav-w) minmax(0, 1fr);
+    }
+    .osa-nav {
+      position: sticky;
+      top: 0;
+      left: auto;
+      right: auto;
+      bottom: auto;
+      height: 100dvh;
+      flex-direction: column;
+      justify-content: flex-start;
+      align-items: stretch;
+      gap: 24px;
+      padding: 24px 16px 20px;
+      background: transparent;
+      border-top: 0;
+      border-right: 1px solid var(--osa-line);
+    }
+    .osa-navbrand {
+      display: flex;
+      padding: 0 8px;
+    }
+    .osa-navlist {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .osa-navfoot {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: auto;
+    }
+    .osa-navbtn {
+      flex: none;
+      flex-direction: row;
+      justify-content: flex-start;
+      gap: 12px;
       min-height: 44px;
+      padding: 0 12px;
+      font-size: 15px;
     }
-    .osa-btn--icon {
-      width: 44px;
+    .osa-navbtn[aria-current="page"] {
+      background: rgba(255, 255, 255, 0.05);
     }
-    .osa-btn--sm {
-      min-height: 40px;
+    .osa-navrail {
+      top: 10px;
+      bottom: 10px;
+      left: -16px;
+      right: auto;
+      width: 3px;
+      height: auto;
+      border-radius: 0 3px 3px 0;
+    }
+    .osa-who {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      border: 1px solid var(--osa-line);
+      border-radius: var(--osa-radius);
+      background: rgba(255, 255, 255, 0.025);
+    }
+    .osa-who-icon {
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: var(--osa-lime-soft);
+      color: var(--osa-lime);
+    }
+    .osa-who-icon svg {
+      width: 16px;
+      height: 16px;
+    }
+    .osa-who-text {
+      display: grid;
+      min-width: 0;
+      line-height: 1.25;
+    }
+    .osa-who-text b {
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .osa-who-text span {
+      color: var(--osa-ink-3);
+      font-size: 12px;
+    }
+    .osa-brand-mobile {
+      display: none;
+    }
+    .osa-headtitle {
+      display: block;
+    }
+    .osa-main {
+      padding-bottom: 64px;
     }
   }
 
-  /* ── Fields ───────────────────────────────────────────────────────────── */
-  .osa-input {
-    width: 100%;
-    min-height: 40px;
-    padding: 0 12px;
-    border-radius: var(--osa-radius-sm);
-    border: 1px solid var(--osa-line-strong);
-    background: var(--osa-page);
-    color: var(--osa-ink);
-    font: inherit;
-    font-size: 16px; /* 16px stops iOS zooming into the field */
+  /* ── Page head and range switch ───────────────────────────────────────── */
+  .osa-pagehead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px 20px;
+    padding: 24px 0 8px;
+  }
+  .osa-pagehead h1 {
+    font-size: clamp(26px, 3.2vw, 34px);
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+  .osa-sub {
+    margin-top: 8px;
+    max-width: 62ch;
+    color: var(--osa-ink-2);
+    font-size: 15px;
+    line-height: 1.5;
+  }
+  @media (max-width: 519px) {
+    .osa-pagehead .osa-range {
+      width: 100%;
+    }
+    .osa-pagehead .osa-range > * {
+      flex: 1;
+    }
+  }
+
+  /* ── Overview layout ──────────────────────────────────────────────────── */
+  .osa-stack {
+    --osa-gap: 16px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--osa-gap);
+  }
+  .osa-stack > * {
+    min-width: 0;
+  }
+  .osa-kpis {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .osa-bento {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--osa-gap, 16px);
+  }
+  .osa-bento > * {
+    min-width: 0;
+  }
+  @media (min-width: 640px) {
+    .osa-kpis {
+      gap: var(--osa-gap, 16px);
+    }
   }
   @media (min-width: 768px) {
-    .osa-input {
-      font-size: 14px;
+    .osa-bento {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .osa-cfull {
+      grid-column: 1 / -1;
     }
   }
-  .osa-input::placeholder {
-    color: var(--osa-ink-3);
-  }
-  .osa-input:hover {
-    border-color: rgba(255, 255, 255, 0.24);
-  }
-  .osa-input[aria-invalid="true"] {
-    border-color: var(--osa-bad);
-  }
-  .osa-label {
-    display: block;
-    margin-bottom: 6px;
-    font-size: 13px;
-    color: var(--osa-ink-2);
+  @media (min-width: 1280px) {
+    .osa-stack {
+      --osa-gap: 20px;
+    }
+    .osa-kpis {
+      grid-template-columns: 1.35fr repeat(3, minmax(0, 1fr));
+    }
+    .osa-bento {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      /* The DOM order is Growth, API calls, Plans, LLM list (a clean single column on phones); dense packing puts the two narrow cards in the gaps. */
+      grid-auto-flow: dense;
+    }
+    .osa-c8 {
+      grid-column: span 8;
+    }
+    .osa-c4 {
+      grid-column: span 4;
+    }
   }
 
-  /* ── Chips (status = colour + icon + word) ────────────────────────────── */
-  .osa-chip {
-    --chip: var(--osa-ink-2);
-    display: inline-flex;
+  /* ── Stat tiles: a hue wash from the top right, a sparkline along the bottom ── */
+  .osa-tile {
+    --hue: var(--osa-lime);
+    --hue-rgb: var(--osa-lime-rgb);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    width: 100%;
+    min-width: 0;
+    text-align: left;
+    color: inherit;
+    font: inherit;
+    background-image: radial-gradient(130% 100% at 100% 0%, rgba(var(--hue-rgb), 0.1), transparent 62%);
+  }
+  .osa-tile[data-hue="paid"] {
+    --hue: var(--osa-gold);
+    --hue-rgb: var(--osa-gold-rgb);
+  }
+  .osa-tile[data-hue="github"] {
+    --hue: var(--osa-github);
+    --hue-rgb: var(--osa-github-rgb);
+  }
+  .osa-tile[data-hue="llm"] {
+    --hue: var(--osa-llm);
+    --hue-rgb: var(--osa-llm-rgb);
+  }
+  .osa-tile[data-hero] {
+    background-image:
+      radial-gradient(120% 110% at 100% 0%, rgba(var(--hue-rgb), 0.17), transparent 58%),
+      radial-gradient(90% 70% at 0% 100%, rgba(var(--hue-rgb), 0.05), transparent 70%);
+  }
+  button.osa-tile {
+    cursor: pointer;
+    transition: border-color var(--default-transition-duration) var(--osa-ease);
+  }
+  button.osa-tile:hover {
+    border-color: var(--osa-line-strong);
+  }
+  .osa-tile-head {
+    display: flex;
     align-items: center;
-    gap: 6px;
-    min-height: 22px;
-    padding: 2px 8px;
-    border-radius: 999px;
-    border: 1px solid color-mix(in srgb, var(--chip) 38%, transparent);
-    background: color-mix(in srgb, var(--chip) 12%, transparent);
-    color: var(--chip);
-    font-size: 12px;
+    gap: 8px;
+    min-width: 0;
+    margin-bottom: 12px;
+  }
+  .osa-tile-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: rgba(var(--hue-rgb), 0.13);
+    box-shadow: inset 0 0 0 1px rgba(var(--hue-rgb), 0.24);
+    color: var(--hue);
+  }
+  .osa-tile-icon svg {
+    width: 16px;
+    height: 16px;
+  }
+  .osa-tile-label {
+    flex: 1;
+    min-width: 0;
+    color: var(--osa-ink-2);
+    font-size: 14px;
     font-weight: 500;
-    line-height: 1.2;
+    line-height: 1.25;
+  }
+  .osa-tile-value {
+    margin: 0 0 8px;
+    color: var(--osa-ink);
+    font-size: clamp(28px, 8.4vw, 33px);
+    font-weight: 600;
+    letter-spacing: -0.035em;
+    line-height: 1.06;
+    font-variant-numeric: lining-nums tabular-nums;
     white-space: nowrap;
   }
-  .osa-chip svg {
-    width: 13px;
-    height: 13px;
+  .osa-tile-off {
+    display: flex;
+    align-items: center;
+    min-height: 35px;
+    margin: 0 0 8px;
+    color: var(--osa-ink-2);
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .osa-tile-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    min-height: 24px;
+    margin-bottom: 12px;
+  }
+  .osa-tile-note {
+    color: var(--osa-ink-3);
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  @media (min-width: 640px) {
+    .osa-tile-value {
+      margin-bottom: 10px;
+      font-size: 36px;
+    }
+    .osa-tile[data-hero] .osa-tile-value {
+      font-size: 48px;
+    }
+  }
+  @media (min-width: 1280px) {
+    .osa-tile-value {
+      font-size: 38px;
+    }
+    .osa-tile[data-hero] .osa-tile-value {
+      font-size: 54px;
+    }
+  }
+  /* Phones: the change chip says it; the longer note stays for screen readers. */
+  @media (max-width: 639px) {
+    .osa-tile-note,
+    .osa-tile .osa-vs {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .osa-tile-head {
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .osa-tile-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 8px;
+    }
+    .osa-tile-icon svg {
+      width: 14px;
+      height: 14px;
+    }
+    .osa-tile-label {
+      font-size: 13px;
+    }
+  }
+
+  /* Sparkline: the line brightens toward the newest value, where the dot sits. Decorative; the tile's words carry every number. */
+  .osa-spark {
+    position: relative;
+    flex: 1 1 44px;
+    min-height: 44px;
+    max-height: 110px;
+  }
+  .osa-tile[data-hero] .osa-spark {
+    min-height: 60px;
+  }
+  .osa-spark svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+  .osa-spark-line {
+    fill: none;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .osa-spark-dot {
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    margin: -4px 0 0 -4px;
+    border-radius: 50%;
+    background: var(--hue);
+    box-shadow: 0 0 0 2px var(--osa-panel);
+  }
+  .osa-spark-off::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 58%;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.02));
+  }
+
+  /* ── Cards ────────────────────────────────────────────────────────────── */
+  .osa-card-title {
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    line-height: 1.25;
+  }
+  .osa-card-note {
+    margin-top: 4px;
+    color: var(--osa-ink-3);
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  /* The heading block of a chart card is centred as a block; its words stay left-aligned inside it, as in the old UI. */
+  .osa-titleblock {
+    display: grid;
+    gap: 4px;
+    width: fit-content;
+    max-width: 100%;
+    text-align: left;
+  }
+
+  .osa-delta {
+    gap: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .osa-swatch {
+    display: inline-block;
     flex: none;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--swatch);
+  }
+  .osa-legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 20px;
+    font-size: 14px;
+    color: var(--osa-ink-2);
+  }
+  .osa-legend li {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .osa-legend b {
+    color: var(--osa-ink);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ── Chart internals ──────────────────────────────────────────────────── */
+  .osa-chart text {
+    font-family: var(--osa-mono);
+    font-size: 11px;
+  }
+  .osa-chart:focus-visible {
+    outline: 2px solid var(--osa-lime);
+    outline-offset: 2px;
+    border-radius: 8px;
+  }
+
+  /* ── List rows (LLM glance, plans) and thin bars ──────────────────────── */
+  .osa-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .osa-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-width: 0;
+    min-height: 56px;
+    padding: 12px 20px;
+    border: 0;
+    border-bottom: 1px solid var(--osa-line);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    transition: background-color var(--default-transition-duration) var(--osa-ease);
+  }
+  button.osa-row {
+    cursor: pointer;
+  }
+  button.osa-row:hover {
+    background: rgba(255, 255, 255, 0.035);
+  }
+  .osa-list > li:last-child > .osa-row {
+    border-bottom-color: transparent;
+  }
+  .osa-bar {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--osa-line-strong);
+    overflow: hidden;
+  }
+  .osa-bar > i {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--osa-ink-3);
+  }
+  .osa-bar--warn > i {
+    background: var(--osa-warn);
+  }
+  .osa-bar--bad > i {
+    background: var(--osa-bad);
+  }
+
+  /* ── Chips: tone sets one variable, the chip derives border, wash and text from it ───────── */
+  .osa-chip {
+    --chip: var(--osa-ink-2);
+    color: var(--chip);
+    border-color: color-mix(in srgb, var(--chip) 38%, transparent);
+    background-color: color-mix(in srgb, var(--chip) 12%, transparent);
   }
   .osa-chip--lime {
     --chip: var(--osa-lime);
   }
   .osa-chip--good {
-    --chip: #2fc12f;
+    --chip: var(--osa-good);
   }
   .osa-chip--warn {
     --chip: var(--osa-warn);
@@ -347,168 +979,33 @@ body.osa-body [data-osa-portal] * {
   .osa-count {
     display: inline-grid;
     place-items: center;
-    min-width: 18px;
-    height: 18px;
-    padding: 0 5px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
     border-radius: 999px;
     background: var(--osa-bad);
     color: #fff;
     font-family: var(--osa-mono);
-    font-size: 11px;
-    font-weight: 600;
+    font-size: 12px;
+    font-weight: 500;
     line-height: 1;
   }
   .osa-dot {
+    display: inline-block;
     width: 8px;
     height: 8px;
     border-radius: 999px;
-    background: var(--osa-ink-3);
+    background: var(--dot, var(--osa-ink-3));
     flex: none;
   }
 
-  /* ── Segmented control (range switch, filters) ────────────────────────── */
-  .osa-seg {
-    display: inline-flex;
-    padding: 2px;
-    gap: 2px;
-    border-radius: 10px;
-    background: var(--osa-page);
-    border: 1px solid var(--osa-line-strong);
-    max-width: 100%;
-  }
-  .osa-seg button {
-    min-height: 30px;
-    min-width: 40px;
-    padding: 0 10px;
-    border: 0;
-    border-radius: 7px;
-    background: transparent;
-    color: var(--osa-ink-2);
-    font: inherit;
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-    white-space: nowrap;
-  }
-  .osa-seg--mono button {
-    font-family: var(--osa-mono);
-    font-size: 12px;
-    letter-spacing: 0.02em;
-  }
-  .osa-seg button:hover {
-    color: var(--osa-ink);
-  }
-  .osa-seg button[aria-checked="true"],
-  .osa-seg button[aria-selected="true"] {
-    background: var(--osa-lime);
-    color: var(--osa-lime-ink);
-    font-weight: 600;
-  }
-  @media (pointer: coarse) {
-    .osa-seg button {
-      min-height: 38px;
-      min-width: 44px;
-    }
-  }
-
-  /* ── Tabs (top navigation) ────────────────────────────────────────────── */
-  .osa-tabs {
-    display: flex;
-    gap: 4px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .osa-tabs::-webkit-scrollbar {
-    display: none;
-  }
-  .osa-tab {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    padding: 0 12px;
-    border: 0;
-    background: transparent;
-    color: var(--osa-ink-2);
-    font: inherit;
-    font-weight: 500;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .osa-tab:hover {
-    color: var(--osa-ink);
-  }
-  .osa-tab[aria-selected="true"] {
-    color: var(--osa-ink);
-  }
-  .osa-tab[aria-selected="true"]::after {
-    content: "";
-    position: absolute;
-    left: 12px;
-    right: 12px;
-    bottom: -1px;
-    height: 2px;
-    background: var(--osa-lime);
-  }
-
-  /* ── Meter (used / limit) ─────────────────────────────────────────────── */
-  .osa-meter {
-    --fill: var(--osa-lime);
-    position: relative;
-    height: 8px;
-    border-radius: 999px;
-    background: var(--osa-raised);
-    border: 1px solid var(--osa-line);
-    overflow: hidden;
-  }
-  .osa-meter > i {
-    display: block;
-    height: 100%;
-    background: var(--fill);
-    border-radius: inherit;
-    transition: width 300ms ease;
-  }
-  .osa-meter--warn {
-    --fill: var(--osa-warn);
-  }
-  .osa-meter--bad {
-    --fill: var(--osa-bad);
-  }
-
-  /* ── Skeleton ─────────────────────────────────────────────────────────── */
-  .osa-skel {
-    display: block;
-    border-radius: 6px;
-    background: var(--osa-raised);
-    animation: osa-pulse 1.4s ease-in-out infinite;
-  }
-  @keyframes osa-pulse {
-    0%,
-    100% {
-      opacity: 0.55;
-    }
-    50% {
-      opacity: 1;
-    }
-  }
-
-  /* ── Notice banner ────────────────────────────────────────────────────── */
+  /* ── Notices ──────────────────────────────────────────────────────────── */
   .osa-notice {
     --tone: var(--osa-ink-2);
-    display: flex;
-    gap: 12px;
-    align-items: flex-start;
-    padding: 12px 14px;
-    border-radius: var(--osa-radius);
-    border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent);
-    background: color-mix(in srgb, var(--tone) 9%, var(--osa-panel));
+    border-color: color-mix(in srgb, var(--tone) 40%, transparent);
+    background-color: color-mix(in srgb, var(--tone) 9%, var(--osa-panel));
   }
-  .osa-notice svg {
-    width: 18px;
-    height: 18px;
-    flex: none;
-    margin-top: 1px;
+  .osa-notice > svg {
     color: var(--tone);
   }
   .osa-notice--bad {
@@ -521,343 +1018,30 @@ body.osa-body [data-osa-portal] * {
     --tone: var(--osa-ink-2);
   }
 
-  /* ── Table (desktop) ──────────────────────────────────────────────────── */
-  .osa-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 13px;
-  }
-  .osa-table th {
-    position: sticky;
-    top: 0;
-    padding: 10px 12px;
-    text-align: left;
-    font-family: var(--osa-mono);
-    font-size: 11px;
-    font-weight: 500;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--osa-ink-3);
-    background: var(--osa-panel);
-    border-bottom: 1px solid var(--osa-line);
-    white-space: nowrap;
-  }
-  .osa-table td {
-    padding: 10px 12px;
-    border-bottom: 1px solid var(--osa-line);
-    vertical-align: middle;
-  }
-  .osa-table tbody tr {
-    cursor: pointer;
-  }
-  .osa-table tbody tr:hover td {
-    background: var(--osa-raised);
-  }
-  .osa-table tbody tr[aria-selected="true"] td {
-    background: var(--osa-lime-soft);
-  }
-
-  /* ── Overlays (Radix portals live under <body>) ───────────────────────── */
-  .osa-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 60;
-    background: rgba(0, 0, 0, 0.62);
-  }
-  .osa-sheet {
-    position: fixed;
-    z-index: 61;
-    display: flex;
-    flex-direction: column;
-    background: var(--osa-popover);
-    color: var(--osa-ink);
-    font-family: var(--osa-font);
-    font-size: 14px;
-    border: 1px solid var(--osa-line-strong);
-    outline: none;
-  }
-  .osa-sheet--right {
-    top: 0;
-    right: 0;
-    bottom: 0;
-    width: min(480px, 100vw);
-    border-width: 0 0 0 1px;
-  }
-  .osa-sheet--bottom {
-    left: 0;
-    right: 0;
-    bottom: 0;
-    max-height: min(88dvh, 100dvh - 24px);
-    border-width: 1px 0 0;
-    border-radius: 16px 16px 0 0;
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  .osa-dialog {
-    position: fixed;
-    z-index: 61;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    width: min(440px, calc(100vw - 32px));
-    max-height: calc(100dvh - 32px);
-    overflow: auto;
-    padding: 20px;
-    background: var(--osa-popover);
-    color: var(--osa-ink);
-    font-family: var(--osa-font);
-    font-size: 14px;
-    border: 1px solid var(--osa-line-strong);
-    border-radius: 14px;
-    outline: none;
-  }
-  .osa-cmd {
-    position: fixed;
-    z-index: 61;
-    left: 50%;
-    top: min(18vh, 140px);
-    transform: translateX(-50%);
-    width: min(560px, calc(100vw - 24px));
-    max-height: min(70dvh, 520px);
-    display: flex;
-    flex-direction: column;
-    background: var(--osa-popover);
-    color: var(--osa-ink);
-    font-family: var(--osa-font);
-    font-size: 14px;
-    border: 1px solid var(--osa-line-strong);
-    border-radius: 14px;
-    overflow: hidden;
-    outline: none;
-  }
-  .osa-cmd-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-height: 40px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    color: var(--osa-ink-2);
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-  .osa-cmd-item[data-active="true"] {
-    background: var(--osa-raised);
-    color: var(--osa-ink);
-  }
-  .osa-cmd-item svg {
-    width: 16px;
-    height: 16px;
-    flex: none;
-  }
-  .osa-kbd {
-    display: inline-grid;
-    place-items: center;
-    min-width: 22px;
-    height: 22px;
-    padding: 0 6px;
-    border-radius: 6px;
-    border: 1px solid var(--osa-line-strong);
-    background: var(--osa-page);
-    color: var(--osa-ink-2);
-    font-family: var(--osa-mono);
-    font-size: 11px;
-    line-height: 1;
-  }
-
-  /* ── Charts ───────────────────────────────────────────────────────────── */
-  .osa-chart text {
-    font-family: var(--osa-mono);
-    font-size: 11px;
-    fill: var(--osa-ink-3);
-  }
-  .osa-chart-tip {
-    padding: 8px 10px;
-    border-radius: 8px;
-    border: 1px solid var(--osa-line-strong);
-    background: var(--osa-popover);
-    color: var(--osa-ink);
-    font-family: var(--osa-mono);
-    font-size: 12px;
-    box-shadow: none;
-  }
-  .osa-legend-key {
-    display: inline-block;
-    width: 10px;
-    height: 10px;
-    border-radius: 2px;
-    margin-right: 6px;
-    vertical-align: -1px;
-  }
-
-  /* ── Stat tiles, list rows, provider cards ────────────────────────────── */
-  .osa-tile {
-    /* A flex column pinned to the top: a <button> otherwise centres its content when the grid stretches it,
-       and the tiles that are buttons would sit lower than the ones that are not. */
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: flex-start;
-    width: 100%;
-    min-width: 0;
-    padding: 14px 16px;
-    text-align: left;
-    color: inherit;
-    font: inherit;
-    background: var(--osa-panel);
-    border: 1px solid var(--osa-line);
-    border-radius: var(--osa-radius);
-  }
-  button.osa-tile {
-    cursor: pointer;
-  }
-  button.osa-tile:hover {
-    background: var(--osa-raised);
-    border-color: var(--osa-line-strong);
-  }
-  .osa-link {
-    /* A real tap target (WCAG 2.2 AA asks for at least 24px; a finger deserves more), still flowing with the text. */
-    display: inline-flex;
-    align-items: center;
-    min-height: 24px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-    cursor: pointer;
-    text-decoration: underline;
-    text-decoration-color: var(--osa-line-strong);
-    text-underline-offset: 3px;
-  }
-  .osa-link:hover {
-    text-decoration-color: var(--osa-lime);
-  }
-  @media (pointer: coarse) {
-    .osa-link {
-      min-height: 32px;
-    }
-  }
-  .osa-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .osa-row {
-    display: flex;
-    align-items: center;
+  /* ── Provider cards ───────────────────────────────────────────────────── */
+  .osa-llm-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 256px), 1fr));
     gap: 12px;
-    width: 100%;
-    min-width: 0;
-    min-height: 48px;
-    padding: 10px 16px;
-    border: 0;
-    border-bottom: 1px solid var(--osa-line);
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    text-align: left;
   }
-  button.osa-row {
-    cursor: pointer;
+  .osa-pcard {
+    scroll-margin-top: 96px;
+    transition: border-color var(--default-transition-duration) var(--osa-ease);
   }
-  button.osa-row:hover,
-  button.osa-row[data-selected="true"] {
-    background: var(--osa-raised);
-  }
-  .osa-list > li:last-child > .osa-row {
-    border-bottom-color: transparent;
-  }
-  .osa-card {
-    scroll-margin-top: 150px;
-  }
-  .osa-card[data-focus="true"] {
+  /* A name picked in the banner or the command menu: a lime ring for a moment. A ring, not a glow. */
+  .osa-pcard[data-focus="true"] {
     border-color: var(--osa-lime);
     box-shadow: 0 0 0 1px var(--osa-lime);
   }
-  .osa-bar {
-    height: 6px;
-    border-radius: 999px;
-    background: var(--osa-raised);
-    overflow: hidden;
-  }
-  .osa-bar > i {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: var(--osa-lime);
-  }
-  .osa-bar--warn > i {
-    background: var(--osa-warn);
-  }
-  .osa-bar--bad > i {
-    background: var(--osa-bad);
-  }
-  .osa-skip {
-    position: absolute;
-    left: 12px;
-    top: -48px;
-    z-index: 100;
-    padding: 8px 12px;
-    border-radius: 8px;
-    background: var(--osa-lime);
-    color: var(--osa-lime-ink);
-    font-weight: 600;
-    text-decoration: none;
-  }
-  .osa-skip:focus {
-    top: 12px;
-  }
 }
 
-/* ── Always-on rules (unlayered on purpose: they must beat component rules) ── */
-
-.osa-root :focus-visible,
-body.osa-body [data-osa-portal] :focus-visible {
-  outline: 2px solid var(--osa-lime);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-.osa-root :focus:not(:focus-visible) {
-  outline: none;
-}
-/* The command menu's search box: the ring would be clipped by the dialog's rounded edge, so the whole search row
-   lights up instead (a lime line under it). Still a visible focus indicator, just not a clipped one. */
-body.osa-body [data-osa-portal] .osa-cmd-input:focus-visible {
-  outline: none;
-}
-.osa-cmd-search {
-  box-shadow: inset 0 -2px 0 transparent;
-}
-.osa-cmd-search:focus-within {
-  box-shadow: inset 0 -2px 0 var(--osa-lime);
-}
-.osa-root button,
-.osa-root input,
-.osa-root select,
-.osa-root textarea {
-  font-family: inherit;
-}
-.osa-root a {
-  color: inherit;
-}
-.osa-root ::selection,
-body.osa-body [data-osa-portal] ::selection {
-  background: var(--osa-lime);
-  color: var(--osa-lime-ink);
-}
+/* ── Always-on rules (unlayered on purpose: they must beat component and utility rules) ── */
 
 /* Nobody should have to wait for, or be moved by, decoration. */
 @media (prefers-reduced-motion: reduce) {
-  .osa-root *,
-  .osa-root *::before,
-  .osa-root *::after,
-  body.osa-body [data-osa-portal],
-  body.osa-body [data-osa-portal] * {
+  :is(.osa-root, body.osa-body) *,
+  :is(.osa-root, body.osa-body) *::before,
+  :is(.osa-root, body.osa-body) *::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
@@ -865,20 +1049,29 @@ body.osa-body [data-osa-portal] ::selection {
   }
 }
 
+/* The sheet, the command menu, the confirm dialog and their overlays come from shadcn and enter and leave with tw-animate-css
+   (opacity, scale and slide only). Its curve is plain `ease` (the sheet: Tailwind's ease-in-out) and the dialog declares a
+   duration with no property list, so both are set here: one curve for every movement in the admin, and only opacity and
+   transform may transition. Portals render under <body>, so the selector starts there. */
+body.osa-body :is([data-slot="sheet-content"], [data-slot="dialog-content"], [data-slot="alert-dialog-content"], [data-slot$="-overlay"]) {
+  animation-timing-function: var(--osa-ease);
+  transition-timing-function: var(--osa-ease);
+  transition-property: opacity, transform;
+}
+
 /* Forced colours (Windows high contrast): keep borders and focus visible. */
 @media (forced-colors: active) {
-  .osa-panel,
-  .osa-chip,
-  .osa-btn,
-  .osa-input,
-  .osa-seg {
+  .osa-tile,
+  .osa-search,
+  .osa-who {
     border-color: CanvasText;
   }
-  .osa-btn--primary,
-  .osa-seg button[aria-checked="true"],
-  .osa-seg button[aria-selected="true"] {
+  .osa-range [data-state="on"] {
     forced-color-adjust: none;
     background: Highlight;
     color: HighlightText;
+  }
+  .osa-navrail {
+    background: Highlight;
   }
 }

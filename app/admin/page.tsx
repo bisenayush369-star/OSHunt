@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { Console } from "@/components/admin/console";
 import { isAdmin } from "@/components/lib/admin/session";
 
@@ -12,12 +12,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** The dashboard. Anyone without the owner cookie gets the same 404 as any page that does not exist. */
 export default async function AdminPage() {
-  const localDevBypass = process.env.NODE_ENV !== "production";
-
-  if (!(await isAdmin())) {
-    if (localDevBypass) redirect("/admin/login");
-    notFound();
-  }
-
+  if (!(await isAdmin())) notFound();
   return <Console />;
 }

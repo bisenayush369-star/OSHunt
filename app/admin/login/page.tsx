@@ -15,9 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * normal 404, so the page does not exist for them. Already signed in? Straight to the dashboard.
  */
 export default async function AdminLoginPage() {
-  const localDevBypass = process.env.NODE_ENV !== "production";
-
   if (await isAdmin()) redirect(ADMIN_PATHS.home);
-  if (!localDevBypass && !(await hasKnock())) notFound();
+  if (!(await hasKnock())) notFound();
   return <LoginForm />;
 }
