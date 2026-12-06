@@ -3,6 +3,7 @@ import { auth } from "@/components/lib/auth";
 import { prisma } from "@/components/lib/prisma";
 import { getGithubAuthHeader } from "@/components/lib/github";
 import { canAffordUsage, consumeQuota } from "@/components/lib/quota";
+import { recordFrom, summarizePulls, type MergeRecord } from "@/components/lib/hunt-signals";
 
 export const maxDuration = 30;
 
@@ -12,7 +13,8 @@ const MAX_SELECTIONS = 6; // each selection is its own GitHub request, and the p
 const MAX_BODY_CHARS = 4000; // the page only shows an excerpt, so there is no reason to ship 60 KB bodies
 const HEALTH_TTL_MS = 86_400_000;
 
-type RepoHealth = { isActive: boolean; lastActivityAt: string | null };
+/** `merge` is how the repo's recent pull requests from outside contributors ended. null when GitHub could not tell us. */
+type RepoHealth = { isActive: boolean; lastActivityAt: string | null; merge: MergeRecord | null };
 type Send = (event: Record<string, unknown>) => void;
 
 class HttpError extends Error {
@@ -23,28 +25,34 @@ class HttpError extends Error {
   }
 }
 
-// Feature 3: Check if a repo is active, and how long ago it last merged a PR.
+// Feature 3: is the repo active, when did it last merge a PR, and how does it treat outside contributors?
+// One request answers all three, and the answer is cached for a day, so a busy repo costs one GitHub call a day.
 async function checkRepoHealth(repoName: string, githubHeaders: Record<string, string>): Promise<RepoHealth> {
   try {
     const cached = await prisma.repoHealthCache.findUnique({
       where: { repoName }
     });
 
-    if (cached && (Date.now() - new Date(cached.lastChecked).getTime()) < HEALTH_TTL_MS) {
-      // The cache stores when the repo was CHECKED, not when it last merged, so the merge date is unknown here.
-      // (Returning lastChecked made a quiet repo read "Inactive 3h" for the rest of the day.)
-      return { isActive: cached.isActive, lastActivityAt: null };
+    // Rows saved before the merge record existed have no sample, so they are refreshed once.
+    if (cached && cached.prSample != null && cached.prMerged != null && (Date.now() - new Date(cached.lastChecked).getTime()) < HEALTH_TTL_MS) {
+      return {
+        isActive: cached.isActive,
+        lastActivityAt: cached.lastMergedAt ? cached.lastMergedAt.toISOString() : null,
+        merge: recordFrom(cached.prSample, cached.prMerged, cached.prMedianHours, cached.prStrip),
+      };
     }
 
-    const res = await fetch(`${GITHUB_API}/repos/${repoName}/pulls?state=closed&per_page=10`, {
+    // 40 closed pull requests: enough that a repo with many maintainer and bot PRs still shows a few from outside.
+    const res = await fetch(`${GITHUB_API}/repos/${repoName}/pulls?state=closed&per_page=40`, {
       headers: {
         Accept: "application/vnd.github+json",
         ...githubHeaders
       }
     });
 
-    if (!res.ok) return { isActive: true, lastActivityAt: null };
-    const pulls = await res.json();
+    if (!res.ok) return { isActive: true, lastActivityAt: null, merge: null };
+    const pulls: unknown = await res.json();
+    if (!Array.isArray(pulls)) return { isActive: true, lastActivityAt: null, merge: null };
 
     const sixMonthsAgo = new Date();
     sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
@@ -58,16 +66,27 @@ async function checkRepoHealth(repoName: string, githubHeaders: Record<string, s
     }
 
     const isActive = lastMergedAt !== null && lastMergedAt > sixMonthsAgo;
+    const merge = summarizePulls(pulls);
 
-    await prisma.repoHealthCache.upsert({
-      where: { repoName },
-      update: { isActive, lastChecked: new Date() },
-      create: { repoName, isActive, lastChecked: new Date() }
-    });
+    // The answer is good even if saving it fails, so a database hiccup does not throw it away.
+    try {
+      const row = {
+        isActive,
+        lastChecked: new Date(),
+        lastMergedAt,
+        prSample: merge.sample,
+        prMerged: merge.merged,
+        prMedianHours: merge.medianHours,
+        prStrip: merge.strip.join(""),
+      };
+      await prisma.repoHealthCache.upsert({ where: { repoName }, update: row, create: { repoName, ...row } });
+    } catch {
+      // not cached this time; the next search asks GitHub again
+    }
 
-    return { isActive, lastActivityAt: lastMergedAt ? lastMergedAt.toISOString() : null };
+    return { isActive, lastActivityAt: lastMergedAt ? lastMergedAt.toISOString() : null, merge };
   } catch {
-    return { isActive: true, lastActivityAt: null };
+    return { isActive: true, lastActivityAt: null, merge: null };
   }
 }
 
@@ -350,6 +369,7 @@ async function fetchIssuesForSelections(
       body: typeof item.body === "string" ? item.body.slice(0, MAX_BODY_CHARS) : null,
       isActiveRepo: repoHealth ? repoHealth.isActive : true,
       repoLastActivityAt: repoHealth ? repoHealth.lastActivityAt : null,
+      repoMerge: repoHealth ? repoHealth.merge : null,
     };
   });
   return { items, hasMore, partial };

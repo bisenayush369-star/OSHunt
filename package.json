@@ -7,6 +7,9 @@
     "dev": "next dev",
     "build": "node scripts/prisma-clean.mjs && prisma generate --schema=prisma/backend/schema.prisma && next build",
     "postinstall": "prisma generate --schema=prisma/backend/schema.prisma",
+    "db:push": "prisma db push",
+    "db:generate": "prisma generate",
+    "db:validate": "prisma validate",
     "start": "next start",
     "lint": "eslint",
     "doctor": "npx react-doctor@latest"
@@ -51,15 +54,11 @@
     "@types/nodemailer": "^8.0.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@types/tar-stream": "^2.0.0",
     "eslint": "^9",
     "eslint-config-next": "^16.4.5",
     "playwright": "^1.64.0",
     "prisma": "^6.19.3",
     "tailwindcss": "^4",
     "typescript": "^5"
-  },
-  "prisma": {
-    "schema": "prisma/backend/schema.prisma"
   }
 }

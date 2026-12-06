@@ -213,12 +213,17 @@ model RepoAnalysis {
   data          Json?
   ctx           Json?
   analyzedAt    DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  updatedAt     DateTime @default(now())
   createdAt     DateTime @default(now())
 }
 
 model RepoHealthCache {
-  repoName    String   @id
-  isActive    Boolean
-  lastChecked DateTime @default(now())
+  repoName       String   @id
+  isActive       Boolean
+  lastChecked    DateTime @default(now())
+  lastMergedAt   DateTime?
+  prSample       Int?
+  prMerged       Int?
+  prMedianHours  Float?
+  prStrip        String?
 }

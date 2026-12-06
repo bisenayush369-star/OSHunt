@@ -33,6 +33,7 @@ import {
   CircleHelp,
   Clock,
   Coins,
+  Timer,
   Copy,
   Eye,
   FlaskConical,
@@ -40,6 +41,7 @@ import {
   FolderGit2,
   Gauge,
   GitFork,
+  GitMerge,
   GitPullRequest,
   Globe,
   GraduationCap,
@@ -84,9 +86,9 @@ import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTi
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuCheckboxItem,
+  DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
@@ -94,6 +96,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { BookmarkButton } from "@/components/bookmarks/BookmarkButton"
 import { cn } from "@/components/lib/utils"
+import { ODDS_LABEL, bountyOf, claimGuide, describeWait, mergeTip, rateOf, type Bounty, type MergeRecord, type Odds } from "@/components/lib/hunt-signals"
 import {
   TECHNOLOGIES as LANGUAGE_OPTIONS,
   CATEGORY_ORDER,
@@ -144,6 +147,8 @@ interface Issue {
   language?: string
   /** ISO date of the repo's last merged PR. null when the server answered from its cache. */
   repoLastActivityAt?: string | null
+  /** How this repo's recent pull requests from outside contributors ended. null when the server could not work it out; absent on older results. */
+  repoMerge?: MergeRecord | null
 }
 
 interface FetchOptions {
@@ -208,8 +213,19 @@ type RepoTab = Difficulty | "other"
 const REPO_TABS: readonly RepoTab[] = [...DIFFICULTIES, "other"]
 const tabOf = (issue: Issue): RepoTab => levelOfLabels(issue.labels) ?? "other"
 
+/** The bounty an issue states, worked out once per issue (the sort and every row ask for it). */
+const bountyCache = new WeakMap<Issue, Bounty | null>()
+function bountyFor(issue: Issue): Bounty | null {
+  let hit = bountyCache.get(issue)
+  if (hit === undefined) {
+    hit = bountyOf(issue)
+    bountyCache.set(issue, hit)
+  }
+  return hit
+}
+
 // Sorting reorders what is already loaded, it never refetches. Every key below comes with the search results.
-type SortBy = "newest" | "updated" | "least-commented" | "most-commented" | "most-reactions" | "unassigned"
+type SortBy = "newest" | "updated" | "least-commented" | "most-commented" | "most-reactions" | "unassigned" | "best-odds" | "fastest-merge" | "bounty"
 interface SortOption {
   value: SortBy
   label: string
@@ -237,8 +253,47 @@ const SORT_GROUPS: { label: string; options: SortOption[] }[] = [
     label: "Claiming",
     options: [{ value: "unassigned", label: "Unassigned first", short: "Unassigned first", hint: "Nobody is working on it yet", icon: UserCheck }],
   },
+  {
+    label: "Your chances",
+    options: [
+      { value: "best-odds", label: "Best merge odds", short: "Best odds", hint: "Outside PRs merged most often", icon: GitMerge },
+      { value: "fastest-merge", label: "Fastest merge", short: "Fastest merge", hint: "Outside PRs merged soonest", icon: Timer },
+      { value: "bounty", label: "Biggest bounty", short: "Biggest bounty", hint: "Largest stated amount first", icon: Coins },
+    ],
+  },
 ]
 const SORT_OPTIONS = SORT_GROUPS.flatMap((g) => g.options)
+
+const DEFAULT_SORT: SortBy[] = ["newest"]
+/** Sorts that ask for opposite things of the same measure, so only one of each pair can be on. Every other pair can be combined. */
+const SORT_CONFLICTS: SortBy[][] = [
+  ["newest", "updated"],
+  ["least-commented", "most-commented"],
+]
+const MAX_SORTS = 4
+
+/** Turns one sort on or off. A sort that clashes with one already on replaces it, and the first pick replaces the untouched default. */
+function toggleSort(current: SortBy[], key: SortBy): SortBy[] {
+  if (current.includes(key)) {
+    const rest = current.filter((k) => k !== key)
+    return rest.length > 0 ? rest : DEFAULT_SORT
+  }
+  if (current.length === 1 && current[0] === "newest") return [key]
+  const clash = SORT_CONFLICTS.find((pair) => pair.includes(key))
+  return [...current.filter((k) => !clash?.includes(k)), key].slice(-MAX_SORTS)
+}
+
+/** "?sort=most-reactions,best-odds" becomes a list of sorts. Unknown names and clashing pairs are dropped. */
+function readSorts(raw: string | null): SortBy[] {
+  const out: SortBy[] = []
+  for (const part of (raw ?? "").slice(0, 200).split(",")) {
+    const key = SORT_OPTIONS.find((o) => o.value === part.trim())?.value
+    if (!key || out.includes(key)) continue
+    if (SORT_CONFLICTS.some((pair) => pair.includes(key) && out.some((k) => pair.includes(k)))) continue
+    out.push(key)
+  }
+  return out.length > 0 ? out.slice(0, MAX_SORTS) : DEFAULT_SORT
+}
 
 /**
  * Starting points: stacks people really combine. Every card runs exactly the picks listed, at Easy, and its text is
@@ -726,7 +781,7 @@ interface DrawerRef {
 }
 
 interface UrlState extends Recipe {
-  sort: SortBy
+  sort: SortBy[]
   /** One stack the results are narrowed to. Always one of `picks`, and only with two or more. */
   only: string | null
   drawer: DrawerRef | null
@@ -750,7 +805,7 @@ function readUrl(search: string): UrlState {
     difficulty: DIFFICULTIES.find((d) => d === q.get("level")) ?? DEFAULT_DIFFICULTY,
     bounty: q.get("bounty") === "1",
     active: q.get("active") === "1",
-    sort: SORT_OPTIONS.find((o) => o.value === q.get("sort"))?.value ?? "newest",
+    sort: readSorts(q.get("sort")),
     only: only && picks.length > 1 && picks.includes(only) ? only : null,
     drawer: ref ? { repo: `${ref[1]}/${ref[2]}`, number: Number(ref[3]), view: parseView(q.get("view")), tab: REPO_TABS.find((t) => t === q.get("lv")) ?? null } : null,
   }
@@ -771,7 +826,7 @@ function recipeToSearch(r: Recipe) {
 /** The whole query for a page state, without the "?". */
 function writeUrl(s: UrlState) {
   const parts = [recipeToSearch(s)].filter(Boolean)
-  if (s.sort !== "newest") parts.push(`sort=${s.sort}`)
+  if (!sameList(s.sort, DEFAULT_SORT)) parts.push(`sort=${s.sort.join(",")}`)
   const only = s.only && s.picks.length > 1 ? TECH_VALUE_BY_LABEL.get(s.only) : undefined
   if (only) parts.push(`only=${only}`)
   if (s.drawer) {
@@ -1200,9 +1255,11 @@ function useGhPart<T>(path: string | null, parse: (raw: unknown) => T | null, to
 // ────────────────────────────────────────────────────────────────────────────
 
 const HUNT_CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 .oshunt-footer { display: none !important; }
-body { font-family: 'Outfit', 'Inter', sans-serif; }
+/* JetBrains Mono is the site's only typeface. The body rule is for the menus and the drawer, which render outside .hunt-root. */
+body { font-family: var(--os-mono, "JetBrains Mono", ui-monospace, monospace); }
+.hunt-root { font-family: var(--os-mono, "JetBrains Mono", ui-monospace, monospace); }
 
 .hunt-scroll { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.14) transparent; }
 .hunt-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -1276,11 +1333,6 @@ body { font-family: 'Outfit', 'Inter', sans-serif; }
 .hunt-scope::before { content: ""; position: absolute; inset: 0; border-radius: 9999px; background: conic-gradient(from 0deg, transparent 0deg, transparent 300deg, rgba(255,255,255,.05) 335deg, rgba(255,255,255,.2) 359deg, rgba(255,255,255,.5) 360deg); animation: hunt-sweep 7s linear infinite; }
 .hunt-blip { position: absolute; left: var(--x); top: var(--y); width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 9999px; background: #a8ff3e; animation: hunt-blip 3.6s ease-in-out var(--d, 0s) infinite; }
 
-/* A light sheen that crosses a primary button once on hover. */
-.hunt-sheen { position: relative; overflow: hidden; isolation: isolate; }
-.hunt-sheen::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 42%; pointer-events: none; transform: translateX(-130%) skewX(-18deg); background: linear-gradient(90deg, transparent, rgba(255,255,255,.26), transparent); }
-.hunt-sheen:hover::after { transform: translateX(340%) skewX(-18deg); transition: transform .85s cubic-bezier(.22,1,.36,1); }
-
 /* Drawers and sheets. Widths are forced because shadcn versions disagree on the default (w-3/4, sm:max-w-sm).
    Layering and the open/close motion are set here too, so they behave the same whatever the project's shadcn version
    or its navbar do: the panel and its backdrop sit above any sticky header (the avatar used to cover the close button). */
@@ -1313,8 +1365,7 @@ body:has(.hunt-sheet) [data-slot="sheet-overlay"][data-state="closed"] { animati
 @media (prefers-reduced-motion: reduce) {
   .hunt-rise, .hunt-fade, .hunt-blur, .hunt-pop, .hunt-view-fwd, .hunt-view-back, .hunt-deal-out, .hunt-tile, .hunt-skel::after, .hunt-bar, .hunt-scope::before, .hunt-blip { animation: none !important; }
   .hunt-blip { opacity: .8; }
-  .hunt-sheen::after { display: none; }
-  .hunt-spot::before, .hunt-spot::after, .hunt-ticks::before { transition: none; }
+    .hunt-spot::before, .hunt-spot::after, .hunt-ticks::before { transition: none; }
   .hunt-root *, .hunt-root *::before, .hunt-root *::after, .hunt-sheet *, .hunt-dialog * { transition-duration: .01ms !important; }
   .hunt-sheet[data-side][data-state], .hunt-dialog[data-state], .hunt-overlay[data-state], body:has(.hunt-sheet) [data-slot="sheet-overlay"][data-state] { animation-duration: .01ms !important; }
 }
@@ -1382,9 +1433,8 @@ function SectionTitle({
 const LIME_BTN =
   "h-10 gap-2 rounded-lg bg-[#a8ff3e] px-4 text-[13.5px] font-semibold text-neutral-950 hover:bg-[#bcff6a] focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0b0b] active:scale-[0.98]"
 
-/** The search buttons are a deeper green than the lime accent, so the most-pressed button on the page does not glare on the dark background. */
-const SEARCH_BTN =
-  "h-10 gap-2 rounded-lg border border-[#a8ff3e]/25 bg-[#3f6212] px-4 text-[13.5px] font-semibold text-white hover:bg-[#4d7c0f] focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0b0b] active:scale-[0.98]"
+/** The search buttons are the same lime as the primary action: one brand colour, no second green. */
+const SEARCH_BTN = LIME_BTN
 
 const OUTLINE_BTN =
   "h-10 gap-2 rounded-lg border-white/[0.12] bg-white/[0.03] px-4 text-[13.5px] font-medium text-neutral-100 hover:border-white/20 hover:bg-white/[0.07] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.98]"
@@ -1916,7 +1966,7 @@ function PickerBody({ picks, onChange }: { picks: string[]; onChange: (next: str
                 <button
                   type="button"
                   onClick={() => onChange([])}
-                  className="ml-auto cursor-pointer rounded font-sans text-[12px] normal-case tracking-normal text-neutral-300 underline-offset-4 outline-none hover:text-white hover:underline focus-visible:ring-2 focus-visible:ring-white/60"
+                  className="ml-auto cursor-pointer rounded text-[12px] normal-case tracking-normal text-neutral-300 underline-offset-4 outline-none hover:text-white hover:underline focus-visible:ring-2 focus-visible:ring-white/60"
                 >
                   Clear all
                 </button>
@@ -2052,12 +2102,12 @@ function FiltersPanel(props: FiltersPanelProps) {
               </div>
             </div>
             <div className="flex items-center justify-between rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 py-2">
-              <span className="text-[12px] font-medium text-neutral-300">Free plan</span>
+              <span className="text-[12px] font-medium text-neutral-300">Free</span>
               <Link
-                href="/pricing"
+                href="/#support"
                 className="inline-flex items-center gap-1 rounded text-[12px] font-semibold text-neutral-100 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
               >
-                Upgrade <ArrowUpRight className="h-3 w-3" strokeWidth={2} />
+                Support <ArrowUpRight className="h-3 w-3" strokeWidth={2} />
               </Link>
             </div>
           </div>
@@ -2089,10 +2139,10 @@ function FiltersPanel(props: FiltersPanelProps) {
             <RotateCcw className="h-3.5 w-3.5" strokeWidth={2} />
             Reset
           </Button>
-          <Button type="submit" disabled={!canSearch} aria-busy={loading} className={cn(SEARCH_BTN, "hunt-sheen flex-1 disabled:opacity-60")}>
+          <Button type="submit" disabled={!canSearch} aria-busy={loading} className={cn(SEARCH_BTN, "flex-1 disabled:opacity-60")}>
             {loading ? (
               <>
-                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white motion-reduce:[animation-duration:3s]" />
+                <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-neutral-950/25 border-t-neutral-950 motion-reduce:[animation-duration:3s]" />
                 Searching…
               </>
             ) : (
@@ -2167,6 +2217,106 @@ function ActivityStatus({ issue }: { issue: Issue }) {
         {tip}
       </TooltipContent>
     </Tooltip>
+  )
+}
+
+// ── Merge record and bounty ──────────────────────────────────────────────────
+
+const ODDS_UI: Record<Odds, { word: string; cell: string }> = {
+  high: { word: "text-emerald-300", cell: "bg-emerald-400" },
+  medium: { word: "text-amber-300", cell: "bg-amber-400" },
+  low: { word: "text-rose-300", cell: "bg-rose-400" },
+}
+
+/** One bar per real pull request, oldest on the left. Coloured means merged, grey means closed without merging. */
+function MergeStrip({ strip, mergedClass, size = "sm" }: { strip: readonly ("m" | "c")[]; mergedClass: string; size?: "sm" | "md" }) {
+  return (
+    <span aria-hidden="true" className="inline-flex items-end gap-[2px]">
+      {strip.map((cell, i) => (
+        <span key={i} className={cn("rounded-[1px]", size === "sm" ? "h-3 w-[4px]" : "h-4 w-[6px]", cell === "m" ? mergedClass : "bg-white/20")} />
+      ))}
+    </span>
+  )
+}
+
+/**
+ * The row signal: how this repository has treated pull requests from outside contributors. It is worked out from GitHub's
+ * own pull request history, so the numbers sit in the tooltip and the drawer. Nothing shows when the server could not work it out.
+ */
+function MergeOdds({ record }: { record: MergeRecord | null | undefined }) {
+  if (!record) return null
+  const ui = record.odds ? ODDS_UI[record.odds] : null
+  const tip = mergeTip(record)
+  const heading = `Merge odds: ${record.odds ? ODDS_LABEL[record.odds] : "not enough history"}`
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        {/* z-[1] lifts it above the row's click area so the tooltip can open on hover */}
+        <span className="relative z-[1] inline-flex shrink-0 items-center gap-1.5 text-[12px] text-neutral-400">
+          <GitMerge aria-hidden="true" className="h-3 w-3" strokeWidth={2} />
+          <MergeStrip strip={record.strip} mergedClass={ui?.cell ?? "bg-neutral-400"} />
+          {record.odds && ui ? (
+            <span className={cn("font-medium", ui.word)}>{ODDS_LABEL[record.odds]}</span>
+          ) : (
+            <span>{record.sample === 0 ? "No outside PRs" : "Few outside PRs"}</span>
+          )}
+          <span className="sr-only">. {heading}. {tip}</span>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" className="max-w-[260px] border border-white/10 bg-[#1a1a1a] text-[12px] text-neutral-200 [&_svg]:bg-[#1a1a1a] [&_svg]:fill-[#1a1a1a]">
+        <span className="font-medium text-neutral-50">{heading}</span>
+        <br />
+        {tip}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** The value of the "Merge record" row in the issue drawer. */
+function MergeRecordValue({ record }: { record: MergeRecord | null }) {
+  if (record === null) return <span className="font-normal text-neutral-400">Not available right now</span>
+  if (record.odds === null) {
+    return (
+      <>
+        {record.sample > 0 && <MergeStrip strip={record.strip} mergedClass="bg-neutral-400" size="md" />}
+        <span className="font-normal text-neutral-400">{record.sample === 0 ? "No outside pull requests lately" : `Only ${record.sample} outside pull request${record.sample === 1 ? "" : "s"} lately`}</span>
+      </>
+    )
+  }
+  const ui = ODDS_UI[record.odds]
+  return (
+    <>
+      <MergeStrip strip={record.strip} mergedClass={ui.cell} size="md" />
+      <span className={ui.word}>{ODDS_LABEL[record.odds]}</span>
+      <span className="font-normal text-neutral-400">
+        · {record.merged} of {record.sample} merged
+      </span>
+    </>
+  )
+}
+
+/** The bounty an issue states, at the end of its title line: the amount as a figure with the platform under it. No box, no icon. */
+function BountyTag({ bounty }: { bounty: Bounty | null }) {
+  if (!bounty) return null
+  const tip = bounty.amount
+    ? `Bounty of ${bounty.amount}${bounty.via ? ` through ${bounty.via}` : ""}, as the issue states it. Open the issue to see how to claim it.`
+    : "Marked as a bounty, but the amount is not stated here. Open the issue to find it."
+  return (
+    <span title={tip} className="relative z-[1] ml-auto flex shrink-0 flex-col items-end gap-1 pt-px text-right leading-none">
+      {bounty.amount ? (
+        <span aria-hidden="true" className="font-mono text-[15px] font-semibold tabular-nums text-[#a8ff3e]">
+          {bounty.amount}
+        </span>
+      ) : (
+        <span aria-hidden="true" className="font-mono text-[13px] font-semibold text-neutral-100">
+          Bounty
+        </span>
+      )}
+      <span aria-hidden="true" className="font-mono text-[11px] text-neutral-400">
+        {bounty.amount ? (bounty.via ?? "bounty") : "amount not stated"}
+      </span>
+      <span className="sr-only">{bounty.amount ? `Bounty of ${bounty.amount}${bounty.via ? `, via ${bounty.via}` : ""}` : "Bounty, amount not stated"}</span>
+    </span>
   )
 }
 
@@ -2391,6 +2541,7 @@ function IssueRow({
   const isVerified = VERIFIED_REPOS.has(repoFull.toLowerCase())
   const kind = issueKind(issue)
   const locked = !!issue.isLocked
+  const bounty = bountyFor(issue)
   const commentWord = issue.comments === 1 ? "comment" : "comments"
   const { assignees } = claimSignals(issue)
   const titleButton = useRef<HTMLButtonElement>(null)
@@ -2448,6 +2599,7 @@ function IssueRow({
               <span className="line-clamp-2">{issue.title}</span>
               <span className="sr-only"> (view details)</span>
             </button>
+            <BountyTag bounty={bounty} />
           </p>
 
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-neutral-400">
@@ -2475,6 +2627,7 @@ function IssueRow({
             )}
 
             <ActivityStatus issue={issue} />
+            <MergeOdds record={issue.repoMerge} />
             <AssignedBadge assignees={assignees} />
 
             {/* The count opens the comments. It sits above the button that stretches over the row, and its tap area is a little larger than it looks. */}
@@ -2526,11 +2679,11 @@ function IssueRow({
       {locked && (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/40 px-4 backdrop-blur-[2px]">
           <Link
-            href="/pricing"
+            href="/#support"
             className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#a8ff3e] px-4 text-[13px] font-semibold text-neutral-950 transition-[background-color,transform] duration-150 hover:bg-[#bcff6a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0b0b] active:scale-[0.97]"
           >
             <Lock className="h-3.5 w-3.5 shrink-0" strokeWidth={2.25} />
-            Upgrade to Pro to view this bounty
+            Support OSHunt to view this bounty
           </Link>
         </div>
       )}
@@ -2934,7 +3087,7 @@ function HeroSearch({
           </span>
           <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-400 transition-colors group-hover:text-neutral-200" strokeWidth={2} />
         </button>
-        <Button id="hunt-hero-search" type="button" onClick={onSearch} disabled={picks.length === 0} className={cn(SEARCH_BTN, "hunt-sheen h-14 px-7 text-[14.5px] disabled:opacity-60")}>
+        <Button id="hunt-hero-search" type="button" onClick={onSearch} disabled={picks.length === 0} className={cn(SEARCH_BTN, "h-14 px-7 text-[14.5px] disabled:opacity-60")}>
           <Search className="h-4 w-4" strokeWidth={2.25} />
           Search issues
         </Button>
@@ -3392,19 +3545,21 @@ function StackChip({ picks, onOpen }: { picks: string[]; onOpen: () => void }) {
  * Sorting only reorders what is already on the page, so the menu says so. Options are grouped by what they answer
  * (how fresh, how discussed, is it free to claim) and each one explains itself in a line.
  */
-function SortMenu({ value, onChange, count }: { value: SortBy; onChange: (v: SortBy) => void; count: number }) {
-  const current = SORT_OPTIONS.find((s) => s.value === value) ?? SORT_OPTIONS[0]
+function SortMenu({ value, onToggle, onClear, count }: { value: SortBy[]; onToggle: (v: SortBy) => void; onClear: () => void; count: number }) {
+  const picked = value.map((v) => SORT_OPTIONS.find((s) => s.value === v)).filter((s): s is SortOption => !!s)
+  const first = picked[0] ?? SORT_OPTIONS[0]
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label={`Sort issues. Current: ${current.label}`}
+          aria-label={`Sort issues. Current: ${picked.map((p) => p.label).join(", ")}`}
           className="group ml-auto inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] pl-3 pr-2.5 text-[12.5px] outline-none transition-[background-color,border-color] duration-150 hover:border-white/20 hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-white/50 data-[state=open]:border-white/25 data-[state=open]:bg-white/[0.07] sm:ml-0 lg:h-8"
         >
-          <current.icon aria-hidden="true" className="h-3.5 w-3.5 text-neutral-400" strokeWidth={2} />
+          <first.icon aria-hidden="true" className="h-3.5 w-3.5 text-neutral-400" strokeWidth={2} />
           <span className="hidden text-neutral-400 min-[400px]:inline">Sort</span>
-          <span className="max-w-[8.5rem] truncate font-medium text-neutral-100">{current.short}</span>
+          <span className="max-w-[8.5rem] truncate font-medium text-neutral-100">{first.short}</span>
+          {picked.length > 1 && <span className="font-mono text-[11.5px] text-neutral-400">+{picked.length - 1}</span>}
           <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-neutral-400 transition-transform duration-200 group-data-[state=open]:rotate-180" strokeWidth={2} />
         </button>
       </DropdownMenuTrigger>
@@ -3412,24 +3567,28 @@ function SortMenu({ value, onChange, count }: { value: SortBy; onChange: (v: Sor
         align="end"
         sideOffset={8}
         collisionPadding={12}
-        className="hunt-scroll max-h-[min(78dvh,32rem)] w-[min(19.5rem,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border-white/10 bg-[#0e0e0e] p-1.5 text-neutral-200 shadow-[0_18px_44px_rgba(0,0,0,0.6)]"
+        className="hunt-scroll max-h-[min(80dvh,44rem)] w-[min(19.5rem,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border-white/10 bg-[#0e0e0e] p-1.5 text-neutral-200 shadow-[0_18px_44px_rgba(0,0,0,0.6)]"
       >
-        <DropdownMenuRadioGroup value={value} onValueChange={(v) => onChange(v as SortBy)}>
-          {SORT_GROUPS.map((g, gi) => (
-            <div key={g.label} role="presentation">
-              {gi > 0 && <DropdownMenuSeparator className="my-1.5 bg-white/[0.07]" />}
-              <DropdownMenuLabel className="px-2.5 pb-1 pt-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-neutral-400">
-                {g.label}
-              </DropdownMenuLabel>
-              {g.options.map((o) => (
-                <DropdownMenuRadioItem
+        {SORT_GROUPS.map((g, gi) => (
+          <div key={g.label} role="presentation">
+            {gi > 0 && <DropdownMenuSeparator className="my-1.5 bg-white/[0.07]" />}
+            <DropdownMenuLabel className="px-2.5 pb-1 pt-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-neutral-400">
+              {g.label}
+            </DropdownMenuLabel>
+            {g.options.map((o) => {
+              const on = value.includes(o.value)
+              return (
+                <DropdownMenuCheckboxItem
                   key={o.value}
-                  value={o.value}
+                  checked={on}
+                  onCheckedChange={() => onToggle(o.value)}
+                  // Several sorts can be on at once, so picking one does not close the menu.
+                  onSelect={(e) => e.preventDefault()}
                   // The built-in indicator sits on a different side per shadcn version, so it is hidden and drawn once, at the right.
-                  className="cursor-pointer rounded-lg py-2 pl-2.5 pr-9 focus:bg-white/[0.07] focus:text-white data-[state=checked]:bg-white/[0.06] [&_span[data-state]]:hidden"
+                  className="cursor-pointer rounded-lg py-1.5 pl-2.5 pr-9 focus:bg-white/[0.07] focus:text-white data-[state=checked]:bg-white/[0.06] [&_span[data-state]]:hidden"
                 >
                   <span className="flex min-w-0 items-center gap-3">
-                    <IconTile className={cn(value === o.value && "border-white/25 bg-white/[0.09] text-white")}>
+                    <IconTile className={cn(on && "border-white/25 bg-white/[0.09] text-white")}>
                       <o.icon className="h-4 w-4" strokeWidth={2} />
                     </IconTile>
                     <span className="flex min-w-0 flex-col">
@@ -3437,17 +3596,24 @@ function SortMenu({ value, onChange, count }: { value: SortBy; onChange: (v: Sor
                       <span className="text-[11.5px] text-neutral-400">{o.hint}</span>
                     </span>
                   </span>
-                  {value === o.value && (
-                    <Check aria-hidden="true" className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-100" strokeWidth={2.25} />
-                  )}
-                </DropdownMenuRadioItem>
-              ))}
-            </div>
-          ))}
-        </DropdownMenuRadioGroup>
-        <div className="mt-1.5 border-t border-white/[0.07] px-2.5 pb-1 pt-2 text-[11.5px] leading-snug text-neutral-400">
-          Reorders the {count} {count === 1 ? "issue" : "issues"} already loaded. It doesn&apos;t search again.
-        </div>
+                  {on && <Check aria-hidden="true" className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-100" strokeWidth={2.25} />}
+                </DropdownMenuCheckboxItem>
+              )
+            })}
+          </div>
+        ))}
+        <p className="mt-1.5 border-t border-white/[0.07] px-2.5 pb-1 pt-2 text-[11.5px] leading-snug text-neutral-400">
+          Pick several to combine them: each issue is ranked on every pick and the best combined rank comes first. Reorders the {count}{" "}
+          {count === 1 ? "issue" : "issues"} already loaded. It doesn&apos;t search again.
+        </p>
+        {!sameList(value, DEFAULT_SORT) && (
+          <DropdownMenuItem
+            onSelect={onClear}
+            className="mt-1 cursor-pointer rounded-lg px-2.5 py-2 text-[12.5px] font-medium text-neutral-200 focus:bg-white/[0.07] focus:text-white"
+          >
+            Back to newest first
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -3464,7 +3630,8 @@ function ResultsToolbar({
   bountyOnly,
   activeOnly,
   sortBy,
-  setSortBy,
+  onToggleSort,
+  onClearSort,
   onOpenPicker,
 }: {
   scrolled: boolean
@@ -3476,8 +3643,9 @@ function ResultsToolbar({
   picks: string[]
   bountyOnly: boolean
   activeOnly: boolean
-  sortBy: SortBy
-  setSortBy: (v: SortBy) => void
+  sortBy: SortBy[]
+  onToggleSort: (v: SortBy) => void
+  onClearSort: () => void
   onOpenPicker: () => void
 }) {
   const showSort = mode === "results" && count > 0
@@ -3532,7 +3700,7 @@ function ResultsToolbar({
           )}
         </div>
 
-        {showSort && <SortMenu value={sortBy} onChange={setSortBy} count={count} />}
+        {showSort && <SortMenu value={sortBy} onToggle={onToggleSort} onClear={onClearSort} count={count} />}
       </div>
 
       {busy && (
@@ -3883,12 +4051,14 @@ function lessonFor(id: LearnId, c: LearnCtx): Lesson {
             : { tone: "bad", text: issue.repoLastActivityAt ? `No pull request has been merged since ${formatExactDate(issue.repoLastActivityAt)}.` : "No pull request was merged in the last 6 months." }
         )
       }
+      if (issue.repoMerge && issue.repoMerge.odds) lines.push({ tone: issue.repoMerge.odds === "high" ? "good" : issue.repoMerge.odds === "medium" ? "warn" : "bad", text: mergeTip(issue.repoMerge) })
       if (pushed) lines.push({ tone: days !== null && days > 180 ? "warn" : "good", text: `Last push ${timeAgo(pushed)}.` })
       return {
         lead: "An issue is only worth your time if someone will review your work. These signals show whether the maintainers are still around.",
         here: lines.length ? { title: `In ${name}`, lines } : undefined,
         terms: [
           { term: "Maintainers", text: "Hunt calls a repository active when it merged a pull request in the last 6 months. That is the best sign your own pull request will get a review." },
+          { term: "Merge record", text: "Of the recent pull requests from people outside the team, how many were merged. High is 60% or more, Medium 30–59%, Low under 30%, and with fewer than 6 such pull requests Hunt gives no label. It describes the repository, not your change, so a High repo can still turn yours down." },
           { term: "Last push", text: "When code was last pushed to any branch. Bots and automatic updates count, so it can look busier than it is." },
           { term: "Community profile", text: "How many of the standard contributor files exist. The Contributor docs guide covers them." },
         ],
@@ -4004,7 +4174,7 @@ function LearnView({ id, issue, repoFull, repoUrl, details, onLearn }: { id: Lea
               <div key={t.term} className={cn("px-3.5 py-3", t.mine && "bg-white/[0.04]")}>
                 <dt className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12.5px] font-semibold text-neutral-100">
                   {t.term}
-                  {t.mine && <span className={cn(CHIP_SOFT, "py-0 font-sans text-[10.5px] font-medium")}>{t.mine}</span>}
+                  {t.mine && <span className={cn(CHIP_SOFT, "py-0 text-[10.5px] font-medium")}>{t.mine}</span>}
                 </dt>
                 <dd className={cn("mt-1 text-neutral-300", text)}>{t.text}</dd>
               </div>
@@ -4249,6 +4419,7 @@ function IssueBlock({
   const reactions = issue.reactions?.total_count ?? 0
   const kind = issueKind(issue)
   const summary = issueSummary(issue.body)
+  const bounty = bountyFor(issue)
   const commentWord = issue.comments === 1 ? "comment" : "comments"
   return (
     <DetailBlock title="This issue" aside={<LearnButton id="issue" onLearn={onLearn} />}>
@@ -4281,6 +4452,12 @@ function IssueBlock({
         </div>
 
         <dl className="divide-y divide-white/[0.06] border-t border-white/[0.06]">
+          {bounty && (
+            <KV label="Bounty">
+              {bounty.amount ? <span className="font-mono text-[#a8ff3e]">{bounty.amount}</span> : <span>Marked as a bounty</span>}
+              <span className="font-normal text-neutral-400">{bounty.amount ? (bounty.via ? `· via ${bounty.via}` : "· as the issue states it") : "· amount not stated, check the issue"}</span>
+            </KV>
+          )}
           {info.author && (
             <KV label="Opened by" learn={() => onLearn("author")}>
               <PersonButton login={info.author} onOpen={onOpenPerson} />
@@ -4376,6 +4553,57 @@ function CopyRow({ label, value, copied, onCopy }: { label: string; value: strin
         {copied ? <Check className="h-3.5 w-3.5" strokeWidth={2.25} /> : <Copy className="h-3.5 w-3.5" strokeWidth={2} />}
       </button>
     </div>
+  )
+}
+
+/** Splits a step at its backticks and sets the parts between them as code. */
+function withCode(text: string): ReactNode[] {
+  return text.split("`").map((part, i) =>
+    i % 2 === 1 ? (
+      <code key={i} className="rounded border border-white/10 bg-white/[0.05] px-1 py-px font-mono text-[12px] text-neutral-100">
+        {part}
+      </code>
+    ) : (
+      part
+    )
+  )
+}
+
+/** For a bounty issue: how to claim it, from the platform's own docs. Nothing shows for an issue without a bounty. */
+function ClaimBlock({ issue }: { issue: Issue }) {
+  const bounty = bountyFor(issue)
+  if (!bounty) return null
+  const guide = claimGuide(bounty.via, issueNumber(issue.html_url))
+  return (
+    <DetailBlock title="How to claim the bounty" delay={30}>
+      <ol className="space-y-2.5">
+        {guide.steps.map((step, i) => (
+          <li key={i} className="flex gap-3 text-[13px] leading-snug text-neutral-300">
+            <span aria-hidden="true" className="w-4 shrink-0 pt-px text-right font-mono text-[12px] tabular-nums text-neutral-400">
+              {i + 1}
+            </span>
+            <span className="min-w-0">{withCode(step)}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-3 text-[12.5px] leading-snug text-neutral-400">
+        <span className="font-medium text-neutral-200">Payout.</span> {guide.payout}
+      </p>
+      {guide.docs && (
+        <a
+          href={guide.docs.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2 inline-flex min-h-10 items-center gap-1 text-[12.5px] font-medium text-neutral-200 underline decoration-white/25 underline-offset-4 outline-none transition-colors hover:text-white hover:decoration-white/60 focus-visible:ring-2 focus-visible:ring-white/50"
+        >
+          {guide.docs.label}
+          <ArrowUpRight aria-hidden="true" className="h-3 w-3" strokeWidth={2} />
+        </a>
+      )}
+      <p className="mt-2 text-[11.5px] leading-snug text-neutral-400">
+        OSHunt reads the bounty from the issue text. It cannot see whether the bounty is still open, so check the issue before you start.
+      </p>
+    </DetailBlock>
   )
 }
 
@@ -4516,6 +4744,18 @@ function HealthBlock({ issue, repo, community, onLearn }: { issue: Issue; repo: 
           </KV>
         )}
 
+        {issue.repoMerge !== undefined && (
+          <KV label="Merge record" learn={() => onLearn("health")}>
+            <MergeRecordValue record={issue.repoMerge} />
+          </KV>
+        )}
+        {issue.repoMerge && issue.repoMerge.odds !== null && issue.repoMerge.medianHours !== null && (
+          <KV label="Time to merge">
+            <span>{describeWait(issue.repoMerge.medianHours)}</span>
+            <span className="font-normal text-neutral-400">· median</span>
+          </KV>
+        )}
+
         {repo.status === "loading" ? (
           <KV label="Last push">
             <Skeleton className="h-4 w-20" />
@@ -4545,6 +4785,15 @@ function HealthBlock({ issue, repo, community, onLearn }: { issue: Issue; repo: 
           )
         )}
       </dl>
+
+      {issue.repoMerge && issue.repoMerge.sample > 0 && (
+        <p className="mt-3 text-[12px] leading-relaxed text-neutral-400">
+          Counted from the repository&apos;s 40 most recent closed pull requests. Maintainers and bots are left out, which leaves {issue.repoMerge.sample}.{" "}
+          {issue.repoMerge.odds === null
+            ? "That is too few to judge."
+            : "High means 60% or more were merged, Medium 30–59%, Low under 30%. It is this repo’s track record, not a promise about your pull request."}
+        </p>
+      )}
 
       {community.status === "ok" && (
         <ul className="mt-3.5 grid grid-cols-1 gap-x-4 gap-y-2 min-[420px]:grid-cols-2" aria-label="Contributor docs">
@@ -5097,7 +5346,7 @@ function IssueDetailsDrawer({
   function pickSibling(next: Issue) {
     rootScroll.current = 0
     // The repo-level facts belong to the repository, so they carry over to the issue we switch to.
-    onSwitchIssue({ ...next, isActiveRepo: issue?.isActiveRepo, repoLastActivityAt: issue?.repoLastActivityAt, matchedLanguage: issue?.matchedLanguage, language: issue?.language })
+    onSwitchIssue({ ...next, isActiveRepo: issue?.isActiveRepo, repoLastActivityAt: issue?.repoLastActivityAt, repoMerge: issue?.repoMerge, matchedLanguage: issue?.matchedLanguage, language: issue?.language })
   }
 
   const title: ReactNode =
@@ -5204,6 +5453,7 @@ function IssueDetailsDrawer({
                 )}
 
                 <IssueBlock issue={issue} repoFull={repoFull} number={number} onOpenPerson={openPerson} onOpenClaims={() => go({ kind: "claims" })} onLearn={learn} />
+                <ClaimBlock issue={issue} />
                 <RepoIssuesBlock issues={issues} current={issue} repoUrl={repoUrl} tab={tab} onTab={onTab} onPick={pickSibling} onRetry={reload} />
                 <StartBlock issue={issue} repoFull={repoFull} repoUrl={repoUrl} community={community} onLearn={learn} />
                 <OverviewBlock repo={repo} languages={languages} repoUrl={repoUrl} onLearn={learn} />
@@ -5214,7 +5464,7 @@ function IssueDetailsDrawer({
         </div>
 
         <div className="shrink-0 border-t border-white/[0.07] bg-[#0b0b0b] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3.5 sm:px-6">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-[auto_auto_1fr]">
+          <div className="grid grid-cols-2 gap-2">
             <Button type="button" variant="outline" onClick={() => onDraftProposal(issue)} className={OUTLINE_BTN}>
               <PenLine className="h-4 w-4" strokeWidth={2} />
               Draft proposal
@@ -5231,7 +5481,7 @@ function IssueDetailsDrawer({
                 <span className="sr-only"> (opens in a new tab)</span>
               </a>
             </Button>
-            <Button asChild className={cn(LIME_BTN, "col-span-2 sm:col-span-1")}>
+            <Button asChild className={cn(LIME_BTN, "col-span-2")}>
               <a href={issue.html_url} target="_blank" rel="noopener noreferrer">
                 Open on GitHub
                 <ArrowUpRight className="h-4 w-4" strokeWidth={2.25} />
@@ -5317,19 +5567,56 @@ const byNewest = (a: Issue, b: Issue) => new Date(b.created_at).getTime() - new 
 const reactionsOf = (i: Issue) => i.reactions?.total_count ?? 0
 const lastTouched = (i: Issue) => new Date(i.updated_at ?? i.created_at).getTime()
 
-const SORTERS: Record<SortBy, (a: Issue, b: Issue) => number> = {
-  newest: byNewest,
-  updated: (a, b) => lastTouched(b) - lastTouched(a),
-  "least-commented": (a, b) => a.comments - b.comments || byNewest(a, b),
-  "most-commented": (a, b) => b.comments - a.comments || byNewest(a, b),
-  "most-reactions": (a, b) => reactionsOf(b) - reactionsOf(a) || byNewest(a, b),
-  unassigned: (a, b) => Number((a.assignees?.length ?? 0) > 0) - Number((b.assignees?.length ?? 0) > 0) || byNewest(a, b),
+/** What each sort measures, as a number where more is better. null means the issue has nothing to measure there, and it goes last. */
+const SCORES: Record<SortBy, (i: Issue) => number | null> = {
+  newest: (i) => new Date(i.created_at).getTime(),
+  updated: lastTouched,
+  "least-commented": (i) => -i.comments,
+  "most-commented": (i) => i.comments,
+  "most-reactions": reactionsOf,
+  unassigned: (i) => ((i.assignees?.length ?? 0) > 0 ? 0 : 1),
+  // A repo with too little history has no merge rate or time, so it goes last. A bounty with no stated amount goes above issues with no bounty.
+  "best-odds": (i) => rateOf(i.repoMerge),
+  // Only with enough history behind it: two quick merges out of three pull requests is not a speed to rank a repository by.
+  "fastest-merge": (i) => (i.repoMerge && i.repoMerge.odds !== null && typeof i.repoMerge.medianHours === "number" ? -i.repoMerge.medianHours : null),
+  bounty: (i) => {
+    const bounty = bountyFor(i)
+    return bounty ? (bounty.value ?? 0) : null
+  },
+}
+
+const cmpScore = (a: number | null, b: number | null) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : b - a)
+
+/** Where each issue stands on one sort, 0 for the best. Issues with the same score share a place. */
+function placesOn(list: Issue[], key: SortBy): Map<Issue, number> {
+  const score = SCORES[key]
+  const scored = list.map((issue) => ({ issue, value: score(issue) })).sort((a, b) => cmpScore(a.value, b.value))
+  const out = new Map<Issue, number>()
+  let place = 0
+  scored.forEach((row, i) => {
+    if (i > 0 && row.value !== scored[i - 1].value) place = i
+    out.set(row.issue, place)
+  })
+  return out
+}
+
+/**
+ * One sort orders by its own number, newest first on a tie. With several, every issue gets a place on each one, the places are
+ * added up and the lowest total comes first, so an issue has to do well on all of them. A tie goes to the first sort picked, then
+ * to the newest.
+ */
+function sortList(list: Issue[], keys: SortBy[]): Issue[] {
+  if (keys.length === 0) return [...list]
+  const first = SCORES[keys[0]]
+  if (keys.length === 1) return [...list].sort((a, b) => cmpScore(first(a), first(b)) || byNewest(a, b))
+  const places = keys.map((key) => placesOn(list, key))
+  const total = (i: Issue) => places.reduce((sum, p) => sum + (p.get(i) ?? 0), 0)
+  return [...list].sort((a, b) => total(a) - total(b) || cmpScore(first(a), first(b)) || byNewest(a, b))
 }
 
 /** Sorts what is loaded. With several stacks, each is sorted on its own and then dealt out in turn, so none of them takes over the top. */
-function sortIssues(list: Issue[], sortBy: SortBy, interleave: boolean) {
-  const cmp = SORTERS[sortBy]
-  if (!interleave) return [...list].sort(cmp)
+function sortIssues(list: Issue[], keys: SortBy[], interleave: boolean) {
+  if (!interleave) return sortList(list, keys)
   const lanes = new Map<string, Issue[]>()
   for (const issue of list) {
     const key = stackOf(issue)
@@ -5337,7 +5624,7 @@ function sortIssues(list: Issue[], sortBy: SortBy, interleave: boolean) {
     if (lane) lane.push(issue)
     else lanes.set(key, [issue])
   }
-  const sorted = [...lanes.values()].map((lane) => lane.sort(cmp))
+  const sorted = [...lanes.values()].map((lane) => sortList(lane, keys))
   const out: Issue[] = []
   for (let i = 0, n = Math.max(0, ...sorted.map((l) => l.length)); i < n; i++) for (const lane of sorted) if (lane[i]) out.push(lane[i])
   return out
@@ -5395,7 +5682,7 @@ function HuntClient() {
   const [searched, setSearched] = useState(false)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [sortBy, setSortBy] = useState<SortBy>("newest")
+  const [sortBy, setSortBy] = useState<SortBy[]>(DEFAULT_SORT)
   /** One of the picked stacks the list is narrowed to (a label from `picks`), or null for all of them. */
   const [only, setOnly] = useState<string | null>(null)
   const [bountyOnly, setBountyOnly] = useState(false)
@@ -5534,7 +5821,7 @@ function HuntClient() {
         setActiveOnly(u.active)
         setNotice("Filled in from the link. Press Search to run it.")
       }
-      setSortBy(u.sort)
+      setSortBy((prev) => (sameList(prev, u.sort) ? prev : u.sort))
       setOnly(u.only)
       urlReadyRef.current = true
       applyDrawer(u.drawer, "link")
@@ -5553,7 +5840,7 @@ function HuntClient() {
         setActiveOnly(u.active)
         resetForNewFilters()
       }
-      setSortBy(u.sort)
+      setSortBy((prev) => (sameList(prev, u.sort) ? prev : u.sort))
       setOnly(u.only)
       applyDrawer(u.drawer, "history")
     }
@@ -5860,12 +6147,14 @@ function HuntClient() {
       {/* One Sheet for the filters; the Filters buttons (toolbar, hero) are its triggers. */}
       <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
         <div
-          className="hunt-root flex h-[100dvh] flex-col overflow-hidden bg-[#090909] font-sans text-neutral-200 antialiased"
+          className="hunt-root flex h-[100dvh] flex-col overflow-hidden bg-[#090909] text-neutral-200 antialiased"
           style={{ colorScheme: "dark" }}
         >
           <style>{HUNT_CSS}</style>
 
           <Navbar />
+          {/* The navbar is fixed, so the app shell starts below it. */}
+          <div aria-hidden="true" className="h-[var(--os-nav,0px)] shrink-0" />
 
           <div className="flex min-h-0 flex-1 overflow-hidden">
             {/* Desktop sidebar */}
@@ -5878,8 +6167,7 @@ function HuntClient() {
               ref={mainRef}
               onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 4)}
               aria-busy={loading}
-              // Below lg the bottom nav floats over this scroll area, so the end of the page stops above it. Same height as <BottomNavSpacer />.
-              className="hunt-scroll min-w-0 flex-1 overflow-y-auto overflow-x-hidden pb-[calc(88px+env(safe-area-inset-bottom,0px))] lg:pb-0"
+              className="hunt-scroll min-w-0 flex-1 overflow-y-auto overflow-x-hidden pb-[env(safe-area-inset-bottom,0px)]"
             >
               <h1 className="sr-only lg:hidden">Hunt Issues</h1>
 
@@ -5896,7 +6184,8 @@ function HuntClient() {
                   bountyOnly={bountyOnly}
                   activeOnly={activeOnly}
                   sortBy={sortBy}
-                  setSortBy={setSortBy}
+                  onToggleSort={(key) => setSortBy((prev) => toggleSort(prev, key))}
+                  onClearSort={() => setSortBy(DEFAULT_SORT)}
                   onOpenPicker={() => setPickerOpen(true)}
                 />
               )}
