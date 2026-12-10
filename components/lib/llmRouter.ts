@@ -922,7 +922,7 @@ const CACHE_CLEANUP_EVERY_MS = 60 * 60 * 1000; // delete expired rows from the s
 // Two prompts are "the same" only when the system prompt and every message are identical.
 function promptKey(messages: ChatMessage[], systemPrompt: string | undefined): string {
   return createHash("sha256")
-    .update(JSON.stringify([systemPrompt ?? "", messages.map((m) => [m.role, typeof m.content === "string" ? m.content : ""]]))
+    .update(JSON.stringify([systemPrompt ?? "", messages.map((m) => [m.role, typeof m.content === "string" ? m.content : ""])]))
     .digest("hex");
 }
 
