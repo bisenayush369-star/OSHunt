@@ -67,6 +67,19 @@ export async function POST(req: Request) {
     });
   } catch (error) {
     console.error("Register error:", error);
+
+    const prismaErrorCode =
+      typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: unknown }).code)
+        : "";
+
+    if (["P1001", "P1002", "P1008", "P1017", "P2024"].includes(prismaErrorCode)) {
+      return NextResponse.json(
+        { error: "Database temporarily unavailable. Please try again later." },
+        { status: 503 },
+      );
+    }
+
     return NextResponse.json({ error: "Unable to create account right now." }, { status: 500 });
   }
 }

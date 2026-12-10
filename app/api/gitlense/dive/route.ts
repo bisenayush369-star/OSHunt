@@ -137,9 +137,13 @@ function normalizeDive(raw: unknown) {
   }
 
   const change: string[] = []
+  const seenChanges = new Set<string>()
   for (const item of Array.isArray(r.change) ? r.change : []) {
     const tip = clip(item, 260)
-    if (tip && !change.includes(tip)) change.push(tip)
+    if (tip && !seenChanges.has(tip)) {
+      seenChanges.add(tip)
+      change.push(tip)
+    }
     if (change.length === 3) break
   }
 

@@ -245,17 +245,24 @@ export function useScrollProgress<T extends HTMLElement>() {
     const fill = node.querySelector(".os-rail-fill") as HTMLElement | null
     if (!fill) return
 
-    const onScroll = () => {
+    let frame = 0
+    const update = () => {
+      frame = 0
       const rect = node.getBoundingClientRect()
       const progress = Math.max(0, Math.min(1, (window.innerHeight - rect.top) / (rect.height + window.innerHeight)))
       fill.style.height = `${Math.max(0, progress * 100)}%`
     }
+    const onScroll = () => {
+      if (frame) return
+      frame = window.requestAnimationFrame(update)
+    }
 
-    onScroll()
+    update()
     window.addEventListener("scroll", onScroll, { passive: true })
     window.addEventListener("resize", onScroll)
 
     return () => {
+      if (frame) window.cancelAnimationFrame(frame)
       window.removeEventListener("scroll", onScroll)
       window.removeEventListener("resize", onScroll)
     }

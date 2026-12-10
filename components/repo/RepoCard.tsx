@@ -246,9 +246,13 @@ export function RepoCard({
           topics: normalizedRepo.topics,
         }),
       })
+      if (!res.ok) {
+        const parsed = await res.json().catch(() => null)
+        const data: { error?: unknown } = parsed && typeof parsed === "object" ? parsed : {}
+        throw new Error(typeof data.error === "string" && data.error ? data.error : "Failed to generate a summary.")
+      }
       const parsed = await res.json().catch(() => null)
       const data: { error?: unknown; blurb?: RepoBlurb | null } = parsed && typeof parsed === "object" ? parsed : {}
-      if (!res.ok) throw new Error(typeof data.error === "string" && data.error ? data.error : "Failed to generate a summary.")
       if (!data.blurb) throw new Error("The response didn't include a summary.")
       setBlurbState({ status: "ready", blurb: data.blurb })
       try {

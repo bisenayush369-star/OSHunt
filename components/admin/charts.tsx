@@ -156,7 +156,7 @@ function TableTwin({ caption, columns, rows }: { caption: string; columns: strin
         </TableHeader>
         <TableBody>
           {rows.map((r, i) => (
-            <TableRow key={i} className="border-[color:var(--osa-line)] hover:bg-transparent">
+            <TableRow key={r.join(":")} className="border-[color:var(--osa-line)] hover:bg-transparent">
               {r.map((cell, j) => (
                 <TableCell key={j} className={cx("px-4 py-2", j > 0 ? "osa-num text-right" : "osa-muted")}>
                   {typeof cell === "number" ? num(cell) : cell}

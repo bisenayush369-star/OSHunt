@@ -120,6 +120,7 @@ const ANTHROPIC_MAX_TOKENS = Number(process.env.ANTHROPIC_MAX_TOKENS) || 16000;
 /** Every provider the router can use, in the order it lists them. Add a new provider here and in the handlers. */
 export const KNOWN_LLM_PROVIDERS: readonly string[] = [...Object.keys(OPENAI_COMPATIBLE_PROVIDERS), "GEMINI", "COHERE", "ANTHROPIC"];
 const KNOWN_PROVIDERS = KNOWN_LLM_PROVIDERS;
+const KNOWN_PROVIDER_SET = new Set<string>(KNOWN_PROVIDERS);
 
 // --- Tool calls: who can receive them ---------------------------------------------------------------------
 // callOpenAICompatible() and callAnthropic() send `tools`; callGemini() and callCohere() do not, so an agent step
@@ -875,19 +876,18 @@ function orderProviders(available: string[], weight: PromptWeight): string[] {
   if (wanted.length === 0) return byExpectedSpeed(available, weight);
 
   const named = new Set(wanted);
+  const availableSet = new Set(available)
   const rest = byExpectedSpeed(available.filter((name) => !named.has(name)), weight);
   const ordered: string[] = [];
-  let restPlaced = false;
+  const orderedSet = new Set<string>()
 
   for (const name of wanted) {
     if (name === "*") {
-      if (!restPlaced) ordered.push(...rest);
-      restPlaced = true;
-    } else if (available.includes(name) && !ordered.includes(name)) {
+      ordered.push(...rest);
+    } else if (availableSet.has(name) && !orderedSet.has(name)) {
       ordered.push(name);
     }
   }
-  if (!restPlaced) ordered.push(...rest);
   return ordered;
 }
 
@@ -896,15 +896,16 @@ function checkOrderSettingOnce(candidateNames: string[]) {
   if (state.orderSettingChecked) return;
   state.orderSettingChecked = true;
 
+  const candidateSet = new Set(candidateNames);
   const wanted = readOrderSetting().filter((name) => name !== "*");
-  const unknown = wanted.filter((name) => !KNOWN_PROVIDERS.includes(name));
+  const unknown = wanted.filter((name) => !KNOWN_PROVIDER_SET.has(name));
   if (unknown.length > 0) {
     console.warn(
       `[LLM] ⚠ LLM_PROVIDER_ORDER has unknown name(s): ${unknown.join(", ")}. ` +
         `Valid names: ${KNOWN_PROVIDERS.join(", ")} (and * for "all the others").`
     );
   }
-  const noKey = wanted.filter((name) => KNOWN_PROVIDERS.includes(name) && !candidateNames.includes(name));
+  const noKey = wanted.filter((name) => KNOWN_PROVIDER_SET.has(name) && !candidateSet.has(name));
   if (noKey.length > 0) {
     console.warn(
       `[LLM] ⚠ LLM_PROVIDER_ORDER lists ${noKey.join(", ")} but no API key is set for it ` +
@@ -921,7 +922,7 @@ const CACHE_CLEANUP_EVERY_MS = 60 * 60 * 1000; // delete expired rows from the s
 // Two prompts are "the same" only when the system prompt and every message are identical.
 function promptKey(messages: ChatMessage[], systemPrompt: string | undefined): string {
   return createHash("sha256")
-    .update(JSON.stringify([systemPrompt ?? "", messages.map((m) => [m.role, typeof m.content === "string" ? m.content : ""])]))
+    .update(JSON.stringify([systemPrompt ?? "", messages.map((m) => [m.role, typeof m.content === "string" ? m.content : ""]]))
     .digest("hex");
 }
 
@@ -1203,10 +1204,11 @@ async function runProviders(
   const size = describePromptSize(messages, systemPrompt, tools);
   const weight: PromptWeight = size.total >= HEAVY_PROMPT_TOKENS ? "heavy" : "light";
   checkOrderSettingOnce(candidateNames);
+  const candidateSet = new Set(candidateNames);
   const ordered = orderProviders(available, weight);
 
   // Repeat the reminder on every request until each broken provider is fixed.
-  const stillBroken = [...needsFixing.entries()].filter(([name]) => candidateNames.includes(name));
+  const stillBroken = [...needsFixing.entries()].filter(([name]) => candidateSet.has(name));
   if (stillBroken.length > 0) {
     const list = stillBroken.map(([name, entry]) => `${name} (${entry.problem})`).join("  |  ");
     console.error(`${RED}⚠ STILL BROKEN, CHANGE NOW: ${list}${RESET}`);

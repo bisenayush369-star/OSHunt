@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { BLOCK_REASON_MAX, type AdminActivity, type AdminUser } from "./contract";
 import { isUserPaid, loadPaidUserIds } from "./billing";
 import { exec, n, newId, q } from "./db";
@@ -122,7 +123,7 @@ export async function setBlocked(userId: string, blocked: boolean, reason?: stri
     null,
     async () => {
       const blockReason = blocked ? reason?.trim().slice(0, BLOCK_REASON_MAX) || "Blocked by admin" : null;
-      const changed = await exec(`UPDATE "User" SET blocked = $2, "blockReason" = $3, "updatedAt" = $4 WHERE id = $1 AND "deletedAt" IS NULL`, userId, blocked, blockReason, new Date());
+      const changed = await exec(Prisma.sql`UPDATE "User" SET blocked = ${blocked}, "blockReason" = ${blockReason}, "updatedAt" = ${new Date()} WHERE id = ${userId} AND "deletedAt" IS NULL`);
       if (!changed) return null;
       return getUser(userId, { strict: true });
     },
@@ -136,7 +137,7 @@ export async function setBlocked(userId: string, blocked: boolean, reason?: stri
  */
 export async function isBlocked(userId: string, opts: { failClosed?: boolean } = {}): Promise<boolean> {
   return safe("isBlocked", Boolean(opts.failClosed), async () => {
-    const rows = await q<{ blocked: boolean | null }>(`SELECT blocked FROM "User" WHERE id = $1`, userId);
+    const rows = await q<{ blocked: boolean | null }>(Prisma.sql`SELECT blocked FROM "User" WHERE id = ${userId}`);
     return Boolean(rows[0]?.blocked);
   });
 }
@@ -150,9 +151,7 @@ export async function listActivity(userId: string, opts: Strict & { limit?: numb
     async () => {
       const limit = Math.max(1, Math.min(opts.limit ?? 100, 500));
       const rows = await q<{ id: string; userId: string; action: string; detail: string | null; at: Date | string }>(
-        `SELECT id, "userId", action, detail, "at" FROM "Activity" WHERE "userId" = $1 ORDER BY "at" DESC, id LIMIT $2`,
-        userId,
-        limit,
+        Prisma.sql`SELECT id, "userId", action, detail, "at" FROM "Activity" WHERE "userId" = ${userId} ORDER BY "at" DESC, id LIMIT ${limit}`
       );
       return rows.map((row) => ({ id: row.id, userId: row.userId, action: row.action, detail: row.detail || undefined, at: toIso(row.at) }));
     },
@@ -163,7 +162,7 @@ export async function listActivity(userId: string, opts: Strict & { limit?: numb
 /** The only writer of Activity rows. Never throws; returns whether the row was saved. */
 export async function logActivity(userId: string, action: string, detail?: string): Promise<boolean> {
   try {
-    await exec(`INSERT INTO "Activity" (id, "userId", action, detail, "at") VALUES ($1, $2, $3, $4, $5)`, newId(), userId, action, detail?.trim().slice(0, 500) || null, new Date());
+    await exec(Prisma.sql`INSERT INTO "Activity" (id, "userId", action, detail, "at") VALUES (${newId()}, ${userId}, ${action}, ${detail?.trim().slice(0, 500) || null}, ${new Date()})`);
     return true;
   } catch (error) {
     console.error("[admin-store] logActivity failed", error);

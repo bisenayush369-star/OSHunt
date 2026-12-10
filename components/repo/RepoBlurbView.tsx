@@ -136,7 +136,7 @@ export function RepoBlurbView({
             <Eyebrow icon={<UsersIcon className="size-3" />}>Why devs like it</Eyebrow>
             <ul className="flex flex-col gap-1.5">
               {reasons.map((point, i) => (
-                <li key={i} className="flex items-start gap-2 text-[13px] leading-snug text-[#b4b4b4]">
+                <li key={point} className="flex items-start gap-2 text-[13px] leading-snug text-[#b4b4b4]">
                   <span aria-hidden="true" className="mt-[7px] size-1 shrink-0 rounded-full bg-[#a8ff3e]/70" />
                   {point}
                 </li>

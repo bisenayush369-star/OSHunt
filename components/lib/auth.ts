@@ -1,5 +1,5 @@
 import crypto from "crypto"
-import NextAuth from "next-auth"
+import NextAuth, { CredentialsSignin } from "next-auth"
 import Credentials from "next-auth/providers/credentials"
 import GitHub from "next-auth/providers/github"
 import Google from "next-auth/providers/google"
@@ -89,6 +89,9 @@ const providers = [
         }
       } catch (error) {
         console.error("[auth] Credentials DB lookup failed:", error)
+        if (isDatabaseUnavailableError(error)) {
+          throw new DatabaseUnavailableError()
+        }
         return null
       }
     },
@@ -585,4 +588,15 @@ export async function auth() {
 
     return null;
   }
+}
+
+class DatabaseUnavailableError extends CredentialsSignin {
+  code = "database-unavailable"
+}
+
+function isDatabaseUnavailableError(error: unknown) {
+  if (typeof error !== "object" || error === null) return false
+
+  const code = "code" in error ? String(error.code) : ""
+  return ["P1001", "P1002", "P1008", "P1017", "P2024"].includes(code)
 }

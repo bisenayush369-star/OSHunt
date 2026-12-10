@@ -1,0 +1,751 @@
+/*
+ * Styles of the navbar (components/ui/HomeNav.tsx, its phone menu) and of the jump menu (components/site/palette.tsx).
+ *
+ * This is plain CSS on purpose: no Tailwind classes, no @layer, and every class starts with os-nav (os-pal for the jump menu).
+ * Tailwind's utilities and the shared os-* styles in site.css sit in cascade layers, and a page that ships its own
+ * unlayered CSS beats every layered rule, whatever the selector. An old page with `*{margin:0;padding:0}` did exactly
+ * that: it wiped the bar's padding and margins, so the links ran together and the avatar sat next to the logo.
+ * Unlayered rules with a class selector win over such resets, so the bar looks the same on every page.
+ *
+ * Colours and fonts come from the --os-* tokens in site.css.
+ */
+
+.os-nav,
+.os-nav *,
+.os-nav-sheet,
+.os-nav-sheet *,
+.os-nav-skip,
+.os-pal,
+.os-pal * {
+  box-sizing: border-box;
+}
+
+/* ── Skip link: hidden until it gets keyboard focus ───────────────────────── */
+.os-nav-skip {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.os-nav-skip:focus {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 300;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 8px 12px;
+  overflow: visible;
+  clip: auto;
+  clip-path: none;
+  white-space: normal;
+  border-radius: 6px;
+  background: var(--os-ac);
+  color: var(--os-ac-ink);
+  font: 600 13px/1.2 var(--os-mono);
+  text-decoration: none;
+}
+
+/* ── The bar ──────────────────────────────────────────────────────────────── */
+.os-nav {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 100;
+  height: 64px;
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--os-line);
+  background: color-mix(in srgb, var(--os-bg) 70%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: var(--os-body);
+  font-family: var(--os-mono);
+  line-height: 1.5;
+  transition:
+    background-color 0.3s,
+    border-color 0.3s;
+}
+.os-nav[data-solid="true"] {
+  border-bottom-color: var(--os-line2);
+  background: color-mix(in srgb, var(--os-bg) 90%, transparent);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+}
+
+/* The <nav> inside it. Set in full, so a page rule such as `nav { position: fixed; ... }` cannot restyle it. */
+.os-nav-in {
+  position: static;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  z-index: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  width: 100%;
+  max-width: 1280px;
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (min-width: 640px) {
+  .os-nav-in {
+    padding: 0 24px;
+  }
+}
+
+/* Keyboard focus: one ring for everything in the bar and the phone menu. */
+.os-nav a:focus-visible,
+.os-nav button:focus-visible,
+.os-nav-sheet a:focus-visible,
+.os-nav-sheet button:focus-visible {
+  outline: 2px solid var(--os-ac);
+  outline-offset: 2px;
+}
+
+/* ── Logo and the four tools ──────────────────────────────────────────────── */
+.os-nav-logo {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  margin: 0 16px 0 0;
+  padding: 4px 0;
+  border-radius: 6px;
+  color: var(--os-fg);
+  text-decoration: none;
+}
+
+.os-nav-links {
+  display: none;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+}
+@media (min-width: 1024px) {
+  .os-nav-links {
+    display: flex;
+  }
+}
+
+.os-nav-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 36px;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 6px;
+  color: var(--os-mut);
+  font-size: 13px;
+  font-weight: 400;
+  text-decoration: none;
+  transition: color 0.15s;
+}
+/* The green bar under the page you are on. */
+.os-nav-link::after {
+  content: "";
+  position: absolute;
+  right: 12px;
+  bottom: -15px;
+  left: 12px;
+  height: 2px;
+  background: var(--os-ac);
+  transform: scaleX(0);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.os-nav-link[aria-current="page"] {
+  color: var(--os-fg);
+  font-weight: 500;
+}
+.os-nav-link[aria-current="page"]::after {
+  transform: scaleX(1);
+}
+@media (hover: hover) {
+  .os-nav-link:hover {
+    color: var(--os-fg);
+  }
+}
+
+/* ── Right side: account or sign-in, and the phone menu button ────────────── */
+.os-nav-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 0 auto;
+}
+
+/* Same size as what replaces it: Login alone on a phone, Login and Get started from 640px, the shorter desktop buttons from 1024px. */
+.os-nav-skel {
+  display: block;
+  width: 68px;
+  height: 40px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--os-s1) 0%, var(--os-s2) 45%, var(--os-s1) 90%);
+  background-size: 220% 100%;
+  animation: os-nav-shimmer 1.3s linear infinite;
+}
+@keyframes os-nav-shimmer {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@media (min-width: 640px) {
+  .os-nav-skel {
+    width: 132px;
+  }
+}
+@media (min-width: 1024px) {
+  .os-nav-skel {
+    height: 32px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .os-nav-skel {
+    animation: none;
+  }
+  .os-nav-link::after,
+  .os-nav-btn {
+    transition: none;
+  }
+}
+
+/* Login (and Get started) in the bar at every width. Below 1024px the menu button is 40px tall, so the buttons beside it are too. */
+.os-nav-auth {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 1023.98px) {
+  .os-nav-auth .os-nav-btn {
+    height: 40px;
+    padding: 0 14px;
+  }
+}
+
+/* Buttons: 32px in the bar, 40px (--md) in the phone menu. */
+.os-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 32px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1.5px solid transparent;
+  border-radius: 6px;
+  font: 600 12.5px/1 var(--os-mono);
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s,
+    transform 0.15s;
+}
+.os-nav-btn--md {
+  height: 40px;
+  padding: 0 16px;
+  font-size: 13px;
+}
+.os-nav-btn:active {
+  transform: translateY(1px) scale(0.98);
+}
+.os-nav-btn svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
+}
+.os-nav-btn--primary {
+  background: var(--os-ac);
+  color: var(--os-ac-ink);
+}
+.os-nav-btn--line {
+  border-color: var(--os-line3);
+  background: transparent;
+  color: var(--os-fg);
+}
+@media (hover: hover) {
+  .os-nav-btn--primary:hover {
+    background: color-mix(in srgb, var(--os-ac) 92%, #000);
+  }
+  .os-nav-btn--line:hover {
+    border-color: var(--os-mut);
+    background: var(--os-s2);
+  }
+}
+/* On a narrow phone only Login fits next to the logo and the menu button; Get started is in the menu. */
+@media (max-width: 639.98px) {
+  .os-nav-hide-sm {
+    display: none;
+  }
+}
+
+/* Account button and its menu (desktop). */
+.os-nav-acct {
+  position: relative;
+  display: none;
+}
+@media (min-width: 1024px) {
+  .os-nav-acct {
+    display: block;
+  }
+}
+.os-nav-acct-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  margin: 0;
+  padding: 4px 8px 4px 4px;
+  border: 1px solid var(--os-line2);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s;
+}
+@media (hover: hover) {
+  .os-nav-acct-btn:hover {
+    border-color: var(--os-line3);
+    background: var(--os-s2);
+  }
+}
+.os-nav-chev {
+  width: 14px;
+  height: 14px;
+  color: var(--os-mut);
+  transition: transform 0.2s;
+}
+.os-nav-acct-btn[aria-expanded="true"] .os-nav-chev {
+  transform: rotate(180deg);
+}
+
+.os-nav-menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 10;
+  width: 280px;
+  margin: 7px 0 0;
+  padding: 8px;
+  border: 1px solid var(--os-line2);
+  border-radius: 6px;
+  background: var(--os-s1);
+  box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.9);
+}
+.os-nav-who {
+  margin: 0;
+  padding: 8px 12px;
+}
+.os-nav-name,
+.os-nav-mail {
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.os-nav-name {
+  color: var(--os-fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+.os-nav-mail {
+  color: var(--os-mut);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.os-nav-sec {
+  margin: 0;
+  padding: 4px 0 0;
+  border-top: 1px solid var(--os-line);
+}
+.os-nav-sec + .os-nav-sec {
+  margin-top: 4px;
+}
+
+/* A row in the account menu and in the phone menu: icon, name, one line of what it is. */
+.os-nav-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color 0.15s;
+}
+.os-nav-ico {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  color: var(--os-mut);
+  transition: color 0.15s;
+}
+@media (hover: hover) {
+  .os-nav-row:hover {
+    background: var(--os-s2);
+  }
+  .os-nav-row:hover .os-nav-ico {
+    color: var(--os-fg);
+  }
+}
+.os-nav-row[aria-current="page"] {
+  background: var(--os-s2);
+}
+.os-nav-row[aria-current="page"] .os-nav-ico {
+  color: var(--os-ac);
+}
+.os-nav-txt {
+  min-width: 0;
+}
+.os-nav-label {
+  display: block;
+  margin: 0;
+  color: var(--os-fg);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+.os-nav-desc {
+  display: block;
+  margin: 2px 0 0;
+  color: var(--os-mut);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.os-nav-out {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--os-body);
+  font: 500 14px/1.5 var(--os-mono);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+.os-nav-out svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--os-mut);
+}
+@media (hover: hover) {
+  .os-nav-out:hover {
+    background: var(--os-s2);
+    color: var(--os-fg);
+  }
+}
+
+/* Avatar: the picture, or the initials when there is none. Size comes from inline style. */
+.os-nav-av {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 6px;
+  background: var(--os-s3);
+  object-fit: cover;
+}
+.os-nav-av-i {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--os-s3);
+  color: var(--os-body);
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* ── Phone menu ───────────────────────────────────────────────────────────── */
+.os-nav-burger {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--os-line2);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--os-fg);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.os-nav-burger svg {
+  width: 20px;
+  height: 20px;
+}
+@media (hover: hover) {
+  .os-nav-burger:hover {
+    background: var(--os-s2);
+  }
+}
+@media (min-width: 1024px) {
+  .os-nav-burger {
+    display: none;
+  }
+}
+
+.os-nav-sheet {
+  position: fixed;
+  top: 64px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 200;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--os-bg);
+  color: var(--os-body);
+  font-family: var(--os-mono);
+  line-height: 1.5;
+}
+@media (min-width: 1024px) {
+  .os-nav-sheet {
+    display: none;
+  }
+}
+.os-nav-sheet-in {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 12px 16px 40px;
+}
+.os-nav-sheet-a {
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--os-line);
+}
+.os-nav-sheet-b {
+  padding: 12px 0;
+}
+.os-nav-card {
+  padding: 12px;
+  border: 1px solid var(--os-line2);
+  border-radius: 6px;
+  background: var(--os-s1);
+}
+.os-nav-card-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.os-nav-card .os-nav-btn {
+  width: 100%;
+  margin-top: 12px;
+}
+.os-nav-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* ── Jump menu (Ctrl+K, Cmd+K or "/") ─────────────────────────────────────── */
+.os-pal {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 300;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  margin: 0;
+  padding: 12vh 16px 0;
+  background: rgba(0, 0, 0, 0.65);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  color: var(--os-body);
+  font-family: var(--os-mono);
+  line-height: 1.5;
+}
+.os-pal-box {
+  width: 100%;
+  max-width: 600px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--os-line2);
+  border-radius: 6px;
+  background: var(--os-s1);
+  box-shadow: 0 40px 120px -30px rgba(0, 0, 0, 1);
+}
+.os-pal-search {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--os-line);
+}
+.os-pal-search:focus-within {
+  outline: 2px solid var(--os-ac);
+  outline-offset: -2px;
+}
+.os-pal-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 56px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--os-fg);
+  font-family: var(--os-mono);
+  font-size: 15px;
+  line-height: normal;
+}
+.os-pal-input::placeholder {
+  color: var(--os-mut);
+  opacity: 1;
+}
+/* A phone zooms the page when a field under 16px takes focus. */
+@media (pointer: coarse) {
+  .os-pal-input {
+    font-size: 16px;
+  }
+}
+.os-pal-ico,
+.os-pal-ret {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--os-mut);
+}
+.os-pal-kbd {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 20px;
+  margin: 0;
+  padding: 0 6px;
+  border: 1px solid var(--os-line2);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--os-s2);
+  color: var(--os-mut);
+  font-family: var(--os-mono);
+  font-size: 12px;
+  line-height: 1;
+}
+.os-pal-list {
+  max-height: min(420px, 56vh);
+  margin: 0;
+  padding: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.os-pal-list > li {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.os-pal-empty {
+  padding: 32px 12px;
+  color: var(--os-mut);
+  font-size: 14px;
+  text-align: center;
+}
+.os-pal-head {
+  margin: 0;
+  padding: 12px 12px 4px;
+  color: var(--os-mut);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.os-pal-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.os-pal-row[aria-selected="true"] {
+  background: var(--os-s2);
+}
+.os-pal-row[aria-selected="true"] .os-pal-ico {
+  color: var(--os-ac);
+}
+.os-pal-txt {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.os-pal-label,
+.os-pal-desc {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.os-pal-label {
+  color: var(--os-fg);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.os-pal-desc {
+  color: var(--os-mut);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.os-pal-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--os-line);
+  color: var(--os-mut);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.os-pal-foot > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}

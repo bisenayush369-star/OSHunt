@@ -282,10 +282,16 @@ function namedFiles(text: string, files: string[], fileSet: Set<string>): string
     byName.set(name, [...(byName.get(name) ?? []), f])
   }
   const out: string[] = []
+  const seen = new Set<string>()
   for (const m of text.match(PATH_LIKE) ?? []) {
     const p = m.replace(/^\.?\//, "")
     const hit = fileSet.has(p) ? [p] : !p.includes("/") && (byName.get(p)?.length ?? 0) === 1 ? (byName.get(p) as string[]) : []
-    for (const h of hit) if (!out.includes(h)) out.push(h)
+    for (const h of hit) {
+      if (!seen.has(h)) {
+        seen.add(h)
+        out.push(h)
+      }
+    }
     if (out.length === 6) break
   }
   return out
@@ -359,9 +365,13 @@ function extractJson(text: string): unknown {
 
 function strings(v: unknown, max: number, each: number): string[] {
   const out: string[] = []
+  const seen = new Set<string>()
   for (const item of list(v)) {
     const s = clip(item, each)
-    if (s && !out.includes(s)) out.push(s)
+    if (s && !seen.has(s)) {
+      seen.add(s)
+      out.push(s)
+    }
     if (out.length === max) break
   }
   return out

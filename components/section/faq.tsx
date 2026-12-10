@@ -496,13 +496,15 @@ export default function FaqPage() {
   }
 
   function handleOpenChange(values: string[]) {
+    const valueSet = new Set(values);
     autoOpened.current.forEach((id) => {
-      if (!values.includes(id)) autoOpened.current.delete(id);
+      if (!valueSet.has(id)) autoOpened.current.delete(id);
     });
     setOpenIds(values);
   }
 
-  const allOpen = filtered.length > 0 && filtered.every((item) => openIds.includes(item.id));
+  const openSet = new Set(openIds);
+  const allOpen = filtered.length > 0 && filtered.every((item) => openSet.has(item.id));
 
   function setAll(on: boolean) {
     const visible = new Set(filtered.map((item) => item.id));
@@ -541,7 +543,12 @@ export default function FaqPage() {
     let scrollTimer: number | undefined;
 
     const openFromHash = () => {
-      const id = decodeURIComponent(window.location.hash.slice(1));
+      let id: string
+      try {
+        id = decodeURIComponent(window.location.hash.slice(1));
+      } catch {
+        return;
+      }
       if (!id || !FAQS.some((f) => f.id === id)) return;
       setCategory('all');
       setQuery('');

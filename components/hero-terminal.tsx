@@ -1,5 +1,29 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+
+function subscribeReducedMotion(onStoreChange: () => void) {
+  const mediaQuery = window.matchMedia(REDUCED_MOTION_QUERY);
+  mediaQuery.addEventListener("change", onStoreChange);
+  return () => mediaQuery.removeEventListener("change", onStoreChange);
+}
+
+function getReducedMotionSnapshot() {
+  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
+}
+
+function getReducedMotionServerSnapshot() {
+  return false;
+}
+
+function useReducedMotion() {
+  return useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotionSnapshot,
+    getReducedMotionServerSnapshot,
+  );
+}
 
 interface Step {
   id: string;
@@ -100,7 +124,6 @@ interface HeroLiveTerminalProps {
 // colliding with its class names or its own `blink` keyframe.
 export default function HeroLiveTerminal({ username = "torvalds" }: HeroLiveTerminalProps) {
   const COMMAND = `oshunt scan ${username} --deep`;
-  const [reducedMotion, setReducedMotion] = useState(false);
   const [commandTyped, setCommandTyped] = useState("");
   const [showCmdCursor, setShowCmdCursor] = useState(true);
   const [rows, setRows] = useState<TerminalRow[]>([]);
@@ -108,41 +131,14 @@ export default function HeroLiveTerminal({ username = "torvalds" }: HeroLiveTerm
   const [idlePrompt, setIdlePrompt] = useState(false);
   const [fading, setFading] = useState(false);
   const [issuesMatched, setIssuesMatched] = useState(1842);
+  const reducedMotion = useReducedMotion();
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const update = () => setReducedMotion(mediaQuery.matches);
-    update();
-    mediaQuery.addEventListener("change", update);
-    return () => mediaQuery.removeEventListener("change", update);
-  }, []);
-
-  useEffect(() => {
-    if (reducedMotion) {
-      setCommandTyped(COMMAND);
-      setShowCmdCursor(false);
-      setRows(STEPS.map((step) => ({ id: step.id, label: step.label, text: step.done, status: "done" as const, ms: step.ms })));
-      setSummaryVisible(true);
-      setIdlePrompt(true);
-      return;
-    }
-
-    setCommandTyped("");
-    setShowCmdCursor(true);
-    setRows([]);
-    setSummaryVisible(false);
-    setIdlePrompt(false);
-  }, [COMMAND, reducedMotion]);
-
-  const cancelledRef = useRef(false);
   const timeouts = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(() => {
-    cancelledRef.current = false;
+    let cancelled = false;
 
-    const prefersReducedMotion =
-      typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const prefersReducedMotion = reducedMotion;
 
     if (prefersReducedMotion) {
       return;
@@ -157,14 +153,14 @@ export default function HeroLiveTerminal({ username = "torvalds" }: HeroLiveTerm
     async function typeCommand() {
       setCommandTyped("");
       for (let i = 1; i <= COMMAND.length; i++) {
-        if (cancelledRef.current) return;
+        if (cancelled) return;
         setCommandTyped(COMMAND.slice(0, i));
         await wait(TYPE_SPEED);
       }
     }
 
     async function runLoop() {
-      while (!cancelledRef.current) {
+      while (!cancelled) {
         timeouts.current = [];
         setRows([]);
         setSummaryVisible(false);
@@ -173,13 +169,13 @@ export default function HeroLiveTerminal({ username = "torvalds" }: HeroLiveTerm
         setShowCmdCursor(true);
 
         await typeCommand();
-        if (cancelledRef.current) return;
+        if (cancelled) return;
         await wait(300);
-        if (cancelledRef.current) return;
+        if (cancelled) return;
         setShowCmdCursor(false);
 
         for (const step of STEPS) {
-          if (cancelledRef.current) return;
+          if (cancelled) return;
           setRows((prev) => [
             ...prev,
             {
@@ -190,7 +186,7 @@ export default function HeroLiveTerminal({ username = "torvalds" }: HeroLiveTerm
             },
           ]);
           await wait(HOLD_RUNNING);
-          if (cancelledRef.current) return;
+          if (cancelled) return;
           setRows((prev) =>
             prev.map((r) =>
               r.id === step.id
@@ -199,29 +195,31 @@ export default function HeroLiveTerminal({ username = "torvalds" }: HeroLiveTerm
             ),
           );
           await wait(HOLD_BETWEEN);
+          if (cancelled) return;
         }
 
-        if (cancelledRef.current) return;
+        if (cancelled) return;
         setSummaryVisible(true);
         await wait(500);
-        if (cancelledRef.current) return;
+        if (cancelled) return;
         setIdlePrompt(true);
 
         await wait(HOLD_FULL_LOG);
-        if (cancelledRef.current) return;
+        if (cancelled) return;
         setFading(true);
         await wait(FADE_MS);
+        if (cancelled) return;
       }
     }
 
     runLoop();
 
     return () => {
-      cancelledRef.current = true;
+      cancelled = true;
       timeouts.current.forEach(clearTimeout);
       timeouts.current = [];
     };
-  }, [username]);
+  }, [username, COMMAND, reducedMotion]);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -229,6 +227,14 @@ export default function HeroLiveTerminal({ username = "torvalds" }: HeroLiveTerm
     }, 4000);
     return () => clearInterval(id);
   }, []);
+
+  const displayedCommand = reducedMotion ? COMMAND : commandTyped;
+  const displayedShowCursor = reducedMotion ? false : showCmdCursor;
+  const displayedRows = reducedMotion
+    ? STEPS.map((step) => ({ id: step.id, label: step.label, text: step.done, status: "done" as const, ms: step.ms }))
+    : rows;
+  const displayedSummaryVisible = reducedMotion || summaryVisible;
+  const displayedIdlePrompt = reducedMotion || idlePrompt;
 
   return (
     <div className="hlt-terminal">
@@ -312,13 +318,13 @@ export default function HeroLiveTerminal({ username = "torvalds" }: HeroLiveTerm
       <div className="hlt-body" style={{ opacity: fading ? 0 : 1 }}>
         <div className="hlt-cmdline">
           <span className="hlt-prompt">$&nbsp;</span>
-          <span className="hlt-cmdtext">{commandTyped}{showCmdCursor && <span className="hlt-cursor" />}</span>
+          <span className="hlt-cmdtext">{displayedCommand}{displayedShowCursor && <span className="hlt-cursor" />}</span>
         </div>
 
-        {rows.length > 0 && <div style={{ height: 16 }} />}
+        {displayedRows.length > 0 && <div style={{ height: 16 }} />}
 
         <div className="hlt-rows">
-          {rows.map((row) => (
+          {displayedRows.map((row) => (
             <div key={row.id} className="hlt-row">
               <span className={"hlt-row-icon " + row.status}>
                 {row.status === "done" ? <IconCheck /> : <IconSpin />}
@@ -335,7 +341,7 @@ export default function HeroLiveTerminal({ username = "torvalds" }: HeroLiveTerm
           ))}
         </div>
 
-        {summaryVisible && (
+        {displayedSummaryVisible && (
           <div className="hlt-summary">
             <span className="hlt-lime">
               <IconCheck />
@@ -344,7 +350,7 @@ export default function HeroLiveTerminal({ username = "torvalds" }: HeroLiveTerm
           </div>
         )}
 
-        {idlePrompt && (
+        {displayedIdlePrompt && (
           <div className="hlt-idle">
             <span className="hlt-prompt">$</span> <span className="hlt-cursor" />
           </div>
@@ -354,7 +360,7 @@ export default function HeroLiveTerminal({ username = "torvalds" }: HeroLiveTerm
       <div className="hlt-footer">
         <div className="hlt-stat">
           <div className="hlt-stat-label">Issues matched today</div>
-          <div className="hlt-stat-value">{issuesMatched.toLocaleString()}</div>
+          <div className="hlt-stat-value">{issuesMatched.toLocaleString("en-US")}</div>
         </div>
         <div className="hlt-stat">
           <div className="hlt-stat-label">Repos indexed</div>

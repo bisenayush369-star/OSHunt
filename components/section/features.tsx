@@ -527,7 +527,7 @@ function HeroSection() {
           <div className="overflow-x-auto px-5 py-5 font-mono text-[12.5px] leading-6 sm:text-[13px]">
             {BOOT_LINES.slice(0, revealed).map((line, i) => (
               <div
-                key={i}
+                key={line.label}
                 className={cn(
                   "whitespace-pre text-white/70",
                   i === 0 && "text-white",
@@ -566,7 +566,7 @@ function ModuleCard({ mod, index }: { mod: ModuleData; index: number }) {
     >
       <div
         ref={tiltRef}
-        className="group relative flex h-full flex-col rounded-2xl border border-white/10 bg-white/[0.02] p-6 transition-colors duration-300 will-change-transform hover:border-white/20"
+        className="group relative flex h-full flex-col rounded-2xl border border-white/10 bg-white/[0.02] p-6 transition-colors duration-300 hover:border-white/20"
       >
         <div
           aria-hidden="true"
@@ -625,7 +625,10 @@ function ModuleGridSection() {
           </div>
         </Reveal>
 
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div
+          className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          style={{ opacity: 1 }}
+        >
           {MODULES.map((mod, i) => (
             <ModuleCard key={mod.id} mod={mod} index={i} />
           ))}

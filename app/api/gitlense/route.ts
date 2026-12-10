@@ -126,9 +126,13 @@ const barePath = (v: unknown) => clip(v, 300).replace(/^[`'"]+|[`'"]+$/g, "").re
 
 function strings(v: unknown, max: number, each: number): string[] {
   const out: string[] = []
+  const seen = new Set<string>()
   for (const item of list(v)) {
     const s = clip(item, each)
-    if (s && !out.includes(s)) out.push(s)
+    if (s && !seen.has(s)) {
+      seen.add(s)
+      out.push(s)
+    }
     if (out.length === max) break
   }
   return out
@@ -137,9 +141,13 @@ function strings(v: unknown, max: number, each: number): string[] {
 /** One-line shell commands only: no prompts, no fences, nothing that spans lines. */
 function commandLines(v: unknown, max: number): string[] {
   const out: string[] = []
+  const seen = new Set<string>()
   for (const item of list(v)) {
     const c = clip(item, 160).replace(/^`+|`+$/g, "").replace(/^\$\s+/, "")
-    if (c && !/[\r\n]/.test(c) && !out.includes(c)) out.push(c)
+    if (c && !/[\r\n]/.test(c) && !seen.has(c)) {
+      seen.add(c)
+      out.push(c)
+    }
     if (out.length === max) break
   }
   return out
@@ -148,9 +156,11 @@ function commandLines(v: unknown, max: number): string[] {
 /** Never trust the model's file paths blindly: drop anything that isn't in the tree we fetched. */
 function knownPaths(v: unknown, index: TreeIndex, max: number, within?: string): string[] {
   const out: string[] = []
+  const seen = new Set<string>()
   for (const item of list(v)) {
     const path = barePath(typeof item === "string" ? item : obj(item)?.path)
-    if (!path || !index.fileSet.has(path) || out.includes(path) || (within && !path.startsWith(`${within}/`))) continue
+    if (!path || !index.fileSet.has(path) || seen.has(path) || (within && !path.startsWith(`${within}/`))) continue
+    seen.add(path)
     out.push(path)
     if (out.length === max) break
   }

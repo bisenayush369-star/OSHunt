@@ -19,6 +19,10 @@ export function useGitHubConnection() {
     setLoading(true);
     try {
       const res = await fetch("/api/github/status", { cache: "no-store" });
+      if (!res.ok) {
+        setStatus({ connected: false, expired: false });
+        return;
+      }
       const data = await res.json();
       setStatus(data);
     } catch {

@@ -485,7 +485,7 @@ function timeAgo(iso: string | null | undefined) {
 function formatExactDate(iso: string | null | undefined) {
   if (!iso) return undefined
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? undefined : d.toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric" })
+  return Number.isNaN(d.getTime()) ? undefined : d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })
 }
 
 function formatElapsed(ms: number) {
@@ -542,13 +542,13 @@ function cleanText(s: string) {
 
 /** Renders `backtick` spans as inline code without a markdown parser, so the structured cards can never grow tables or HTML. */
 function withInlineCode(text: string) {
-  return text.split(/(`[^`\n]+`)/g).map((part, i) =>
+  return text.split(/(`[^`\n]+`)/g).map((part) =>
     part.length > 2 && part.startsWith("`") && part.endsWith("`") ? (
-      <code key={i} className="rounded border border-white/10 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[0.88em] text-neutral-100">
+      <code key={part} className="rounded border border-white/10 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[0.88em] text-neutral-100">
         {part.slice(1, -1)}
       </code>
     ) : (
-      <span key={i}>{part}</span>
+      <span key={part}>{part}</span>
     )
   )
 }
@@ -705,17 +705,27 @@ const popularListeners = new Set<() => void>()
 
 /** Six repos with a mix of languages, never the ones in `exclude` (the last six shown). */
 function pickPopular(exclude: string[]): PopularRepo[] {
-  const rest = POPULAR_POOL.filter((r) => !exclude.includes(r.repo))
+  const excluded = new Set(exclude)
+  const rest = POPULAR_POOL.filter((r) => !excluded.has(r.repo))
   for (let i = rest.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1))
     ;[rest[i], rest[j]] = [rest[j], rest[i]]
   }
   const picked: PopularRepo[] = []
+  const pickedRepos = new Set<PopularRepo>()
   for (const r of rest) {
-    if (picked.filter((p) => p.lang === r.lang).length < 2) picked.push(r)
+    if (picked.filter((p) => p.lang === r.lang).length < 2) {
+      picked.push(r)
+      pickedRepos.add(r)
+    }
     if (picked.length === 6) break
   }
-  for (const r of rest) if (picked.length < 6 && !picked.includes(r)) picked.push(r)
+  for (const r of rest) {
+    if (picked.length < 6 && !pickedRepos.has(r)) {
+      picked.push(r)
+      pickedRepos.add(r)
+    }
+  }
   return picked
 }
 
@@ -3020,7 +3030,7 @@ function StepCard({
             {step.actions.length > 0 && (
               <ol className="space-y-2">
                 {step.actions.map((x, i) => (
-                  <li key={i} className="flex gap-2.5 text-[14px] leading-relaxed text-neutral-200">
+                  <li key={x} className="flex gap-2.5 text-[14px] leading-relaxed text-neutral-200">
                     <span aria-hidden="true" className={cn("mt-[3px] flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border font-mono text-[10.5px] font-semibold", t.icon)}>
                       {i + 1}
                     </span>
@@ -3052,22 +3062,24 @@ function Roadmap({ a, onFile }: { a: Analysis; onFile: (path: string, why?: stri
   const r = a.result
   const steps = r?.roadmap ?? []
   const [done, toggleDone] = useChecklist(`${a.owner}/${a.repo}`)
+  const doneSet = useMemo(() => new Set(done), [done])
   const [open, setOpen] = useState<string[]>(() => {
-    const first = steps.find((s) => !done.includes(s.id))
+    const first = steps.find((s) => !doneSet.has(s.id))
     return first ? [first.id] : []
   })
   if (!r || steps.length === 0) return null
 
-  const count = steps.filter((s) => done.includes(s.id)).length
+  const openSet = useMemo(() => new Set(open), [open])
+  const count = steps.filter((s) => doneSet.has(s.id)).length
   const allOpen = open.length >= steps.length
-  const toggleOpen = (id: string) => setOpen((o) => (o.includes(id) ? o.filter((x) => x !== id) : [...o, id]))
+  const toggleOpen = (id: string) => setOpen((o) => (openSet.has(id) ? o.filter((x) => x !== id) : [...o, id]))
 
   // Finishing a step closes it and opens the next one that is still to do, so the page follows the reader.
   function mark(id: StepId) {
-    const wasDone = done.includes(id)
+    const wasDone = doneSet.has(id)
     toggleDone(id)
     if (wasDone) return
-    const after = steps.filter((s) => s.id !== id && !done.includes(s.id))
+    const after = steps.filter((s) => s.id !== id && !doneSet.has(s.id))
     const next = after.find((s) => STEP_ORDER.indexOf(s.id) > STEP_ORDER.indexOf(id)) ?? after[0]
     setOpen((o) => Array.from(new Set([...o.filter((x) => x !== id), ...(next ? [next.id] : [])])))
   }
@@ -3108,7 +3120,7 @@ function Roadmap({ a, onFile }: { a: Analysis; onFile: (path: string, why?: stri
       <div aria-hidden="true" className="mb-5 grid grid-cols-4 gap-1.5">
         {PHASES.map((p, pi) => {
           const inPhase = steps.filter((s) => STEP_META[s.id].phase === pi)
-          const d = inPhase.filter((s) => done.includes(s.id)).length
+          const d = inPhase.filter((s) => doneSet.has(s.id)).length
           return (
             <div key={p.label}>
               <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
@@ -3129,7 +3141,7 @@ function Roadmap({ a, onFile }: { a: Analysis; onFile: (path: string, why?: stri
               <p className="mb-2.5 flex items-center gap-2">
                 <ToneChip tone={p.tone}>{p.label}</ToneChip>
                 <span className="text-[12px] text-neutral-400">
-                  {inPhase.filter((s) => done.includes(s.id)).length} of {inPhase.length} done
+                  {inPhase.filter((s) => doneSet.has(s.id)).length} of {inPhase.length} done
                 </span>
               </p>
               <ol className="space-y-2.5">
@@ -3138,8 +3150,8 @@ function Roadmap({ a, onFile }: { a: Analysis; onFile: (path: string, why?: stri
                     key={s.id}
                     step={s}
                     index={STEP_ORDER.indexOf(s.id) + 1}
-                    open={open.includes(s.id)}
-                    done={done.includes(s.id)}
+                    open={openSet.has(s.id)}
+                    done={doneSet.has(s.id)}
                     onToggle={() => toggleOpen(s.id)}
                     onMark={() => mark(s.id)}
                     onFile={(path) => onFile(path)}
@@ -3671,7 +3683,7 @@ function NumberedTips({ tips, tone }: { tips: string[]; tone: Tone }) {
   return (
     <ol className="space-y-2">
       {tips.map((tip, i) => (
-        <li key={i} className="flex gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 text-[13.5px] leading-relaxed text-neutral-200">
+        <li key={tip} className="flex gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 text-[13.5px] leading-relaxed text-neutral-200">
           <span aria-hidden="true" className={cn("mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full border font-mono text-[11px] font-semibold", TONES[tone].icon)}>
             {i + 1}
           </span>
@@ -4103,7 +4115,7 @@ function AnswerView({ answer, fresh, onSend, onFile }: { answer: Answer; fresh: 
       node: (
         <ol className="space-y-2">
           {answer.steps.map((s, i) => (
-            <li key={i} className="flex gap-2.5 text-[13.5px] leading-relaxed text-neutral-200">
+            <li key={s} className="flex gap-2.5 text-[13.5px] leading-relaxed text-neutral-200">
               <span aria-hidden="true" className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-sky-400/30 bg-sky-400/15 font-mono text-[11px] font-semibold text-sky-200">
                 {i + 1}
               </span>
@@ -4120,7 +4132,7 @@ function AnswerView({ answer, fresh, onSend, onFile }: { answer: Answer; fresh: 
       node: (
         <ul className="space-y-1.5">
           {answer.points.map((p, i) => (
-            <li key={i} className="flex gap-2.5 text-[13.5px] leading-relaxed text-neutral-200">
+            <li key={s} className="flex gap-2.5 text-[13.5px] leading-relaxed text-neutral-200">
               <span aria-hidden="true" className="mt-[9px] h-1.5 w-1.5 shrink-0 rotate-45 rounded-[2px] bg-violet-400" />
               <span className="min-w-0 [overflow-wrap:anywhere]">{withInlineCode(p)}</span>
             </li>

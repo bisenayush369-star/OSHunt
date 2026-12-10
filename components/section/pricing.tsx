@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import Navbar from '@/components/ui/Navbar';
 
@@ -150,7 +151,7 @@ export default function PricingPage() {
                   {/* Feature List */}
                   <ul className="space-y-3.5 mb-8">
                     {tier.features.map((feat, idx) => (
-                      <li key={idx} className="flex items-start gap-3 text-xs sm:text-sm">
+                      <li key={feat.label} className="flex items-start gap-3 text-xs sm:text-sm">
                         {feat.included ? (
                           <CheckIcon className="w-4 h-4 shrink-0 text-[#a8ff3e] mt-0.5" />
                         ) : (
@@ -169,7 +170,7 @@ export default function PricingPage() {
                 </div>
 
                 {/* Action CTA */}
-                <a
+                <Link
                   href={tier.ctaHref}
                   className={`w-full py-3 px-5 rounded-xl text-center text-sm sm:text-base font-semibold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#a8ff3e]/50 ${
                     isPro
@@ -178,7 +179,7 @@ export default function PricingPage() {
                   }`}
                 >
                   {tier.ctaText}
-                </a>
+                </Link>
               </div>
             );
           })}
@@ -192,12 +193,12 @@ export default function PricingPage() {
           <p className="text-xs sm:text-sm text-white/50 max-w-xl mx-auto mb-4 leading-relaxed">
             You can cancel your Pro membership at any time from your account settings with zero friction — no questions asked. Have custom billing requirements? Reach out to support.
           </p>
-          <a
+          <Link
             href="/faq"
             className="text-xs sm:text-sm font-medium text-[#a8ff3e] hover:underline inline-flex items-center gap-1"
           >
             Read billing FAQs →
-          </a>
+          </Link>
         </div>
       </div>
     </main>

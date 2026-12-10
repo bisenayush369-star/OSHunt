@@ -1,387 +1,290 @@
 "use client"
 
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react"
-import { useSession } from "next-auth/react"
-import { LazyMotion, MotionConfig, animate, domAnimation, m, type Variants } from "framer-motion"
-import { Activity, ArrowUpRight, Crown, RefreshCw, User } from "lucide-react"
+import Link from "next/link"
+import { useCallback, useEffect, useState, type CSSProperties } from "react"
+import { Coffee, Lock, RefreshCw } from "lucide-react"
+import "@/components/site/site.css"
 import Navbar from "@/components/ui/Navbar"
-import { Card, CardContent } from "@/components/ui/card"
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
-import { Button } from "@/components/ui/button"
-import { Badge } from "@/components/ui/badge"
-import { getDisplayInitials } from "@/components/lib/profile"
-import { getUsageProgressPercent } from "@/components/lib/usage"
-import { cn } from "@/components/lib/utils"
-import { usePrefersReducedMotion } from "@/components/lib/use-prefers-reduced-motion"
+import { loadMe, type Me } from "@/components/site/session"
+
+/**
+ * Usage and limits. Every number here comes from /api/usage, which reads the same counters the server enforces,
+ * so what this page shows is what will happen: the day's allowance, when it resets, and the per-minute pace.
+ */
 
 type Usage = {
   tier: "free" | "pro"
   resetsAt: string
-  usage: {
-    github: { used: number; limit: number }
-    ai: { used: number; limit: number }
-  }
+  usage: { github: { used: number; limit: number }; ai: { used: number; limit: number } }
+  burst?: { ai?: number; github?: number }
   features: Array<{ key: string; locked: boolean; cost?: { github?: number; ai?: number } }>
 }
 
-function formatResetText(resetIso?: string, currentNow: number | null = null) {
-  if (!resetIso) return "Reset starts after the first feature use."
-  if (currentNow === null) return "Resets in 24 hours."
-  try {
-    const diffMs = new Date(resetIso).getTime() - currentNow
-    if (diffMs <= 0) return "Reset started. Next cycle will refresh soon."
-    const hours = Math.floor(diffMs / (1000 * 60 * 60))
-    const mins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60))
-    return `Resets in ${hours}h ${mins}m.`
-  } catch {
-    return "Reset starts after the first feature use."
-  }
+const FEATURE_LABELS: Record<string, { label: string; text: string }> = {
+  git_analyzer: { label: "GitLense briefing", text: "Reads a repo or an issue and writes the briefing." },
+  agent_chat: { label: "GitLense chat", text: "One answer to one question." },
 }
 
-/* --------------------------------- motion --------------------------------- */
-
-const EASE = [0.16, 1, 0.3, 1] as const
-
-// Blocks rise in one after another. <MotionConfig reducedMotion="user"> drops the slide for reduced-motion visitors.
-const stagger: Variants = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.07, delayChildren: 0.04 } },
-}
-const rise: Variants = {
-  hidden: { opacity: 0, y: 16 },
-  show: {
-    opacity: 1,
-    y: 0,
-    transition: { opacity: { duration: 0.5, ease: EASE }, y: { type: "spring", stiffness: 260, damping: 30 } },
-  },
+function resetText(iso: string, now: number): string {
+  if (!iso) return "The allowance starts at your first use and resets 24 hours later."
+  const ms = new Date(iso).getTime() - now
+  if (!Number.isFinite(ms)) return "The allowance resets 24 hours after your first use."
+  if (ms <= 0) return "Resetting now."
+  const h = Math.floor(ms / 3_600_000)
+  const m = Math.floor((ms % 3_600_000) / 60_000)
+  return `Resets in ${h}h ${m}m`
 }
 
-// Cards light up a hairline border and a soft fill where the mouse is (mouse only, no re-render per move).
-function trackSpotlight(e: ReactPointerEvent<HTMLElement>) {
-  if (e.pointerType !== "mouse") return
-  const el = (e.target as Element).closest<HTMLElement>(".dash-spot")
-  if (!el) return
-  const r = el.getBoundingClientRect()
-  el.style.setProperty("--mx", `${e.clientX - r.left}px`)
-  el.style.setProperty("--my", `${e.clientY - r.top}px`)
-}
+/** One tick per unit while the limit is small (15 reads is 15 ticks), and 40 ticks standing for the whole limit when it is large. */
+const MAX_TICKS = 40
 
-const dashCss = `
-  .dash-spot { position: relative; }
-  .dash-spot::before {
-    content: ""; position: absolute; inset: -1px; z-index: 2; padding: 1px; border-radius: inherit; pointer-events: none; opacity: 0;
-    background: radial-gradient(200px circle at var(--mx, 50%) var(--my, 50%), rgba(255,255,255,0.5), rgba(255,255,255,0.12) 45%, transparent 70%);
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    mask-composite: exclude;
-    transition: opacity 0.3s ease;
-  }
-  .dash-spot::after {
-    content: ""; position: absolute; inset: 0; z-index: 0; border-radius: inherit; pointer-events: none; opacity: 0;
-    background: radial-gradient(380px circle at var(--mx, 50%) var(--my, 50%), rgba(255,255,255,0.045), transparent 60%);
-    transition: opacity 0.4s ease;
-  }
-  @media (hover: hover) and (pointer: fine) {
-    .dash-spot:hover::before, .dash-spot:hover::after { opacity: 1; }
-  }
-  .dash-shimmer::after {
-    content: ""; position: absolute; inset: 0; transform: translateX(-100%);
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.07), transparent);
-    animation: dash-shimmer 1.6s ease-in-out infinite;
-  }
-  @keyframes dash-shimmer { to { transform: translateX(100%); } }
-  @media (prefers-reduced-motion: reduce) { .dash-shimmer::after { animation: none; } }
-`
-
-/* -------------------------------- components -------------------------------- */
-
-// Placeholder block while data loads. Sized like the content that replaces it, so nothing jumps.
-const Shimmer = ({ className }: { className?: string }) => (
-  <span aria-hidden className={cn("dash-shimmer relative block overflow-hidden rounded-md bg-white/[0.06]", className)} />
-)
-
-const SectionLabel = ({ icon, children }: { icon: ReactNode; children: ReactNode }) => (
-  <div className="flex items-center gap-1.5 text-[0.7rem] font-bold uppercase tracking-[0.13em] text-[#8c8c8c]">
-    <span aria-hidden className="flex text-[#5e5e5e] [&_svg]:size-3">
-      {icon}
-    </span>
-    {children}
-  </div>
-)
-
-// Number that counts up to its value (and glides to a new one when the usage changes).
-// It writes the text straight into the element, so there is no React re-render per frame.
-function CountUp({ value }: { value: number }) {
-  const reduce = usePrefersReducedMotion()
-  const el = useRef<HTMLSpanElement>(null)
-  const shown = useRef(0)
+function Meter({ title, text, used, limit, pace, one, many }: { title: string; text: string; used: number; limit: number; pace: string; one: string; many: string }) {
+  const [armed, setArmed] = useState(false)
   useEffect(() => {
-    const node = el.current
-    if (!node) return
-    if (reduce) {
-      shown.current = value
-      node.textContent = String(value)
-      return
-    }
-    const controls = animate(shown.current, value, {
-      duration: 1.1,
-      ease: EASE,
-      onUpdate: (v) => {
-        shown.current = v
-        node.textContent = String(Math.round(v))
-      },
-    })
-    return () => controls.stop()
-  }, [value, reduce])
-  return <span ref={el}>0</span>
+    const t = requestAnimationFrame(() => setArmed(true))
+    return () => cancelAnimationFrame(t)
+  }, [])
+  const ticks = Math.max(1, Math.min(limit, MAX_TICKS))
+  const share = limit > 0 ? Math.min(1, used / limit) : 0
+  const filled = used <= 0 ? 0 : Math.max(1, Math.round(share * ticks))
+  const left = Math.max(0, limit - used)
+  const tone = share >= 1 ? "var(--os-danger)" : share >= 0.8 ? "var(--os-warn)" : "var(--os-ac)"
+  return (
+    <section className="os-card p-5">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="text-[15px] font-medium text-[var(--os-fg)]">{title}</h2>
+        <p className="os-mono text-[13px] tabular-nums text-[var(--os-mut)]">
+          <span className="text-[24px] font-semibold tracking-[-0.02em] text-[var(--os-fg)]">{used}</span> / {limit}
+        </p>
+      </div>
+      <p className="mt-1 text-[13px] text-[var(--os-mut)]">{text}</p>
+      <div
+        role="progressbar"
+        aria-label={`${title} used`}
+        aria-valuemin={0}
+        aria-valuemax={limit}
+        aria-valuenow={Math.min(used, limit)}
+        aria-valuetext={`${Math.min(used, limit)} of ${limit} used`}
+        className="os-ticks mt-5"
+        style={{ "--tone": tone } as CSSProperties}
+      >
+        {Array.from({ length: ticks }, (_, i) => (
+          <i key={i} data-on={armed && i < filled ? "" : undefined} style={{ transitionDelay: `${i * 16}ms` }} />
+        ))}
+      </div>
+      <p className="mt-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[13px]">
+        <span className={left === 0 ? "font-medium text-[var(--os-danger)]" : "text-[var(--os-body)]"}>
+          {left === 0 ? `No ${many} left. They wait for the reset.` : `${left} ${left === 1 ? one : many} left`}
+        </span>
+        <span className="os-mono text-[12px] text-[var(--os-mut)]">{pace}</span>
+      </p>
+    </section>
+  )
 }
 
-// Track + fill. The fill slides in with a transform (cheap) instead of animating its width.
-function UsageBar({ percent, ready }: { percent: number; ready: boolean }) {
+/** Session, usage numbers and a clock for the reset text. Polls slowly, and again on focus or when another feature reports a use. */
+function useUsage() {
+  const [me, setMe] = useState<Me | null | undefined>(undefined)
+  const [usage, setUsage] = useState<Usage | null>(null)
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading")
+  const [now, setNow] = useState(() => Date.now())
+
+  const refresh = useCallback(async () => {
+    try {
+      const res = await fetch("/api/usage", { cache: "no-store", credentials: "same-origin" })
+      if (res.status === 401) {
+        setMe(null)
+        return
+      }
+      if (!res.ok) throw new Error(String(res.status))
+      setUsage((await res.json()) as Usage)
+      setState("ready")
+    } catch {
+      setState((s) => (s === "ready" ? s : "error"))
+    }
+  }, [])
+
+  useEffect(() => {
+    let live = true
+    loadMe().then((value) => {
+      if (!live) return
+      setMe(value)
+      if (value) void refresh()
+    })
+    return () => {
+      live = false
+    }
+  }, [refresh])
+
+  useEffect(() => {
+    if (!me) return
+    const again = () => document.visibilityState === "visible" && void refresh()
+    window.addEventListener("usage:updated", again)
+    window.addEventListener("focus", again)
+    document.addEventListener("visibilitychange", again)
+    const poll = window.setInterval(again, 15_000)
+    const clock = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => {
+      window.removeEventListener("usage:updated", again)
+      window.removeEventListener("focus", again)
+      document.removeEventListener("visibilitychange", again)
+      window.clearInterval(poll)
+      window.clearInterval(clock)
+    }
+  }, [me, refresh])
+
+  return { me, usage, state, now, refresh }
+}
+
+function SignedOutCard() {
   return (
-    <div
-      role="progressbar"
-      aria-label="Daily usage"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(percent)}
-      className="relative h-1.5 w-full overflow-hidden rounded-full bg-[#1a1a1a]"
-    >
-      <m.div
-        className="absolute inset-0 rounded-full bg-[#a8ff3e]"
-        initial={{ x: "-100%" }}
-        animate={{ x: ready ? `${percent - 100}%` : "-100%" }}
-        transition={{ duration: 1, ease: EASE }}
-      />
+    <div className="os-card mt-8 p-6 sm:p-8">
+      <h2 className="text-[16px] font-bold text-[var(--os-fg)]">Sign in to see your usage</h2>
+      <p className="mt-2 max-w-[52ch] text-[13px] leading-[1.7] text-[var(--os-mut)]">Limits belong to your account, so there is nothing to show until you are signed in.</p>
+      <div className="mt-5 flex flex-wrap gap-2">
+        <Link href="/login?callbackUrl=%2Fdashboard" className="os-btn os-btn-primary">
+          Sign in
+        </Link>
+        <Link href="/signin" className="os-btn os-btn-line">
+          Create an account
+        </Link>
+      </div>
     </div>
   )
 }
 
-const cardClass =
-  "dash-spot h-full rounded-2xl border-white/[0.08] bg-[#0e0e0e] shadow-none transition-[transform,border-color] duration-300 hover:border-white/[0.16] [@media(hover:hover)]:hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
-const bodyClass = "relative z-[1] flex h-full flex-col p-5 sm:p-6"
+function AccountBar({ me, plan }: { me: Me | null | undefined; plan: string }) {
+  return (
+    <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-y border-[color:var(--os-line)] py-3.5">
+      <div className="min-w-0">
+        <p className="truncate text-[14px] font-semibold text-[var(--os-fg)]">{me === undefined ? "Loading account" : me?.name || me?.email || "Your account"}</p>
+        {me?.email && me?.name ? <p className="truncate text-[12.5px] text-[var(--os-mut)]">{me.email}</p> : null}
+      </div>
+      <p className="os-eyebrow gap-2">
+        plan
+        <span className="os-tag text-[var(--os-fg)]">{plan}</span>
+      </p>
+    </div>
+  )
+}
 
-/* ----------------------------------- page ----------------------------------- */
+function UsageBody({ usage }: { usage: Usage }) {
+  return (
+    <>
+      <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2">
+        <Meter
+          title="GitHub reads"
+          text="Repo and issue lookups made for you."
+          used={usage.usage.github.used}
+          limit={usage.usage.github.limit}
+          pace={usage.burst?.github ? `${usage.burst.github} per minute at most` : "Daily allowance pace"}
+          one="read"
+          many="reads"
+        />
+        <Meter
+          title="AI answers"
+          text="Briefings, chat answers and drafts."
+          used={usage.usage.ai.used}
+          limit={usage.usage.ai.limit}
+          pace={usage.burst?.ai ? `${usage.burst.ai} per minute at most` : "Daily allowance pace"}
+          one="answer"
+          many="answers"
+        />
+      </div>
+
+      <h2 className="os-eyebrow mt-12">What uses the allowance</h2>
+      <ul className="mt-3 divide-y divide-[color:var(--os-line)] border-y border-[color:var(--os-line)]">
+        {usage.features.map((feature) => {
+          const info = FEATURE_LABELS[feature.key] ?? { label: feature.key.replace(/_/g, " "), text: "" }
+          const cost = [feature.cost?.github ? `${feature.cost.github} GitHub` : "", feature.cost?.ai ? `${feature.cost.ai} AI` : ""].filter(Boolean).join(" + ")
+          return (
+            <li key={feature.key} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3.5">
+              <div className="min-w-0">
+                <p className="text-[14px] font-semibold text-[var(--os-fg)]">{info.label}</p>
+                {info.text ? <p className="text-[12.5px] text-[var(--os-mut)]">{info.text}</p> : null}
+              </div>
+              {feature.locked ? (
+                <p className="flex items-center gap-1.5 text-[13px] text-[var(--os-mut)]">
+                  <Lock className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  Supporters only
+                </p>
+              ) : (
+                <p className="os-mono text-[12px] text-[var(--os-body)]">
+                  {cost || "Free"}
+                  {feature.cost ? " per use" : ""}
+                </p>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </>
+  )
+}
+
+function SupportRow() {
+  return (
+    <div className="mt-12 flex flex-col gap-4 border-t border-[color:var(--os-line)] pt-8 sm:flex-row sm:items-center sm:justify-between">
+      <div className="max-w-[58ch]">
+        <h2 className="text-[15px] font-bold text-[var(--os-fg)]">OSHunt is free. The AI calls are not.</h2>
+        <p className="mt-1.5 text-[13px] leading-[1.7] text-[var(--os-mut)]">The daily limits keep the bill fair for everyone. If OSHunt helps you, a coffee pays for the servers and the models.</p>
+      </div>
+      <Link href="/coffee" className="os-btn os-btn-primary shrink-0">
+        <Coffee aria-hidden="true" />
+        Buy me a coffee
+      </Link>
+    </div>
+  )
+}
 
 export default function DashboardPage() {
-  const { data: session, status } = useSession()
-
-  const [usage, setUsage] = useState<Usage | null>(null)
-  const [loaded, setLoaded] = useState(false)
-  const [now, setNow] = useState<number | null>(null)
-
-  // Usage refreshes on load, every 5 seconds while the tab is visible, on focus, and when a feature fires "usage:updated".
-  useEffect(() => {
-    if (status !== "authenticated") return
-
-    const refresh = async () => {
-      try {
-        const res = await fetch("/api/usage", { cache: "no-store" })
-        if (!res.ok) return
-        setUsage(await res.json())
-      } catch (error) {
-        console.error("Failed to fetch usage summary", error)
-      } finally {
-        setLoaded(true)
-      }
-    }
-
-    const initialTimer = window.setTimeout(() => void refresh(), 0)
-    const onUsageUpdated = () => void refresh()
-    const onFocus = () => void refresh()
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") void refresh()
-    }
-
-    window.addEventListener("usage:updated", onUsageUpdated)
-    window.addEventListener("focus", onFocus)
-    document.addEventListener("visibilitychange", onVisibility)
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void refresh()
-    }, 5000)
-
-    return () => {
-      window.clearTimeout(initialTimer)
-      window.removeEventListener("usage:updated", onUsageUpdated)
-      window.removeEventListener("focus", onFocus)
-      document.removeEventListener("visibilitychange", onVisibility)
-      window.clearInterval(timer)
-    }
-  }, [status])
-
-  // Clock for the reset countdown (once a minute).
-  useEffect(() => {
-    const tick = () => setNow(Date.now())
-    const t = window.setTimeout(tick, 0)
-    const interval = window.setInterval(tick, 60000)
-    return () => {
-      window.clearTimeout(t)
-      window.clearInterval(interval)
-    }
-  }, [])
-
-  const sessionLoading = status === "loading"
-  const isSignedIn = status === "authenticated" && !!session?.user?.id
-  const fallbackName = "Not signed in"
-  const fallbackEmail = "Sign in to view usage"
-
-  const name = isSignedIn ? session?.user?.name || fallbackName : fallbackName
-  const email = isSignedIn ? session?.user?.email || fallbackEmail : fallbackEmail
-  const image = isSignedIn ? session?.user?.image || null : null
-  const initial = isSignedIn ? getDisplayInitials(name, email) : "?"
-
-  const githubUsage = usage?.usage.github ?? { used: 0, limit: 15 }
-  const aiUsage = usage?.usage.ai ?? { used: 0, limit: 5 }
-  const tier = usage?.tier ?? "free"
-  const dailyUsageProgressPercent = getUsageProgressPercent({
-    githubUsed: githubUsage.used,
-    githubLimit: githubUsage.limit,
-    aiUsed: aiUsage.used,
-    aiLimit: aiUsage.limit,
-  })
-  const percent = Math.round(dailyUsageProgressPercent)
-
-  // Placeholders only while a signed-in visitor's first response is on its way.
-  const usageLoading = sessionLoading || (status === "authenticated" && !loaded)
+  const { me, usage, state, now, refresh } = useUsage()
+  const signedOut = me === null
+  const plan = usage ? (usage.tier === "pro" ? "Supporter" : "Free") : "…"
 
   return (
-    <MotionConfig reducedMotion="user">
-      <LazyMotion features={domAnimation}>
-      <div className={cn("font-sans", "min-h-dvh bg-[#090909] text-[#f2f2f2] antialiased [-webkit-tap-highlight-color:transparent]")}>
-        <Navbar />
+    <>
+      <Navbar />
+      <main id="main" tabIndex={-1} className="os-sans min-h-dvh bg-[var(--os-bg)] pt-16 text-[var(--os-body)] focus:outline-none">
+        <div className="os-wrap max-w-[960px] pb-24 pt-10 sm:pt-14">
+          <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+            <div>
+              <h1 className="os-display text-[26px] leading-[1.15]">Your limits</h1>
+              <p className="mt-2 max-w-[60ch] text-[13px] leading-[1.7] text-[var(--os-mut)]">
+                Two daily allowances and one pace limit. When an allowance runs out, the features that use it wait for the reset. Nothing here is charged.
+              </p>
+            </div>
+            {usage ? <p className="os-mono text-[12px] text-[var(--os-mut)]">{resetText(usage.resetsAt, now)}</p> : null}
+          </header>
 
-        <m.main
-          variants={stagger}
-          initial="hidden"
-          animate="show"
-          onPointerMove={trackSpotlight}
-          className="mx-auto w-full max-w-[560px] px-4 pb-[calc(4rem+env(safe-area-inset-bottom))] pt-[clamp(2rem,6vw,3.5rem)] sm:px-6 md:max-w-[760px]"
-        >
-          <m.header variants={rise} className="mb-7 sm:mb-8">
-            <h1 className="bg-linear-to-b from-white from-20% to-[#aaaaaa] bg-clip-text text-[clamp(1.5rem,1.2rem+1vw,1.875rem)] font-bold leading-tight tracking-[-0.02em] text-transparent">
-              Dashboard
-            </h1>
-            <p className="mt-1.5 text-sm text-[#8c8c8c]">Your account, usage, and plan — at a glance.</p>
-          </m.header>
-
-          <div className="grid gap-4 md:grid-cols-2">
-            {/* Account */}
-            <m.div variants={rise} className="md:col-span-2">
-              <Card className={cardClass} aria-busy={sessionLoading || undefined}>
-                <CardContent className={bodyClass}>
-                  <SectionLabel icon={<User />}>Account</SectionLabel>
-                  <div className="mt-4 flex items-center gap-4">
-                    {sessionLoading ? (
-                      <>
-                        <Shimmer className="size-12 shrink-0 rounded-full" />
-                        <div className="flex-1 space-y-2.5">
-                          <Shimmer className="h-4 w-40 max-w-full" />
-                          <Shimmer className="h-3.5 w-56 max-w-full" />
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <Avatar className="size-12 shrink-0 border border-white/[0.08]">
-                          {image && <AvatarImage src={image} alt={name} />}
-                          <AvatarFallback className="bg-linear-to-br from-[#a8ff3e]/95 to-[#68ffba]/85 text-base font-extrabold tracking-[0.08em] text-[#090909] shadow-[inset_0_1px_0_rgba(255,255,255,0.4),0_0_0_1px_rgba(255,255,255,0.12)]">
-                            {initial}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-[1.05rem] font-semibold leading-snug text-[#f2f2f2]">{name}</p>
-                          <p className="truncate text-[0.85rem] leading-snug text-[#8c8c8c]">{email}</p>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            </m.div>
-
-            {!isSignedIn && !sessionLoading && (
-              <m.div variants={rise} className="md:col-span-2">
-                <Card className={cardClass}>
-                  <CardContent className={bodyClass}>
-                    <p className="text-[13px] text-[#8c8c8c]">You are not signed in, so usage is hidden until the session is restored.</p>
-                  </CardContent>
-                </Card>
-              </m.div>
-            )}
-
-            {/* Daily usage */}
-            <m.div variants={rise}>
-              <Card className={cardClass} aria-busy={usageLoading || undefined}>
-                <CardContent className={bodyClass}>
-                  <SectionLabel icon={<Activity />}>Daily Usage</SectionLabel>
-
-                  <div className="mt-5 flex h-11 items-baseline gap-2">
-                    {usageLoading ? (
-                      <Shimmer className="h-11 w-36" />
-                    ) : (
-                      <>
-                        <span aria-hidden className={cn("font-mono", "text-[2.75rem] font-bold leading-none tracking-[-0.04em] text-[#a8ff3e] tabular-nums")}>
-                          <CountUp value={percent} />%
-                        </span>
-                        <span className="sr-only">{percent}%</span>
-                        <span className="text-sm text-[#8c8c8c]">used</span>
-                      </>
-                    )}
-                  </div>
-
-                  <div className="mt-4">
-                    <UsageBar percent={dailyUsageProgressPercent} ready={!usageLoading} />
-                  </div>
-
-                  <p className="mt-4 flex h-[1.1rem] items-center gap-1.5 text-[0.78rem] text-[#8c8c8c]">
-                    <RefreshCw aria-hidden size={11} strokeWidth={2} className="shrink-0 text-[#5e5e5e]" />
-                    {usageLoading ? <Shimmer className="h-3 w-32" /> : formatResetText(usage?.resetsAt, now)}
-                  </p>
-                </CardContent>
-              </Card>
-            </m.div>
-
-            {/* Current plan */}
-            <m.div variants={rise}>
-              <Card className={cardClass}>
-                <CardContent className={bodyClass}>
-                  <div className="flex items-center justify-between gap-3">
-                    <SectionLabel icon={<Crown />}>Current Plan</SectionLabel>
-                    <Badge variant="outline" className="h-5 border-[#a8ff3e]/30 bg-[#a8ff3e]/10 text-[11px] text-[#a8ff3e]">
-                      Active
-                    </Badge>
-                  </div>
-                  <h2 className="mt-5 text-[1.4rem] font-bold leading-tight text-[#f2f2f2]">{tier === "pro" ? "Pro" : "Free"}</h2>
-                  <p className="mt-1.5 text-[0.85rem] text-[#8c8c8c]">24h reset cycle</p>
-
-                  {tier === "free" && (
-                    <div className="mt-auto pt-6">
-                      <Button
-                        type="button"
-                        className="group/sheen relative h-11 w-full touch-manipulation gap-2 rounded-[10px] border-0 bg-[#a8ff3e] text-[0.9rem] font-bold text-[#0a0a0a] transition-[transform,filter] duration-200 hover:bg-[#a8ff3e] hover:brightness-105 focus-visible:ring-2 focus-visible:ring-[#a8ff3e]/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0e0e0e] active:scale-[0.98]"
-                      >
-                        <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit] motion-reduce:hidden">
-                          <span className="absolute inset-y-0 -left-1/2 w-1/3 -skew-x-[18deg] bg-linear-to-r from-transparent via-white/45 to-transparent opacity-0 transition-[transform,opacity] duration-700 ease-out [@media(hover:hover)]:group-hover/sheen:translate-x-[460%] [@media(hover:hover)]:group-hover/sheen:opacity-100" />
-                        </span>
-                        <ArrowUpRight
-                          aria-hidden
-                          size={15}
-                          strokeWidth={2.25}
-                          className="relative transition-transform duration-300 [@media(hover:hover)]:group-hover/sheen:-translate-y-px [@media(hover:hover)]:group-hover/sheen:translate-x-px"
-                        />
-                        <span className="relative">Upgrade to Pro</span>
-                      </Button>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </m.div>
-          </div>
-        </m.main>
-
-        <style>{dashCss}</style>
-      </div>
-      </LazyMotion>
-    </MotionConfig>
+          {signedOut ? (
+            <SignedOutCard />
+          ) : (
+            <>
+              <AccountBar me={me} plan={plan} />
+              {state === "error" ? (
+                <div className="os-card mt-6 flex flex-wrap items-center justify-between gap-3 p-5">
+                  <p className="text-[13px] text-[var(--os-body)]">Your usage could not be loaded. Nothing has been used up by this.</p>
+                  <button type="button" className="os-btn os-btn-line os-btn-sm" onClick={() => void refresh()}>
+                    <RefreshCw aria-hidden="true" />
+                    Try again
+                  </button>
+                </div>
+              ) : null}
+              {usage ? (
+                <UsageBody usage={usage} />
+              ) : state === "loading" && me ? (
+                <div className="mt-6 grid grid-cols-1 gap-3 md:grid-cols-2" aria-hidden="true">
+                  {[0, 1].map((i) => (
+                    <div key={i} className="os-skel h-[158px]" />
+                  ))}
+                </div>
+              ) : null}
+              <SupportRow />
+            </>
+          )}
+        </div>
+      </main>
+    </>
   )
 }

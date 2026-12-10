@@ -1,195 +1,70 @@
-import Image from "next/image";
-import Link from "next/link";
-import { SecretHeart } from "@/components/SecretHeart";
-import { GITHUB_URL, X_URL } from "@/lib/site-urls";
+import Link from "next/link"
+import { Coffee, Heart } from "lucide-react"
+import "@/components/site/site.css"
+import { BMC_URL, FOOTER_COLUMNS } from "@/components/site/config"
+import { SiteFonts } from "@/components/site/fonts"
+import { BrandLockup } from "@/components/site/mark"
+import { GitHubIcon, XIcon } from "@/components/site/social-icons"
+import { GITHUB_URL, X_URL } from "@/lib/site-urls"
 
-// ---- Design Tokens (matches the rest of OSHunt — account page, navbar, etc.) ----
-const c = {
-  bg: "#090909",
-  border: "rgba(255,255,255,0.08)",
-  text: "#efefef",
-  textDim: "#8c8c8c",
-  textFaint: "#5e5e5e",
-  lime: "#a8ff3e",
-};
-
-const COLUMNS = [
-  {
-    title: "Services",
-    links: [
-      { label: "Hunt Issues", href: "/hunt" },
-      { label: "Gitlense", href: "/gitlense" },
-      { label: "Trending", href: "/trending" },
-      { label: "Discovery", href: "/discovery" },
-    ],
-  },
-  {
-    title: "Resources",
-    links: [
-      { label: "Features", href: "/features" },
-      { label: "FAQ", href: "/faq" },
-      { label: "Contact", href: "/contact" },
-    ],
-  },
-  {
-    title: "Legal",
-    links: [
-      { label: "Terms of Service", href: "/terms" },
-      { label: "Privacy Policy", href: "/privacy" },
-      { label: "Refund Policy", href: "/refund" },
-      // { label: "Refund Policy", href: "/refund" },
-    ],
-  },
-  {
-    title: "Get started",
-    links: [
-      { label: "Log in", href: "/login" },
-      { label: "Sign in", href: "/signin" },
-      { label: "See pricing", href: "/pricing" },
-    ],
-  },
-];
-
+/** The one footer. A server component: links and text only. */
 export default function Footer() {
   return (
-    <footer className="oshunt-footer">
-      <style>{`
-        .oshunt-footer * { font-family: var(--font-sans); box-sizing: border-box; }
-
-        .oshunt-footer {
-          background: ${c.bg};
-          padding: 4rem 2rem 2rem;
-        }
-
-        .footer-container { max-width: 1100px; margin: 0 auto; }
-
-        .footer-top {
-          display: flex;
-          flex-wrap: wrap;
-          justify-content: space-between;
-          gap: 3rem;
-          margin-bottom: 3rem;
-        }
-
-        /* brand block */
-        .brand-block { max-width: 300px; }
-
-        .brand-logo-row {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          margin-bottom: 14px;
-        }
-
-        .brand-logo-row img { display: block; width: 36px; height: 36px; }
-
-        .brand-name { font-size: 20px; font-weight: 700; color: ${c.text}; letter-spacing: -0.3px; }
-
-        .brand-desc { font-size: 14px; color: ${c.textDim}; line-height: 1.6; margin-bottom: 20px; }
-
-        .social-row { display: flex; gap: 10px; }
-
-        .social-btn {
-          width: 36px; height: 36px; border-radius: 10px;
-          border: 1px solid ${c.border}; background: rgba(255,255,255,0.02);
-          display: flex; align-items: center; justify-content: center;
-          color: ${c.textDim}; transition: all .15s ease;
-        }
-        .social-btn:hover { border-color: ${c.lime}; color: ${c.lime}; }
-        .social-icon {
-          width: 16px; height: 16px;
-          object-fit: contain;
-          filter: brightness(0) invert(1);
-          transition: filter .15s ease;
-        }
-        .social-btn:hover .social-icon {
-          filter: brightness(0) saturate(100%) invert(72%) sepia(84%) saturate(741%) hue-rotate(48deg) brightness(107%) contrast(103%);
-        }
-
-        /* link columns */
-        .links-grid { display: flex; flex-wrap: wrap; gap: 3rem; }
-
-        .link-column { display: flex; flex-direction: column; min-width: 130px; }
-
-        .column-title { font-size: 14px; font-weight: 600; color: ${c.text}; margin-bottom: 16px; }
-
-        .link-column a {
-          font-size: 14px; color: ${c.textDim}; text-decoration: none;
-          margin-bottom: 12px; transition: color .15s ease;
-        }
-        .link-column a:hover { color: ${c.lime}; }
-        .link-column a:last-child { margin-bottom: 0; }
-
-        /* bottom bar */
-        .footer-divider { border-top: 1px solid ${c.border}; margin-bottom: 1.5rem; }
-
-        .footer-bottom {
-          display: flex; flex-wrap: wrap; justify-content: space-between;
-          gap: 0.75rem; font-size: 13px; color: ${c.textFaint};
-        }
-
-        .footer-credit { display: inline-flex; align-items: center; gap: 5px; }
-        .footer-credit svg { color: ${c.lime}; }
-
-        @media (max-width: 700px) {
-          .footer-top { flex-direction: column; }
-          .links-grid { gap: 2rem 3rem; }
-        }
-      `}</style>
-
-      <div className="footer-container">
-        <div className="footer-top">
-          {/* brand */}
-          <div className="brand-block">
-            <div className="brand-logo-row">
-              <Image src="/white.png" alt="OSHunt logo" width={45} height={45} />
-              <span className="brand-name">OSHunt</span>
-            </div>
-            <p className="brand-desc">
-              AI that matches you with open source issues worth solving — spend less time hunting, more time shipping.
+    <>
+    <SiteFonts />
+    <footer className="os-sans border-t border-[color:var(--os-line)] bg-[var(--os-bg)]">
+      <div className="os-wrap py-12 sm:py-14">
+        <div className="grid gap-10 lg:grid-cols-[1.4fr_2fr]">
+          <div className="max-w-sm">
+            <Link href="/" aria-label="OSHunt home" className="os-focus inline-flex rounded-md text-[var(--os-fg)]">
+              <BrandLockup mono />
+            </Link>
+            <p className="mt-4 text-[13px] leading-[1.7] text-[var(--os-mut)]">
+              Open source issues worth solving. Spend less time hunting, more time shipping.
             </p>
-            <div className="social-row">
-              <a href={X_URL} target="_blank" rel="noopener noreferrer" className="social-btn" aria-label="X (Twitter)">
-                <Image src="/X.svg" alt="" width={16} height={16} className="social-icon" />
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+              <a href={BMC_URL} target="_blank" rel="noopener noreferrer" className="os-btn os-btn-line os-btn-sm">
+                <Coffee aria-hidden="true" />
+                Buy me a coffee
               </a>
-              <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="social-btn" aria-label="GitHub">
-                <Image src="/github.svg" alt="" width={16} height={16} className="social-icon" />
+              <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" aria-label="OSHunt on GitHub (opens in a new tab)" className="os-iconlink os-focus">
+                <GitHubIcon />
+              </a>
+              <a href={X_URL} target="_blank" rel="noopener noreferrer" aria-label="OSHunt on X (opens in a new tab)" className="os-iconlink os-focus">
+                <XIcon />
               </a>
             </div>
           </div>
 
-          {/* link columns */}
-          <div className="links-grid">
-            {COLUMNS.map((col) => (
-              <div className="link-column" key={col.title}>
-                <span className="column-title">{col.title}</span>
-                {col.links.map((link) => {
-                  const isAuthLink = link.href === "/login" || link.href === "/signin";
-                  return (
-                    <Link
-                      key={link.label}
-                      href={link.href}
-                      target={isAuthLink ? "_blank" : undefined}
-                      rel={isAuthLink ? "noopener noreferrer" : undefined}
-                    >
-                      {link.label}
-                    </Link>
-                  );
-                })}
+          <nav aria-label="Footer" className="grid grid-cols-2 gap-8 sm:grid-cols-4">
+            {FOOTER_COLUMNS.map((column) => (
+              <div key={column.title}>
+                <h2 className="os-eyebrow">{column.title}</h2>
+                <ul className="mt-4 space-y-2.5">
+                  {column.links.map((link) => (
+                    <li key={link.href}>
+                      <Link href={link.href} className="os-focus inline-flex min-h-6 items-center rounded-sm text-[13px] text-[var(--os-body)] transition-colors hover:text-[var(--os-fg)]">
+                        {link.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
               </div>
             ))}
-          </div>
+          </nav>
         </div>
 
-        <div className="footer-divider" />
-
-        <div className="footer-bottom">
-          <span>&copy; {new Date().getFullYear()} OSHunt. All rights reserved.</span>
-          <span className="footer-credit">
-            Built with <SecretHeart /> by Ayush for open source contributors
-          </span>
+        <div className="mt-12 border-t border-[color:var(--os-line)] pt-6 text-[13px] text-[var(--os-mut)]">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <p>© {new Date().getFullYear()} OSHunt. All rights reserved.</p>
+            <p className="inline-flex items-center gap-1.5">
+              Built with <Heart role="img" aria-label="love" className="h-3.5 w-3.5 fill-[var(--os-ac)] text-[var(--os-ac)]" /> by Ayush for open source contributors
+            </p>
+          </div>
+          <p className="mt-2 text-[12px]">Logos belong to their owners and are shown only to name the tools they stand for.</p>
         </div>
       </div>
     </footer>
-  );
+    </>
+  )
 }

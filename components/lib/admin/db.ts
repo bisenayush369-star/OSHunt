@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/components/lib/prisma";
 
 /**
@@ -12,12 +13,30 @@ import { prisma } from "@/components/lib/prisma";
 
 export type Row = Record<string, unknown>;
 
-export function q<T = Row>(sql: string, ...params: unknown[]): Promise<T[]> {
-  return prisma.$queryRawUnsafe<T[]>(sql, ...params);
+export function q<T = Row>(sql: Prisma.Sql): Promise<T[]>;
+export function q<T = Row>(sql: string, ...params: unknown[]): Promise<T[]>;
+export function q<T = Row>(sql: Prisma.Sql | string, ...params: unknown[]): Promise<T[]> {
+  return prisma.$queryRaw<T[]>(typeof sql === "string" ? toSql(sql, params) : sql);
 }
 
-export function exec(sql: string, ...params: unknown[]): Promise<number> {
-  return prisma.$executeRawUnsafe(sql, ...params);
+export function exec(sql: Prisma.Sql): Promise<number>;
+export function exec(sql: string, ...params: unknown[]): Promise<number>;
+export function exec(sql: Prisma.Sql | string, ...params: unknown[]): Promise<number> {
+  return prisma.$executeRaw(typeof sql === "string" ? toSql(sql, params) : sql);
+}
+
+function toSql(sql: string, params: unknown[]): Prisma.Sql {
+  const strings: string[] = [];
+  const values: unknown[] = [];
+  let cursor = 0;
+  for (const match of sql.matchAll(/\$(\d+)/g)) {
+    const index = match.index ?? cursor;
+    strings.push(sql.slice(cursor, index));
+    values.push(params[Number(match[1]) - 1]);
+    cursor = index + match[0].length;
+  }
+  strings.push(sql.slice(cursor));
+  return Prisma.sql(strings, ...values);
 }
 
 /** Postgres returns bigint / numeric as BigInt or string through some drivers. Always hand the UI a number. */

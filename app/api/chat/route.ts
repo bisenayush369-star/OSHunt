@@ -109,9 +109,13 @@ const clip = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slic
 
 function strings(v: unknown, max: number, each: number): string[] {
   const out: string[] = []
+  const seen = new Set<string>()
   for (const item of Array.isArray(v) ? v : []) {
     const s = clip(item, each)
-    if (s && !out.includes(s)) out.push(s)
+    if (s && !seen.has(s)) {
+      seen.add(s)
+      out.push(s)
+    }
     if (out.length === max) break
   }
   return out
@@ -128,10 +132,12 @@ function normalizeAnswer(raw: unknown, analysis: string): Answer | null {
   if (!tldr) return null
 
   const files: Answer["files"] = []
+  const filePaths = new Set<string>()
   for (const item of Array.isArray(r.files) ? r.files : []) {
     if (!item || typeof item !== "object") continue
     const path = clip((item as Record<string, unknown>).path, 300).replace(/^[`'"]+|[`'"]+$/g, "").replace(/^\.?\//, "")
-    if (!path || !analysis.includes(path) || files.some((f) => f.path === path)) continue
+    if (!path || !analysis.includes(path) || filePaths.has(path)) continue
+    filePaths.add(path)
     files.push({ path, why: clip((item as Record<string, unknown>).why, 200) })
     if (files.length === 3) break
   }

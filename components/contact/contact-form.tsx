@@ -171,19 +171,24 @@ export function ContactForm() {
         }),
         signal: controller.signal,
       });
-      const payload = (await response.json().catch(() => null)) as {
-        ok?: boolean;
-        ref?: string;
-        error?: string;
-      } | null;
-      if (response.ok && payload?.ok) {
-        setReference(payload.ref ?? "");
-        setSentTo(data.email);
-        setHoldHeight(formRef.current?.offsetHeight);
-        setStatus("sent");
-        return;
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+        setFailure(payload?.error ?? "We couldn’t send your message.");
+      } else {
+        const payload = (await response.json().catch(() => null)) as {
+          ok?: boolean;
+          ref?: string;
+          error?: string;
+        } | null;
+        if (payload?.ok) {
+          setReference(payload.ref ?? "");
+          setSentTo(data.email);
+          setHoldHeight(formRef.current?.offsetHeight);
+          setStatus("sent");
+          return;
+        }
+        setFailure(payload?.error ?? "We couldn’t send your message.");
       }
-      setFailure(payload?.error ?? "We couldn’t send your message.");
     } catch {
       setFailure("We couldn’t reach OSHunt. Check your connection and try again.");
     } finally {

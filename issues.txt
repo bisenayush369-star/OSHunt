@@ -1,0 +1,188 @@
+[?25l[36m?[32m✔[39m Scanned 297 files in 15.8s
+
+[1mReact Doctor — reporead[22m
+Score: 41 / 100 Critical
+
+[1m153 issues[22m
+Maintainability: 81 warnings
+Bugs: 1 error, 40 warnings
+Performance: 22 warnings
+Accessibility: 7 warnings
+Security: 1 error, 1 warning
+
+[33m⚠ React function has high control-flow complexity ×50[39m
+[90m  react-doctor/no-high-complexity-react-function[39m
+  app/(auth)/login/page.tsx:297
+  app/gitlense/page.tsx:1748
+  app/gitlense/page.tsx:2320
+  app/gitlense/page.tsx:2480
+  app/gitlense/page.tsx:2710
+  app/gitlense/page.tsx:3340
+  app/gitlense/page.tsx:3491
+  app/gitlense/page.tsx:3781
+  app/gitlense/page.tsx:3924
+  app/gitlense/page.tsx:4243
+  app/gitlense/page.tsx:4573
+  app/gitlense/page.tsx:4663
+  app/hunt/page.tsx:2342
+  app/hunt/page.tsx:3257
+  app/hunt/page.tsx:4377
+  app/hunt/page.tsx:4695
+  app/hunt/page.tsx:4873
+  app/hunt/page.tsx:4983
+  app/hunt/page.tsx:5110
+  app/hunt/page.tsx:5249
+  app/hunt/page.tsx:5642
+  app/trending/page.tsx:1408
+  app/trending/page.tsx:1642
+  app/trending/page.tsx:2023
+  app/trending/page.tsx:2184
+  app/trending/page.tsx:2702
+  app/trending/page.tsx:2888
+  app/trending/page.tsx:3569
+  app/trending/page.tsx:3608
+  app/trending/page.tsx:3904
+  app/trending/page.tsx:3984
+  app/trending/page.tsx:4044
+  app/trending/page.tsx:4135
+  app/trending/page.tsx:4417
+  app/trending/page.tsx:4621
+  components/admin/charts.tsx:33
+  components/admin/charts.tsx:409
+  components/admin/llm-panel.tsx:93
+  components/admin/llm-panel.tsx:229
+  components/admin/overview.tsx:185
+  components/admin/user-sheet.tsx:139
+  components/bookmarks/BookmarksView.tsx:68
+  components/bookmarks/BookmarksView.tsx:512
+  components/bookmarks/IssueRow.tsx:33
+  components/contact/contact-form.tsx:52
+  components/discovery/DetailModal.tsx:31
+  components/discovery/RepoCard.tsx:35
+  components/discovery/SearchBar.tsx:62
+  components/repo/RepoBlurbView.tsx:22
+  components/repo/RepoCard.tsx:204
+[33m⚠ Large component is hard to read and change ×5[39m
+[90m  react-doctor/no-giant-component[39m
+  app/(auth)/login/page.tsx:297
+  app/hunt/page.tsx:5642
+  components/bookmarks/BookmarksView.tsx:68
+  components/contact/contact-form.tsx:52
+  components/section/faq.tsx:432
+[33m⚠ Data fetching inside an effect ×4[39m
+[90m  react-doctor/no-fetch-in-effect[39m
+  app/hunt/page.tsx:1207
+  app/hunt/page.tsx:1237
+  app/trending/page.tsx:1030
+  app/trending/page.tsx:1083
+[33m⚠ AnimatePresence unmounts with its exiting child[39m
+[90m  react-doctor/motion-animate-presence-must-outlive-child[39m
+  app/hunt/page.tsx:5168
+[33m⚠ State only used in handlers[39m
+[90m  react-doctor/rerender-state-only-in-handlers[39m
+  app/hunt/page.tsx:5648
+[33m⚠ Effect re-subscribes on a changing callback[39m
+[90m  react-doctor/prefer-use-effect-event[39m
+  app/hunt/page.tsx:5820
+[33m⚠ Loading flag reset outside finally ×2[39m
+[90m  react-doctor/no-loading-flag-reset-outside-finally[39m
+  app/hunt/page.tsx:6048
+  components/admin/login-form.tsx:48
+[33m⚠ Locale/timezone formatting during render ×5[39m
+[90m  react-doctor/no-locale-format-in-render[39m
+  app/trending/page.tsx:2535
+  app/trending/page.tsx:2536
+  app/trending/page.tsx:2537
+  app/trending/page.tsx:2543
+  components/ui/warning.tsx:166
+[33m⚠ Role used instead of HTML tag ×3[39m
+[90m  react-doctor/prefer-tag-over-role[39m
+  app/trending/page.tsx:3080
+  app/trending/page.tsx:4011
+  components/section/faq.tsx:674
+[33m⚠ Handler on non-interactive element[39m
+[90m  react-doctor/no-noninteractive-element-interactions[39m
+  app/trending/page.tsx:3188
+[33m⚠ Heavy library loaded eagerly ×2[39m
+[90m  react-doctor/prefer-dynamic-import[39m
+  components/admin/charts.tsx:4
+  components/admin/ui/chart.tsx:6
+[33m⚠ Non-component export in component file ×26[39m
+[90m  react-doctor/only-export-components[39m
+  components/admin/llm-state.tsx:7
+  components/admin/llm-state.tsx:20
+  components/admin/llm-state.tsx:34
+  components/admin/ui/badge.tsx:49
+  components/admin/ui/button.tsx:65
+  components/admin/ui/tabs.tsx:91
+  components/admin/ui/toggle.tsx:47
+  components/auth/provider-buttons.tsx:9
+  components/discovery/CategoryBar.tsx:22
+  components/motion/FadeInView.tsx:22
+  components/repo/repo-ui.tsx:14
+  components/repo/repo-ui.tsx:21
+  components/repo/repo-ui.tsx:38
+  components/repo/repo-ui.tsx:41
+  components/repo/repo-ui.tsx:50
+  components/repo/repo-ui.tsx:52
+  components/repo/repo-ui.tsx:56
+  components/repo/repo-ui.tsx:65
+  components/repo/repo-ui.tsx:71
+  components/repo/repo-ui.tsx:79
+  components/site/fonts.tsx:5
+  components/site/fonts.tsx:11
+  components/site/fonts.tsx:17
+  components/ui/badge.tsx:49
+  components/ui/button.tsx:67
+  components/ui/marketing-kit.tsx:267
+[33m⚠ Unstable context provider value ×2[39m
+[90m  react-doctor/jsx-no-constructed-context-values[39m
+  components/admin/ui/chart.tsx:63
+  components/admin/ui/toggle-group.tsx:45
+[33m⚠ useMemo before an early return[39m
+[90m  react-doctor/rerender-memo-before-early-return[39m
+  components/admin/ui/chart.tsx:149
+[33m⚠ Full Framer Motion import ×3[39m
+[90m  react-doctor/use-lazy-motion[39m
+  components/bookmarks/BookmarkButton.tsx:4
+  components/bookmarks/BookmarkToaster.tsx:5
+  components/bookmarks/IssueRow.tsx:4
+[33m⚠ Async mutating handler without re-entry guard[39m
+[90m  react-doctor/no-async-event-handler-without-reentry-guard[39m
+  components/contact/contact-form.tsx:164
+[33m⚠ Custom modal instead of dialog[39m
+[90m  react-doctor/prefer-html-dialog[39m
+  components/discovery/DetailModal.tsx:66
+[33m⚠ State initializer runs on every render[39m
+[90m  react-doctor/rerender-lazy-state-init[39m
+  components/ui/bottom-nav.tsx:122
+[33m⚠ Unguarded asynchronous state update in an effect ×4
+  react-doctor/no-set-state-after-await-in-effect
+  app/gitlense/page.tsx:3790
+  app/hunt/page.tsx:5785
+  components/hero-terminal.tsx:138
+⚠ Side effect inside a state updater function
+  react-doctor/no-side-effect-in-state-updater-function
+  app/gitlense/page.tsx:4291
+Prompt for VS Code Copilot 
+
+You are fixing React Doctor diagnostics listed below in `issues.txt`.
+
+### WORKFLOW (FOLLOW STRICTLY):
+1. Read `issues.txt` from top to bottom.
+2. Group issues by file or rule type so you can edit efficiently.
+3. For each issue you fix in the codebase:
+   - Apply the clean, minimal fix in the target file.
+   - Immediately REMOVE that fixed issue line (and its file header if no issues remain for that file) from `issues.txt` so `issues.txt` always reflects ONLY the remaining unfixed issues.
+4. Repeat until every single issue in `issues.txt` is fixed and removed.
+
+### STRICT "DO NOT" RULES:
+- **DO NOT** run `react-doctor`, `npm run build`, `tsc`, or `eslint` after every single edit—only run `npx -y react-doctor@latest . --scope full --no-dead-code` ONCE at the very end to verify.
+- **DO NOT** refactor, reformat, or change logic in code unrelated to the exact React Doctor rule reported.
+- **DO NOT** silence rules using `// eslint-disable`, `// @ts-ignore`, or `doctor.config.ts`—actually fix the root cause in the React code.
+- **DO NOT** break existing TypeScript types, props interfaces, or component behavior.
+- **DO NOT** stop halfway or ask for confirmation between files—keep working continuously until `issues.txt` has 0 remaining issues.
+- **DO NOT** delete `issues.txt` itself; leave it empty (or with a "0 issues remaining" note) when done so I can verify your progress.
+
+---
+### REMAINING ISSUES TO FIX:

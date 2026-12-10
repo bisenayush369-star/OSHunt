@@ -120,7 +120,9 @@ function useCountdown(target: Date) {
   const [left, setLeft] = useState(calc);
 
   useEffect(() => {
-    const id = setInterval(() => setLeft(calc()), 1000);
+    const update = () => setLeft(Math.max(0, Math.floor((target.getTime() - Date.now()) / 1000)));
+    update();
+    const id = setInterval(update, 1000);
     return () => clearInterval(id);
   }, [target]);
 

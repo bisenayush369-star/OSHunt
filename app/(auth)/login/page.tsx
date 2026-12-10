@@ -29,6 +29,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   OAuthSignin: "We couldn't start sign-in. Try again.",
   OAuthCallback: "We couldn't complete sign-in. Try again.",
   CredentialsSignin: "Incorrect email or password.",
+  DatabaseUnavailable: "Database unavailable. Please try again later.",
   Default: "Something went wrong signing you in. Try again.",
 }
 
@@ -300,6 +301,7 @@ function LoginForm() {
   useSession()
   const callbackUrl = safeCallbackUrl(readQueryParam(params, "callbackUrl"))
   const errorCode = params.get("error")
+  const authCode = params.get("code")
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState<Busy>(null)
   const [resetMode, setResetMode] = useState(false)
@@ -443,12 +445,13 @@ function LoginForm() {
         body: JSON.stringify({ email: targetEmail }),
       })
 
-      const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string }
-
       if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string }
         setFormError(data.error ?? "Unable to send the reset code right now.")
         return
       }
+
+      const data = (await res.json().catch(() => ({}))) as { message?: string }
 
       setResetStep("verify")
       setEmail(targetEmail)
@@ -492,12 +495,13 @@ function LoginForm() {
         }),
       })
 
-      const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string }
-
       if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string }
         setFormError(data.error ?? "Unable to reset your password right now.")
         return
       }
+
+      const data = (await res.json().catch(() => ({}))) as { message?: string }
 
       setResetStatus(data.message ?? "Password updated. You can sign in with your new password.")
       setResetMode(false)

@@ -48,6 +48,20 @@ async function request<T>(suffix: string, init: RequestInit = {}): Promise<Clien
     // A login middleware that redirects API calls to the sign-in page ends up here.
     if (res.redirected) return failure(401, "UNAUTHENTICATED", "Sign in to use bookmarks.");
 
+    if (!res.ok) {
+      let payload: unknown = null;
+      try {
+        payload = await res.json();
+      } catch {
+        /* not JSON: a proxy or framework error page */
+      }
+      if (isEnvelope(payload) && payload.ok === false) {
+        return failure(res.status, payload.error.code ?? "ERROR", payload.error.message ?? "The request failed.");
+      }
+      if (res.status === 401) return failure(401, "UNAUTHENTICATED", "Sign in to use bookmarks.");
+      return failure(res.status, "HTTP_ERROR", "The server returned an error.");
+    }
+
     let payload: unknown = null;
     try {
       payload = await res.json();
@@ -59,8 +73,7 @@ async function request<T>(suffix: string, init: RequestInit = {}): Promise<Clien
       if (payload.ok) return { ok: true, data: payload.data as T };
       return failure(res.status, payload.error?.code ?? "ERROR", payload.error?.message ?? "The request failed.");
     }
-    if (res.status === 401) return failure(401, "UNAUTHENTICATED", "Sign in to use bookmarks.");
-    return failure(res.status, res.ok ? "BAD_RESPONSE" : "HTTP_ERROR", "The server sent an unexpected response.");
+    return failure(res.status, "BAD_RESPONSE", "The server sent an unexpected response.");
   } catch (error) {
     const aborted = (error as { name?: string } | null)?.name === "AbortError";
     return failure(

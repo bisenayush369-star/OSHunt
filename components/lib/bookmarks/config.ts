@@ -5,7 +5,7 @@
 
 export const BOOKMARK_LIMITS = {
   /** Max bookmarks one user can keep. */
-  maxItemsPerUser: 300,
+  maxItemsPerUser: 30,
   /** Max size of one saved snapshot (JSON bytes, after cleaning). */
   maxSnapshotBytes: 32_000,
   maxTitleLength: 300,

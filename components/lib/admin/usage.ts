@@ -34,20 +34,8 @@ const text = (s: string | undefined | null) => (s ? s.slice(0, 120) : null);
 export async function recordApiUsage(input: UsageInput): Promise<boolean> {
   try {
     await exec(
-      `INSERT INTO "ApiUsage" (id, service, provider, model, endpoint, "userId", ok, status, "tokensIn", "tokensOut", "durationMs", "at")
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-      newId(),
-      input.service,
-      text(input.provider),
-      text(input.model),
-      text(input.endpoint),
-      input.userId ?? null,
-      input.ok ?? true,
-      int(input.status),
-      int(input.tokensIn),
-      int(input.tokensOut),
-      int(input.durationMs),
-      new Date(),
+      Prisma.sql`INSERT INTO "ApiUsage" (id, service, provider, model, endpoint, "userId", ok, status, "tokensIn", "tokensOut", "durationMs", "at")
+       VALUES (${newId()}, ${input.service}, ${text(input.provider)}, ${text(input.model)}, ${text(input.endpoint)}, ${input.userId ?? null}, ${input.ok ?? true}, ${int(input.status)}, ${int(input.tokensIn)}, ${int(input.tokensOut)}, ${int(input.durationMs)}, ${new Date()})`,
     );
     return true;
   } catch (error) {

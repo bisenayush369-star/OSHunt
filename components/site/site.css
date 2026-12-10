@@ -1,0 +1,754 @@
+/*
+ * OSHunt shared styles: one set of tokens and a few building blocks every page can use.
+ * Source of truth for the look is DESIGN.md: neutral black surfaces and one lime accent, both taken from the brand files, with JetBrains Mono.
+ *
+ * Two looks share these tokens:
+ *   Signature  large mono headlines with a blinking cursor, terminal windows with scan lines, corner brackets and the
+ *              motion kit. Used for heroes, section openers and product windows, so the standout spots stay few.
+ *   Working    plain 13px mono on flat panels with no decoration. Used for lists, filters, forms and tables.
+ *
+ * Everything sits in `@layer components`, so Tailwind utilities and a page's own styles always win over it.
+ * The layer line below repeats Tailwind's order so this file can load before or after Tailwind without changing it.
+ */
+@layer theme, base, components, utilities;
+
+@layer components {
+  :root {
+    --os-bg: #090909;
+    --os-inset: #060606;
+    --os-s1: #101010;
+    --os-s2: #171717;
+    --os-s3: #202020;
+    --os-line: #1d1d1d;
+    --os-line2: #2b2b2b;
+    --os-line3: #4d4d4d;
+    --os-fg: #efefef;
+    --os-body: #c6c6c6;
+    --os-mut: #8d8d8d;
+    --os-danger: #f85149;
+    --os-warn: #e3b341;
+    /* The logo's lime. Pages may change --os-ac (Trending is amber, Discovery sky); the logo does not follow. */
+    --os-brand: #a8ff3e;
+    /* The accent of the current area. Pages set data-accent on their root; the default is the brand lime. */
+    --os-ac: #a8ff3e;
+    --os-ac-ink: #0b1300;
+    --os-ac-line: rgba(168, 255, 62, 0.4);
+    --os-ac-wash: rgba(168, 255, 62, 0.09);
+    /* Syntax colours (GitHub's dark theme): used for code, parsed query parts and file names, nowhere else. */
+    --os-key: #ff7b72;
+    --os-str: #a5d6ff;
+    --os-fn: #d2a8ff;
+    --os-const: #79c0ff;
+    --os-var: #ffa657;
+    --os-ok: #7ee787;
+    --os-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    /* JetBrains Mono is the only typeface. It comes from Google Fonts (see fonts.tsx); if your layout already loads it
+       through next/font with the variable below, that is used first. --os-sans is kept as an alias so older class names work. */
+    --os-mono: var(--font-jetbrains-mono, "JetBrains Mono"), ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --os-sans: var(--os-mono);
+    --os-nav: 64px;
+  }
+  [data-accent="amber"] {
+    --os-ac: #e3b341;
+    --os-ac-ink: #1a1203;
+    --os-ac-line: rgba(227, 179, 65, 0.4);
+    --os-ac-wash: rgba(227, 179, 65, 0.09);
+  }
+  [data-accent="sky"] {
+    --os-ac: #58a6ff;
+    --os-ac-ink: #04121f;
+    --os-ac-line: rgba(88, 166, 255, 0.4);
+    --os-ac-wash: rgba(88, 166, 255, 0.09);
+  }
+  [data-accent="violet"] {
+    --os-ac: #bc8cff;
+    --os-ac-ink: #120a1f;
+    --os-ac-line: rgba(188, 140, 255, 0.4);
+    --os-ac-wash: rgba(188, 140, 255, 0.09);
+  }
+
+  ::selection {
+    background: rgba(168, 255, 62, 0.3);
+    color: #fff;
+  }
+
+  /* Layers, lowest to highest: navbar 100, overlays 200, dialogs and sheets 300, toasts 500. shadcn's own files use z-50,
+     which would slide under the fixed navbar, so these slots are set here once and win over any utility class. */
+  [data-slot="sheet-overlay"],
+  [data-slot="dialog-overlay"],
+  [data-slot="alert-dialog-overlay"] {
+    z-index: 200 !important;
+  }
+  [data-slot="sheet-content"],
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="popover-content"],
+  [data-slot="select-content"],
+  [data-slot="tooltip-content"] {
+    z-index: 300 !important;
+  }
+
+  /* ── Layout ─────────────────────────────────────────────── */
+  .os-wrap {
+    width: 100%;
+    max-width: 1280px;
+    margin-inline: auto;
+    padding-inline: 16px;
+  }
+  @media (min-width: 640px) {
+    .os-wrap {
+      padding-inline: 24px;
+    }
+  }
+  .os-section {
+    padding-block: clamp(4rem, 8vw, 8rem);
+  }
+  /* A section edge: a hairline with a small cross at each end of the content column, like the corners of an ASCII table. */
+  .os-frame {
+    position: relative;
+    border-top: 1px solid var(--os-line);
+  }
+  .os-frame::before,
+  .os-frame::after {
+    content: "";
+    position: absolute;
+    top: -5px;
+    width: 9px;
+    height: 9px;
+    pointer-events: none;
+    background:
+      linear-gradient(var(--os-line3), var(--os-line3)) center / 1px 9px no-repeat,
+      linear-gradient(var(--os-line3), var(--os-line3)) center / 9px 1px no-repeat;
+  }
+  .os-frame::before {
+    left: max(8px, calc(50% - 644px));
+  }
+  .os-frame::after {
+    right: max(8px, calc(50% - 644px));
+  }
+
+  /* ── Type ───────────────────────────────────────────────── */
+  .os-sans,
+  .os-mono {
+    font-family: var(--os-mono);
+  }
+  /* A small muted label that names a group of items, like the headings inside the jump menu. Plain text, no decoration. */
+  .os-eyebrow {
+    display: inline-flex;
+    align-items: baseline;
+    font-family: var(--os-mono);
+    font-size: 12.5px;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--os-mut);
+  }
+  .os-eyebrow b {
+    font-weight: 600;
+    color: var(--os-ac);
+  }
+  /* Display: bold mono, tight tracking. The strong part takes the accent. */
+  .os-display {
+    font-family: var(--os-mono);
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    line-height: 1.1;
+    color: var(--os-fg);
+    text-wrap: balance;
+  }
+  .os-display strong {
+    font-weight: 700;
+    color: var(--os-ac);
+  }
+  /* The hero headline. Sized so "you can actually" fits the left half of the split hero. */
+  .os-h1 {
+    font-size: clamp(28px, 8vw, 40px);
+    line-height: 1.08;
+  }
+  @media (min-width: 640px) {
+    .os-h1 {
+      font-size: clamp(36px, 6vw, 52px);
+    }
+  }
+  @media (min-width: 1024px) {
+    .os-h1 {
+      font-size: clamp(40px, 4.4vw, 60px);
+    }
+  }
+  .os-h2 {
+    font-size: clamp(28px, 3.6vw, 40px);
+  }
+  .os-h3 {
+    font-size: clamp(26px, 3.1vw, 36px);
+    letter-spacing: -0.035em;
+  }
+  .os-h4 {
+    font-size: clamp(21px, 2.4vw, 26px);
+    letter-spacing: -0.03em;
+    line-height: 1.2;
+  }
+  .os-lede {
+    max-width: 60ch;
+    font-size: 15px;
+    line-height: 1.7;
+    color: var(--os-mut);
+    text-wrap: pretty;
+  }
+  .os-ac {
+    color: var(--os-ac);
+  }
+  .os-kbd {
+    display: inline-flex;
+    align-items: center;
+    height: 20px;
+    padding-inline: 6px;
+    border: 1px solid var(--os-line2);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    background: var(--os-s2);
+    font-family: var(--os-mono);
+    font-size: 12px;
+    line-height: 1;
+    color: var(--os-mut);
+  }
+  .os-link {
+    color: var(--os-ac);
+    text-decoration: underline;
+    text-decoration-color: var(--os-ac-line);
+    text-underline-offset: 4px;
+    transition: text-decoration-color 0.15s var(--os-ease);
+  }
+  .os-link:hover {
+    text-decoration-color: var(--os-ac);
+  }
+  /* Inline code inside a sentence: a small chip, the way a docs page shows a command or a file name. */
+  .os-code {
+    padding: 1px 5px;
+    border: 1px solid var(--os-line2);
+    border-radius: 4px;
+    background: var(--os-inset);
+    font-family: var(--os-mono);
+    font-size: 0.92em;
+    color: var(--os-str);
+    white-space: nowrap;
+  }
+  /* Syntax colours for code and for the parts of a parsed sentence. */
+  .os-k { color: var(--os-key); }
+  .os-s { color: var(--os-str); }
+  .os-f { color: var(--os-fn); }
+  .os-c { color: var(--os-const); }
+  .os-v { color: var(--os-var); }
+  .os-ok { color: var(--os-ok); }
+  /* A small label: a language, a state, a file name. */
+  .os-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    padding-inline: 7px;
+    border: 1px solid var(--os-line2);
+    border-radius: 4px;
+    background: var(--os-inset);
+    font-family: var(--os-mono);
+    font-size: 12px;
+    line-height: 1;
+    color: var(--os-body);
+    white-space: nowrap;
+  }
+
+  /* ── Buttons and controls ───────────────────────────────── */
+  .os-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 40px;
+    padding-inline: 16px;
+    border: 1.5px solid transparent;
+    border-radius: 6px;
+    font-family: var(--os-mono);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    text-decoration: none;
+    transition:
+      background-color 0.15s var(--os-ease),
+      border-color 0.15s var(--os-ease),
+      color 0.15s var(--os-ease),
+      transform 0.15s var(--os-ease),
+      box-shadow 0.2s var(--os-ease);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .os-btn:hover {
+      box-shadow: 0 6px 16px -8px rgba(0, 0, 0, 0.75);
+    }
+  }
+  .os-btn:active {
+    transform: translateY(1px) scale(0.98);
+    box-shadow: none;
+  }
+  .os-btn svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    stroke-width: 1.75;
+  }
+  .os-btn-primary {
+    background: var(--os-ac);
+    color: var(--os-ac-ink);
+  }
+  .os-btn-primary:hover {
+    background: color-mix(in srgb, var(--os-ac) 92%, #000);
+  }
+  .os-btn-line {
+    border-color: var(--os-line3);
+    background: transparent;
+    color: var(--os-fg);
+  }
+  .os-btn-line:hover {
+    border-color: var(--os-mut);
+    background: var(--os-s2);
+  }
+  .os-btn-sm {
+    height: 32px;
+    padding-inline: 12px;
+    font-size: 12.5px;
+  }
+  .os-btn-lg {
+    height: 46px;
+    padding-inline: 22px;
+    font-size: 14px;
+  }
+  /* Square icon link (footer socials): a 32px target with the glyph drawn at 20px. */
+  .os-iconlink {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: 1.5px solid var(--os-line3);
+    border-radius: 6px;
+    color: var(--os-body);
+    transition:
+      color 0.15s var(--os-ease),
+      border-color 0.15s var(--os-ease),
+      background-color 0.15s var(--os-ease);
+  }
+  .os-iconlink:hover {
+    border-color: var(--os-mut);
+    background: var(--os-s2);
+    color: var(--os-fg);
+  }
+  .os-iconlink svg {
+    width: 20px;
+    height: 20px;
+    flex: none;
+  }
+  .os-focus:focus-visible,
+  .os-btn:focus-visible {
+    outline: 2px solid var(--os-ac);
+    outline-offset: 2px;
+  }
+  /* Segmented control: one choice of a few, no pills. */
+  .os-seg {
+    display: inline-flex;
+    padding: 2px;
+    border: 1px solid var(--os-line2);
+    border-radius: 6px;
+    background: var(--os-inset);
+  }
+  .os-seg button {
+    height: 26px;
+    padding-inline: 10px;
+    border-radius: 4px;
+    font-family: var(--os-mono);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+    color: var(--os-mut);
+    cursor: pointer;
+    transition:
+      background-color 0.15s var(--os-ease),
+      color 0.15s var(--os-ease);
+  }
+  .os-seg button:hover {
+    color: var(--os-fg);
+  }
+  .os-seg button[aria-pressed="true"] {
+    background: var(--os-s3);
+    color: var(--os-fg);
+    box-shadow: inset 0 0 0 1px var(--os-line3);
+  }
+  .os-seg button:focus-visible {
+    outline: 2px solid var(--os-ac);
+    outline-offset: 1px;
+  }
+  .os-switch {
+    position: relative;
+    width: 30px;
+    height: 18px;
+    flex: none;
+    border: 1px solid var(--os-line3);
+    border-radius: 4px;
+    background: var(--os-inset);
+    cursor: pointer;
+    transition:
+      background-color 0.15s var(--os-ease),
+      border-color 0.15s var(--os-ease);
+  }
+  /* The switch is 30 by 18; this widens the area that answers a tap to the 24px minimum. */
+  .os-switch::before {
+    content: "";
+    position: absolute;
+    inset: -4px -2px;
+  }
+  .os-switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 2px;
+    background: var(--os-mut);
+    transition:
+      transform 0.15s var(--os-ease),
+      background-color 0.15s var(--os-ease);
+  }
+  .os-switch[aria-checked="true"] {
+    border-color: var(--os-ac-line);
+    background: var(--os-ac-wash);
+  }
+  .os-switch[aria-checked="true"]::after {
+    transform: translateX(12px);
+    background: var(--os-ac);
+  }
+  .os-switch:focus-visible {
+    outline: 2px solid var(--os-ac);
+    outline-offset: 2px;
+  }
+
+  /* ── Panels and windows ─────────────────────────────────── */
+  .os-card {
+    position: relative;
+    border: 1px solid var(--os-line2);
+    border-radius: 6px;
+    background: var(--os-s1);
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.14);
+    transition:
+      border-color 0.2s var(--os-ease),
+      transform 0.2s var(--os-ease),
+      box-shadow 0.2s var(--os-ease);
+  }
+  a.os-card:hover,
+  .os-card.is-hot:hover {
+    border-color: var(--os-line3);
+  }
+  /* A prompt row shows focus with the 2px accent outline every other control uses, drawn inside its own box so the
+     dialog it sits in does not clip it. */
+  .os-focusrow:focus-within {
+    outline: 2px solid var(--os-ac);
+    outline-offset: -2px;
+  }
+  /* The product window: how every tool is shown on the landing page. The scan lines are part of its background, so
+     they sit under the text and never soften it. */
+  .os-win {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--os-line2);
+    border-radius: 6px;
+    background:
+      repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.17) 0 1px, transparent 1px 3px),
+      var(--os-s1);
+    box-shadow: 0 30px 70px -36px rgba(0, 0, 0, 0.9);
+  }
+  .os-win-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    height: 36px;
+    padding-inline: 14px;
+    border-bottom: 1px solid var(--os-line2);
+    background: var(--os-s2);
+    font-family: var(--os-mono);
+    font-size: 12px;
+    color: var(--os-mut);
+  }
+  .os-win-bar b {
+    font-weight: 600;
+    color: var(--os-ac);
+  }
+  .os-row {
+    transition: background-color 0.12s var(--os-ease);
+  }
+  .os-row:hover {
+    background: rgba(177, 186, 196, 0.06);
+  }
+  /* The blinking block cursor. */
+  .os-caret::after {
+    content: "";
+    display: inline-block;
+    width: 0.6ch;
+    height: 1.05em;
+    margin-left: 3px;
+    vertical-align: -0.14em;
+    background: var(--os-ac);
+    animation: os-blink 1.05s steps(1) infinite;
+  }
+  @keyframes os-blink {
+    50% {
+      opacity: 0;
+    }
+  }
+
+  /* Spotlight: a soft light that follows the pointer inside a card. The pointer handler sets --mx and --my. */
+  .os-spot {
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .os-spot::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 0%), var(--os-ac-wash), transparent 70%);
+    opacity: 0;
+    transition: opacity 0.3s var(--os-ease);
+  }
+  .os-spot:hover::before {
+    opacity: 1;
+  }
+
+  /* Viewfinder corners: four L-shaped marks, the one shape the site uses to frame a thing. */
+  .os-corners {
+    position: relative;
+  }
+  .os-corners::before,
+  .os-corners::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    pointer-events: none;
+    background:
+      linear-gradient(var(--os-ac), var(--os-ac)) top left / 10px 1px no-repeat,
+      linear-gradient(var(--os-ac), var(--os-ac)) top left / 1px 10px no-repeat,
+      linear-gradient(var(--os-ac), var(--os-ac)) top right / 10px 1px no-repeat,
+      linear-gradient(var(--os-ac), var(--os-ac)) top right / 1px 10px no-repeat;
+  }
+  .os-corners::after {
+    background:
+      linear-gradient(var(--os-ac), var(--os-ac)) bottom left / 10px 1px no-repeat,
+      linear-gradient(var(--os-ac), var(--os-ac)) bottom left / 1px 10px no-repeat,
+      linear-gradient(var(--os-ac), var(--os-ac)) bottom right / 10px 1px no-repeat,
+      linear-gradient(var(--os-ac), var(--os-ac)) bottom right / 1px 10px no-repeat;
+  }
+
+  /* Usage ticks: one mark per unit, so a limit of 15 reads as fifteen things you can spend. */
+  .os-ticks {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 3px;
+  }
+  .os-ticks i {
+    height: 20px;
+    border-radius: 2px;
+    background: var(--os-line2);
+    transition: background-color 0.4s var(--os-ease);
+  }
+  .os-ticks i[data-on] {
+    background: var(--tone, var(--os-ac));
+  }
+
+  /* Skeleton: a shimmer the size of the thing that is loading. No spinners. */
+  .os-skel {
+    border-radius: 6px;
+    background: linear-gradient(90deg, var(--os-s1) 0%, var(--os-s2) 45%, var(--os-s1) 90%);
+    background-size: 220% 100%;
+    animation: os-shimmer 1.3s linear infinite;
+  }
+  @keyframes os-shimmer {
+    from {
+      background-position: 120% 0;
+    }
+    to {
+      background-position: -100% 0;
+    }
+  }
+
+  /* ── Motion kit ─────────────────────────────────────────── */
+  /* Headline words rise out of a blur, one after another. CSS only, so it plays before the page hydrates. */
+  .os-word {
+    display: inline-block;
+    opacity: 0;
+    transform: translate3d(0, 0.3em, 0);
+    filter: blur(6px);
+    animation: os-word 0.6s var(--os-ease) forwards;
+    animation-delay: calc(var(--i, 0) * 50ms + var(--d, 0ms));
+  }
+  @keyframes os-word {
+    to {
+      opacity: 1;
+      transform: none;
+      filter: blur(0);
+    }
+  }
+  /* Entry: fade and rise 16px over 480ms, staggered by the page with --d. */
+  .os-rise {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+    animation: os-rise 0.48s var(--os-ease) forwards;
+    animation-delay: var(--d, 0ms);
+  }
+  @keyframes os-rise {
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .os-reveal {
+    transition:
+      opacity 0.48s var(--os-ease),
+      transform 0.48s var(--os-ease);
+  }
+  .os-reveal[data-s="armed"] {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+
+  /* Logo loop: the track moves by transform from script; the edges fade out. */
+  .os-loop {
+    position: relative;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+  }
+  .os-loop-track {
+    display: flex;
+    width: max-content;
+    will-change: transform;
+  }
+  .os-loop-seq {
+    display: flex;
+    flex: none;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .os-logo {
+    --c: var(--os-mut);
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+    height: 44px;
+    color: var(--os-mut);
+    cursor: default;
+    transition:
+      color 0.2s var(--os-ease),
+      transform 0.2s var(--os-ease);
+  }
+  .os-logo svg {
+    width: 26px;
+    height: 26px;
+    flex: none;
+    fill: var(--c);
+  }
+  .os-logo span {
+    font-family: var(--os-mono);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .os-logo:hover {
+    color: var(--os-fg);
+  }
+
+  /* Target brackets: the viewfinder corners snap onto whatever the pointer is over. They share the nav's layer and come
+     later in the page, so they draw over it. */
+  .os-target {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 100;
+    width: 0;
+    height: 0;
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      transform 0.24s var(--os-ease),
+      width 0.24s var(--os-ease),
+      height 0.24s var(--os-ease),
+      opacity 0.16s linear;
+  }
+  .os-target i {
+    position: absolute;
+    width: 9px;
+    height: 9px;
+    border: 0 solid var(--os-ac);
+  }
+  .os-target i:nth-child(1) {
+    top: 0;
+    left: 0;
+    border-top-width: 1.5px;
+    border-left-width: 1.5px;
+  }
+  .os-target i:nth-child(2) {
+    top: 0;
+    right: 0;
+    border-top-width: 1.5px;
+    border-right-width: 1.5px;
+  }
+  .os-target i:nth-child(3) {
+    bottom: 0;
+    left: 0;
+    border-bottom-width: 1.5px;
+    border-left-width: 1.5px;
+  }
+  .os-target i:nth-child(4) {
+    right: 0;
+    bottom: 0;
+    border-bottom-width: 1.5px;
+    border-right-width: 1.5px;
+  }
+
+  /* ── Reduced motion ─────────────────────────────────────── */
+  @media (prefers-reduced-motion: reduce) {
+    .os-word,
+    .os-rise {
+      animation: none;
+      opacity: 1;
+      transform: none;
+      filter: none;
+    }
+    .os-reveal,
+    .os-reveal[data-s="armed"] {
+      transition: none;
+      opacity: 1;
+      transform: none;
+    }
+    .os-caret::after {
+      animation: none;
+    }
+    .os-skel {
+      animation: none;
+    }
+    .os-btn,
+    .os-iconlink,
+    .os-card,
+    .os-logo,
+    .os-target,
+    .os-ticks i,
+    .os-switch,
+    .os-switch::after {
+      transition: none;
+    }
+    a.os-card:hover,
+    .os-card.is-hot:hover {
+      transform: none;
+    }
+  }
+}

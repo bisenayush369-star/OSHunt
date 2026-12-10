@@ -64,8 +64,6 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/api/github/") ||
     pathname.startsWith("/api/onboard") ||
     pathname.startsWith("/api/bookmark") ||
-    pathname.startsWith("/api/analysis") ||
-    pathname.startsWith("/analysis") ||
     pathname === "/login"
   ) {
     const rateLimitResult = await checkRateLimit(`middleware:${request.method}:${getClientIp(request)}`, {
@@ -96,8 +94,6 @@ export const config = {
     "/api/github/:path*",
     "/api/onboard",
     "/api/bookmark/:path*",
-    "/api/analysis/:path*",
-    "/analysis/:path*",
     "/login",
   ],
 };

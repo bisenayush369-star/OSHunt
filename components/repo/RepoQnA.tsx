@@ -46,14 +46,14 @@ function renderInline(text: string) {
   return text.split(INLINE).map((part, i) => {
     if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
       return (
-        <code key={i} className="rounded bg-white/10 px-1 py-0.5 font-mono text-[0.9em] text-[#e5e5e5]">
+        <code key={part} className="rounded bg-white/10 px-1 py-0.5 font-mono text-[0.9em] text-[#e5e5e5]">
           {part.slice(1, -1)}
         </code>
       )
     }
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return (
-        <strong key={i} className="font-semibold text-white">
+        <strong key={part} className="font-semibold text-white">
           {part.slice(2, -2)}
         </strong>
       )
@@ -69,7 +69,7 @@ function renderInline(text: string) {
       }
       if (host) {
         return (
-          <Fragment key={i}>
+          <Fragment key={label}>
             <a
               href={href}
               target="_blank"
@@ -83,7 +83,7 @@ function renderInline(text: string) {
         )
       }
     }
-    return <Fragment key={i}>{part}</Fragment>
+    return <Fragment key={label}>{part}</Fragment>
   })
 }
 
@@ -174,9 +174,13 @@ export function RepoQnA({ repo, className }: { repo: GithubRepo; className?: str
           history: recentTurns(history),
         }),
       })
+      if (!res.ok) {
+        const parsed = await res.json().catch(() => null)
+        const data: { error?: unknown } = parsed && typeof parsed === "object" ? parsed : {}
+        throw new Error(typeof data.error === "string" && data.error ? data.error : "The agent didn't respond.")
+      }
       const parsed = await res.json().catch(() => null)
       const data: { error?: unknown; answer?: unknown } = parsed && typeof parsed === "object" ? parsed : {}
-      if (!res.ok) throw new Error(typeof data.error === "string" && data.error ? data.error : "The agent didn't respond.")
       const answer = typeof data.answer === "string" && data.answer.trim() ? data.answer : "…"
       setMessages([...history, { role: "assistant", content: answer }])
       // Notify dashboard to refresh usage after a successful AI call
@@ -304,7 +308,7 @@ export function RepoQnA({ repo, className }: { repo: GithubRepo; className?: str
           )}
 
           {messages.map((m, i) => (
-            <div key={i} className={cx("flex flex-col gap-1", m.role === "user" ? "items-end" : "items-start")}>
+            <div key={`${m.role}:${m.content}`} className={cx("flex flex-col gap-1", m.role === "user" ? "items-end" : "items-start")}>
               <div className="px-1 text-[11px] font-medium text-[#8a8a8a]">{m.role === "user" ? "You" : "AI"}</div>
               <div
                 className={cx(

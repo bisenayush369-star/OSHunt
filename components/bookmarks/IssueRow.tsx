@@ -93,7 +93,7 @@ export function IssueRow({ record, proposals }: IssueRowProps) {
           {view.number !== null ? <span>#{view.number}</span> : null}
           {view.state ? <span>{view.state}</span> : null}
           {created ? (
-            <span title={view.createdAt ? new Date(view.createdAt).toLocaleString() : undefined}>
+            <span title={view.createdAt ? new Date(view.createdAt).toLocaleString("en-US", { timeZone: "UTC" }) : undefined}>
               <Clock aria-hidden="true" />
               {created}
             </span>
@@ -106,7 +106,7 @@ export function IssueRow({ record, proposals }: IssueRowProps) {
             </span>
           ) : null}
           {saved ? (
-            <span title={`Saved ${new Date(record.savedAt).toLocaleString()}`}>
+            <span title={`Saved ${new Date(record.savedAt).toLocaleString("en-US", { timeZone: "UTC" })}`}>
               <Bookmark aria-hidden="true" />
               saved {saved}
             </span>

@@ -300,9 +300,10 @@ export function getRecentTechnologies(): string[] {
 /** Call with the value(s) just selected — moves them to the front, dedupes, caps at 8. */
 export function recordRecentTechnology(values: string | string[]): string[] {
   if (typeof window === "undefined") return []
-  const picked = Array.isArray(values) ? values : [values]
+  const picked = Array.isArray(values) ? values : [values];
+  const pickedSet = new Set(picked)
   const current = getRecentTechnologies()
-  const next = [...picked, ...current.filter((v) => !picked.includes(v))].slice(0, RECENT_LIMIT)
+  const next = [...picked, ...current.filter((v) => !pickedSet.has(v))].slice(0, RECENT_LIMIT)
   try {
     window.localStorage.setItem(RECENT_KEY, JSON.stringify(next))
   } catch {

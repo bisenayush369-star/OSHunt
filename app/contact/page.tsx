@@ -66,7 +66,7 @@ export default function ContactPage() {
           </nav>
           <h1 className="mt-4 text-balance text-3xl font-semibold tracking-[-0.04em] text-(--oh-strong) sm:text-4xl lg:text-5xl">
             {HEADLINE.map((word, index) => (
-              <Fragment key={index}>
+              <Fragment key={word}>
                 <span className="oh-word-clip">
                   <span style={step(index)} className="oh-word">
                     {word}

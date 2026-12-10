@@ -1,10 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import SessionWrapper from "@/components/SessionWrapper";
-import ConditionalFooter from "@/components/ui/ConditionalFooter";
-import { AppBottomNav } from "@/components/ui/app-bottom-nav";
-import { UsageLimitWarning } from "@/components/ui/warning";
-import { BookmarkToaster } from "@/components/bookmarks/BookmarkToaster";
 import { auth } from "@/components/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -35,10 +31,7 @@ export default async function RootLayout({
     <html lang="en">
       <body>
         <SessionWrapper session={session}>
-          <UsageLimitWarning />
-          <ConditionalFooter>{children}</ConditionalFooter>
-          <AppBottomNav />
-          <BookmarkToaster />
+          {children}
         </SessionWrapper>
       </body>
     </html>

@@ -115,7 +115,7 @@ function ProviderCard({ p, llm, now, focused, setRef }: { p: LlmProvider; llm: E
       {p.issues.length > 0 ? (
         <ul className="mt-3 grid gap-3 rounded-xl bg-[color:var(--osa-raised)] p-3">
           {p.issues.map((issue, i) => (
-            <Issue key={`${issue.kind}-${i}`} issue={issue} chip={LLM_STATE_LABEL[p.state]} now={now} />
+            <Issue key={`${issue.kind}-${issue.title ?? issue.message}`} issue={issue} chip={LLM_STATE_LABEL[p.state]} now={now} />
           ))}
         </ul>
       ) : null}

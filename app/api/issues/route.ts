@@ -364,8 +364,21 @@ async function fetchIssuesForSelections(
 
   const items = merged.map((item) => {
     const repoHealth = health.get(repoOf(item));
+    const rawLabels = Array.isArray(item.labels)
+      ? item.labels.flatMap((label) => {
+          if (typeof label !== "object" || label === null) return [];
+          const name = "name" in label && typeof label.name === "string" ? label.name : null;
+          return name ? [{ name }] : [];
+        })
+      : [];
+    const hasDifficultyLabel = rawLabels.some((label) =>
+      DIFFICULTY_LABEL_NAMES.has(label.name.toLowerCase().replace(/\s+/g, " "))
+    );
+    const syntheticName = SYNTHETIC_DIFFICULTY_LABEL[difficulty];
+
     return {
       ...item,
+      labels: hasDifficultyLabel || !syntheticName ? rawLabels : [...rawLabels, { name: syntheticName }],
       body: typeof item.body === "string" ? item.body.slice(0, MAX_BODY_CHARS) : null,
       isActiveRepo: repoHealth ? repoHealth.isActive : true,
       repoLastActivityAt: repoHealth ? repoHealth.lastActivityAt : null,
@@ -486,3 +499,14 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Failed to fetch issues", items: [] }, { status: 500 });
   }
 }
+
+const DIFFICULTY_LABEL_NAMES = new Set(
+  Object.values(DIFFICULTY_LABELS).flat().map((name) => name.toLowerCase().replace(/\s+/g, " "))
+);
+
+const SYNTHETIC_DIFFICULTY_LABEL: Record<string, string> = {
+  easy: "good first issue",
+  medium: "medium",
+  hard: "hard",
+  extreme: "expert",
+};

@@ -8,8 +8,8 @@
  * GitHub's. Every other figure (growth, activity, language share) is worked out from those and says how, where it is
  * shown. The README sections in the details panel are text read out of the README, with the heading they came from.
  *
- * The look is Hunt's instrument surface on slate-blue tokens with one soft periwinkle accent (see DESIGN.md, Trending).
- * Colour is carried by data: language and tool logos, and four tones that always mean the same thing.
+ * The look is the OSHunt design system (neutral-black surfaces, JetBrains Mono, 6px corners) with amber as this
+ * area's accent (see DESIGN.md). Colour is carried by data: language and tool logos, and four tones that always mean the same thing.
  */
 
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
@@ -58,6 +58,7 @@ import { useBookmarks } from "@/components/hooks/useBookmarks"
 import { TtlCache } from "@/components/lib/discovery/cache"
 import type { RepoWithBlurb } from "@/components/lib/repo-types"
 import { brandLogo } from "@/components/lib/brand-logos"
+import { visibleColor } from "@/components/site/brand-color"
 import type { ReadmeInsight } from "@/components/lib/readme-insight"
 import type { GithubRepo } from "@/components/lib/github"
 
@@ -271,7 +272,7 @@ const DEFAULT_FILTERS: ListFilters = { mode: DEFAULT_PARAMS.mode, windowKey: DEF
 const FALLBACK_COLORS: Record<string, string> = { Makefile: "#8fa0c6", Assembly: "#b88a3c", Mojo: "#ff4c1f", Batchfile: "#9fb0d6", TeX: "#7f9bc4", Roff: "#7aa3b8" }
 // GitHub reports no language for a repository with no code in it (a list, a book, notes, data). It is a group of its own, not a gap.
 const DOCS_LANGUAGE = "Docs & data"
-const langColor = (name: string | null | undefined) => (name ? (brandLogo(name)?.color ?? FALLBACK_COLORS[name] ?? "#8a93ab") : "#4a5268")
+const langColor = (name: string | null | undefined) => (name ? visibleColor(brandLogo(name)?.color ?? FALLBACK_COLORS[name] ?? "#8d8d8d") : "#4d4d4d")
 
 // Tones keep one meaning each on this page. Colour never carries a meaning alone: every use has a word or a number too.
 const TONE_VAR: Record<Tone, string> = { amber: "var(--tr-amber)", sky: "var(--tr-sky)", ok: "var(--tr-ok)", rose: "var(--tr-rose)" }
@@ -317,7 +318,7 @@ function formatPace(pace: number | null): string {
 }
 
 const formatDate = (t: number, withYear = true) =>
-  new Date(t).toLocaleDateString("en", { day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}) })
+  new Date(t).toLocaleDateString("en-US", { day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" })
 
 function formatBytes(kb: number): string {
   if (kb < 1024) return `${Math.round(kb)} KB`
@@ -401,134 +402,131 @@ function sortRows(rows: Row[], sort: SortKey, dir: Dir): Row[] {
 const REPO_PATTERN = /^[A-Za-z0-9._-]{1,100}\/[A-Za-z0-9._-]{1,100}$/
 
 // ─── Styles ─────────────────────────────────────────────────────────────────
-// One easing for the whole page, as in Hunt. Entrances run 250 to 900 ms. Nothing loops except the loading shimmer and
+// One easing for the whole page, the same one the rest of the site uses. Entrances run 250 to 900 ms. Nothing loops except the loading shimmer and
 // spinner, and nothing animates width, height or position: bars, lines and reveals use transform and clip-path only.
 // Under reduced motion every animation and transition stops, except the spinner, which turns slowly so loading stays visible.
 // The class tr-root is also put on the menu and the panels, because they render in a portal outside the page.
-// Colour: a slate-blue dark (not neutral grey) with one soft periwinkle accent. No green anywhere in the chrome.
+// Colour: the same neutral blacks as every other page, with one amber accent. No green anywhere on this page.
 const TR_CSS = `
-html{scrollbar-color:rgba(150,165,210,.3) transparent}
-.tr-root{--tr-bg:#0a0c11;--tr-s1:#0f1219;--tr-s2:#151925;--tr-s3:#1c2231;
-  --tr-line:rgba(150,165,210,.1);--tr-line2:rgba(150,165,210,.17);--tr-line3:rgba(150,165,210,.3);--tr-edge:rgba(150,165,210,.58);
-  --tr-fg:#e9edf7;--tr-mut:#a4acc2;--tr-dim:#8892a9;--tr-ac:#8ea3f2;--tr-ac-ink:#0a0c11;
-  --tr-ac-wash:rgba(142,163,242,.09);--tr-ac-fill:rgba(142,163,242,.17);--tr-ac-line:rgba(142,163,242,.42);
-  --tr-btn:#27304d;--tr-btn-hi:#303b60;--tr-btn-line:#44538b;
-  --tr-amber:#f2c66d;--tr-sky:#86c5ea;--tr-rose:#f1a1b0;--tr-lilac:#c2a9f0;--tr-ok:var(--tr-ac);--ease:cubic-bezier(.22,1,.36,1);
-  --tr-rose-line:rgba(241,161,176,.28);--tr-rose-wash:rgba(241,161,176,.05);--tr-rose-fill:rgba(241,161,176,.1);--tr-wash:rgba(150,165,210,.03);--tr-body:#d3d8e6;--tr-other:#3b4256;
-  color:var(--tr-fg);font-feature-settings:"tnum" 0}
+html{scrollbar-color:rgba(141,141,141,.32) transparent}
+.tr-root{--tr-bg:var(--os-bg,#090909);--tr-s1:var(--os-s1,#101010);--tr-s2:var(--os-s2,#171717);--tr-s3:var(--os-s3,#202020);
+  --tr-line:var(--os-line,#1d1d1d);--tr-line2:var(--os-line2,#2b2b2b);--tr-line3:var(--os-line3,#4d4d4d);--tr-edge:#6e7681;
+  --tr-fg:#efefef;--tr-mut:#a1abb6;--tr-dim:#8d8d8d;--tr-ac:#e3b341;--tr-ac-ink:#1a1203;
+  --tr-ac-wash:rgba(227,179,65,.09);--tr-ac-fill:rgba(227,179,65,.17);--tr-ac-line:rgba(227,179,65,.42);
+  --tr-btn:#e3b341;--tr-btn-hi:#efc35a;--tr-btn-line:#e3b341;
+  --tr-amber:#e3b341;--tr-sky:#79c0ff;--tr-rose:#ff7b72;--tr-lilac:#d2a8ff;--tr-ok:var(--tr-sky);--ease:cubic-bezier(.22,1,.36,1);
+  --tr-rose-line:rgba(255,123,114,.3);--tr-rose-wash:rgba(255,123,114,.06);--tr-rose-fill:rgba(255,123,114,.11);--tr-wash:rgba(141,141,141,.04);--tr-body:#c6c6c6;--tr-other:#3d444d;
+  font-family:var(--os-mono,"JetBrains Mono",var(--os-mono));color:var(--tr-fg);font-feature-settings:"tnum" 0}
 .tr-root :where(button:not(:disabled),[role=button],[role=tab],[role=option],[role=radio],[role=switch],summary,a[href]){cursor:pointer}
 .tr-root :where(.tr-num,.tr-fig){font-variant-numeric:tabular-nums}
-.tr-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-.tr-f:focus-visible,.tr-btn:focus-visible,.tr-seg>button:focus-visible,.tr-jump button:focus-visible,.tr-opt:focus-visible,.tr-link:focus-visible,.tr-pick:focus-visible,.tr-toggle:focus-visible,.tr-chip-btn:focus-visible,.tr-lead-row:focus-visible{outline:2px solid rgba(142,163,242,.9);outline-offset:2px}
-.tr-scroll{scrollbar-width:thin;scrollbar-color:rgba(150,165,210,.24) transparent}
-.tr-root ::selection{background:rgba(142,163,242,.3);color:#fff}
+/* Touch: no grey flash on tap, no double-tap delay, controls are not text to select, inner scrollers do not drag the page, and inputs are 16px on phones so iOS does not zoom. */
+.tr-root{-webkit-tap-highlight-color:transparent}
+.tr-root :where(button,[role=button],[role=tab],[role=option],[role=radio],[role=switch],summary,a[href]){touch-action:manipulation}
+.tr-root :where(.tr-btn,.tr-chip-btn,.tr-seg>button,.tr-opt,.tr-toggle,.tr-pick){-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.tr-scroll,.tr-pop,.tr-sheet{overscroll-behavior:contain}
+@media (pointer:coarse){.tr-root .tr-input,.tr-root textarea,.tr-root select{font-size:16px}}
+.tr-mono{font-family:var(--os-mono)}
+.tr-f:focus-visible,.tr-btn:focus-visible,.tr-seg>button:focus-visible,.tr-jump button:focus-visible,.tr-opt:focus-visible,.tr-link:focus-visible,.tr-pick:focus-visible,.tr-toggle:focus-visible,.tr-chip-btn:focus-visible,.tr-lead-row:focus-visible{outline:2px solid rgba(227,179,65,.9);outline-offset:2px}
+.tr-scroll{scrollbar-width:thin;scrollbar-color:rgba(141,141,141,.24) transparent}
+.tr-root ::selection{background:rgba(227,179,65,.3);color:#fff}
+.tr-root{caret-color:var(--tr-ac);accent-color:var(--tr-ac)}
 [data-slot=sheet-overlay]{background:rgba(3,5,10,.66)!important}
-.tr-kicker{font:700 11px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.12em;text-transform:uppercase;color:var(--tr-dim)}
+.tr-kicker{font:600 12.5px/1 var(--os-mono);color:var(--tr-mut)}
 
 /* ── Background ──────────────────────────────────────────────────────────────
-   A fixed backdrop behind everything: slate base, four soft light pools (top centre, top right, left, bottom), a fine
-   blueprint grid that fades out from the top, and a film of grain so the gradients never band. Two hairline rails
-   frame the page, with a registration cross where the header meets the content. */
-.tr-bg{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:
-  radial-gradient(1200px 640px at 50% -12%,rgba(104,128,230,.15),transparent 68%),
-  radial-gradient(760px 520px at 100% 0%,rgba(66,112,196,.13),transparent 70%),
-  radial-gradient(820px 560px at 0% 34%,rgba(96,98,184,.1),transparent 70%),
-  radial-gradient(1000px 640px at 55% 118%,rgba(60,84,150,.14),transparent 68%),
-  var(--tr-bg)}
-.tr-bg::before{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(150,165,215,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(150,165,215,.06) 1px,transparent 1px);background-size:64px 64px;background-position:center -1px;
+   A fixed backdrop behind everything: the same flat neutral black as every other page and the same dot field Hunt has, fading
+   out from the top. No tinted wash, nothing else is drawn behind the content. */
+.tr-bg{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;background:var(--tr-bg)}
+.tr-bg::before{content:"";position:absolute;inset:0;background-image:radial-gradient(circle at 1px 1px,rgba(255,255,255,.1) 1px,transparent 0);background-size:24px 24px;
   -webkit-mask-image:radial-gradient(ellipse 85% 72% at 50% 0%,#000 16%,transparent 76%);mask-image:radial-gradient(ellipse 85% 72% at 50% 0%,#000 16%,transparent 76%)}
-.tr-bg::after{content:"";position:absolute;inset:0;opacity:.07;background-size:180px 180px;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .75 0 0 0 0 .8 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 .tr-frame{position:relative}
-.tr-frame::before{content:"";position:absolute;inset:0;border-inline:1px solid var(--tr-line);pointer-events:none;
-  -webkit-mask-image:linear-gradient(#000,#000 55%,transparent);mask-image:linear-gradient(#000,#000 55%,transparent)}
-.tr-cross{position:absolute;width:13px;height:13px;pointer-events:none}
-.tr-cross::before,.tr-cross::after{content:"";position:absolute;background:var(--tr-line3)}
-.tr-cross::before{left:6px;top:0;width:1px;height:13px}.tr-cross::after{top:6px;left:0;height:1px;width:13px}
-.tr-edge{position:absolute;inset:0 0 auto 0;height:1px;background:linear-gradient(90deg,transparent,rgba(170,185,240,.36),transparent)}
-@media (max-width:1023px){.tr-frame::before,.tr-cross{display:none}}
 
 /* ── Surfaces ─────────────────────────────────────────────────────────────── */
-.tr-panel{background:linear-gradient(180deg,rgba(150,165,215,.04),rgba(150,165,215,0) 44%),rgba(15,18,25,.9);border:1px solid var(--tr-line);border-radius:12px;box-shadow:inset 0 1px 0 rgba(190,200,240,.05)}
-.tr-raised{background:linear-gradient(180deg,rgba(150,165,215,.055),rgba(150,165,215,.01) 50%),var(--tr-s2);border:1px solid var(--tr-line2);border-radius:12px;box-shadow:inset 0 1px 0 rgba(190,200,240,.06)}
+.tr-panel{background:var(--tr-s1);border:1px solid var(--tr-line2);border-radius:6px}
+.tr-raised{background:var(--tr-s2);border:1px solid var(--tr-line2);border-radius:6px}
 .tr-hair{border-color:var(--tr-line)}
 .tr-title{font-size:13px;font-weight:600;color:var(--tr-fg);letter-spacing:-.005em}
 .tr-label{font-size:12px;font-weight:500;color:var(--tr-dim)}
 .tr-muted{color:var(--tr-mut)}.tr-dim{color:var(--tr-dim)}
 
 /* ── Buttons, chips, controls ─────────────────────────────────────────────── */
-.tr-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--tr-line2);background:var(--tr-s2);color:var(--tr-fg);
+.tr-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 12px;border-radius:6px;border:1px solid var(--tr-line2);background:var(--tr-s2);color:var(--tr-fg);
   font-size:13px;font-weight:500;line-height:1;white-space:nowrap;transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease),transform .15s var(--ease)}
-.tr-btn:hover{background:var(--tr-s3);border-color:var(--tr-line3)}
-.tr-btn:active{transform:translateY(1px)}
+@media (hover:hover) and (pointer:fine){.tr-btn:hover{background:var(--tr-s3);border-color:var(--tr-line3)}}
+.tr-btn:active{transform:scale(.98)}
 .tr-btn:disabled,.tr-btn[aria-disabled=true]{opacity:.5;cursor:not-allowed;pointer-events:none}
 .tr-btn svg{width:15px;height:15px;flex:none}
 @media (min-width:1280px){.tr-xl-hide{display:none!important}}
-.tr-btn--primary{background:var(--tr-btn);border-color:var(--tr-btn-line);color:#f3f5fc;font-weight:600}
-.tr-btn--primary:hover{background:var(--tr-btn-hi);border-color:#5a6aa8}
-.tr-btn--more{height:44px;min-width:220px;padding:0 24px;font-size:14px;background:#171a22;border-color:rgba(160,170,200,.2);color:#d9deea}
-.tr-btn--more:hover{background:#1e222d;border-color:rgba(160,170,200,.34)}
+.tr-btn--primary{background:var(--tr-btn);border-color:var(--tr-btn-line);color:var(--tr-ac-ink);font-weight:600}
+@media (hover:hover) and (pointer:fine){.tr-btn--primary:hover{background:var(--tr-btn-hi);border-color:var(--tr-btn-hi)}}
+.tr-btn--more{height:44px;min-width:220px;padding:0 24px;font-size:14px;background:var(--tr-s2);border-color:var(--tr-line3);color:var(--tr-fg)}
+@media (hover:hover) and (pointer:fine){.tr-btn--more:hover{background:var(--tr-s3);border-color:var(--tr-edge)}}
 .tr-btn--ghost{background:transparent;border-color:transparent;color:var(--tr-mut)}
-.tr-btn--ghost:hover{background:var(--tr-s2);border-color:transparent;color:var(--tr-fg)}
-.tr-btn--sm{height:30px;padding:0 10px;font-size:12.5px;border-radius:7px;gap:6px}
+@media (hover:hover) and (pointer:fine){.tr-btn--ghost:hover{background:var(--tr-s2);border-color:transparent;color:var(--tr-fg)}}
+.tr-btn--sm{height:30px;padding:0 10px;font-size:12.5px;border-radius:6px;gap:6px}
 .tr-btn--icon{width:36px;padding:0}.tr-btn--icon.tr-btn--sm{width:30px}
 .tr-btn[aria-pressed=true]{background:var(--tr-ac-wash);border-color:var(--tr-ac-line);color:var(--tr-ac)}
 @media (max-width:639px){.tr-btn{height:40px}.tr-btn--sm{height:36px}.tr-btn--icon{width:40px}.tr-btn--icon.tr-btn--sm{width:36px}}
 
-.tr-chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:6px;border:1px solid var(--tr-line);background:rgba(150,165,210,.05);color:var(--tr-mut);font-size:12px;line-height:1;white-space:nowrap}
+.tr-chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:6px;border:1px solid var(--tr-line);background:rgba(141,141,141,.05);color:var(--tr-mut);font-size:12px;line-height:1;white-space:nowrap}
 .tr-chip--tone{color:var(--c);border-color:color-mix(in oklab,var(--c) 32%,transparent);background:color-mix(in oklab,var(--c) 9%,transparent)}
-.tr-chip-btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 6px 0 9px;border-radius:7px;border:1px solid var(--tr-line2);background:var(--tr-s2);color:var(--tr-fg);font-size:12.5px;white-space:nowrap;transition:border-color .15s var(--ease),background-color .15s var(--ease)}
-.tr-chip-btn:hover{border-color:var(--tr-line3);background:var(--tr-s3)}
+.tr-chip-btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 6px 0 9px;border-radius:6px;border:1px solid var(--tr-line2);background:var(--tr-s2);color:var(--tr-fg);font-size:12.5px;white-space:nowrap;transition:border-color .15s var(--ease),background-color .15s var(--ease),transform .15s var(--ease)}
+.tr-chip-btn:active{transform:scale(.97)}
+@media (hover:hover) and (pointer:fine){.tr-chip-btn:hover{border-color:var(--tr-line3);background:var(--tr-s3)}}
 .tr-chip-btn .x{display:grid;place-items:center;width:18px;height:18px;border-radius:5px;color:var(--tr-mut)}
-.tr-chip-btn:hover .x{background:rgba(150,165,210,.14);color:var(--tr-fg)}
-.tr-kbd{display:none;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:5px;border:1px solid var(--tr-line2);box-shadow:0 1px 0 var(--tr-line3);background:var(--tr-s2);color:var(--tr-mut);font:500 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace}
+@media (hover:hover) and (pointer:fine){.tr-chip-btn:hover .x{background:rgba(141,141,141,.14);color:var(--tr-fg)}}
+.tr-kbd{display:none;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:5px;border:1px solid var(--tr-line2);box-shadow:0 1px 0 var(--tr-line3);background:var(--tr-s2);color:var(--tr-mut);font:500 12px/1 var(--os-mono)}
 @media (min-width:640px){.tr-kbd{display:inline-flex}}
 
 /* Segmented control, as on Hunt: a bordered track, a tinted slider that moves with transform, the chosen label in the accent. */
-.tr-seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;border-radius:10px;background:var(--tr-s1);border:1px solid var(--tr-line2)}
-.tr-seg>button{position:relative;z-index:1;height:32px;padding:0 10px;border-radius:7px;font-size:12.5px;font-weight:600;color:var(--tr-dim);white-space:nowrap;transition:color .2s var(--ease)}
-.tr-seg--dense>button{padding:0 4px}
-.tr-seg>button:hover{color:var(--tr-fg)}
+.tr-seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:4px;border-radius:6px;background:var(--tr-s1);border:1px solid var(--tr-line2)}
+.tr-seg>button{position:relative;z-index:1;height:32px;padding:0 10px;border-radius:4px;font-size:12.5px;font-weight:600;color:var(--tr-dim);white-space:nowrap;transition:color .2s var(--ease),transform .15s var(--ease)}
+.tr-seg>button:active{transform:scale(.97)}
+.tr-seg--dense>button{padding:0 4px;font-size:12px}
+@media (hover:hover) and (pointer:fine){.tr-seg>button:hover{color:var(--tr-fg)}}
 .tr-seg>button[aria-checked=true],.tr-seg>button[aria-pressed=true]{color:var(--tr-ac)}
 .tr-seg>button:disabled{opacity:.45;cursor:not-allowed}
-.tr-seg>i{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px - (var(--n,2) - 1) * 4px) / var(--n,2));border-radius:7px;background:var(--tr-ac-wash);border:1px solid var(--tr-ac-line);transform:translateX(calc(var(--i,0) * (100% + 4px)));transition:transform .3s var(--ease);pointer-events:none}
+.tr-seg>i{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px - (var(--n,2) - 1) * 4px) / var(--n,2));border-radius:4px;background:var(--tr-ac-wash);border:1px solid var(--tr-ac-line);transform:translateX(calc(var(--i,0) * (100% + 4px)));transition:transform .3s var(--ease);pointer-events:none}
 @media (max-width:639px){.tr-seg>button{height:36px}}
 
-.tr-opt{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:8px 10px;border-radius:9px;border:1px solid var(--tr-line2);background:var(--tr-s1);text-align:left;transition:border-color .15s var(--ease),background-color .15s var(--ease)}
-.tr-opt:hover{border-color:var(--tr-line3);background:var(--tr-s2)}
+.tr-opt{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:8px 10px;border-radius:6px;border:1px solid var(--tr-line2);background:var(--tr-s1);text-align:left;transition:border-color .15s var(--ease),background-color .15s var(--ease),transform .15s var(--ease)}
+.tr-opt:active{transform:scale(.985)}
+@media (hover:hover) and (pointer:fine){.tr-opt:hover{border-color:var(--tr-line3);background:var(--tr-s2)}}
 .tr-opt[aria-checked=true]{border-color:var(--tr-ac-line);background:var(--tr-ac-wash)}
 .tr-opt:disabled{opacity:.45;cursor:not-allowed}
-.tr-pick{display:flex;align-items:center;gap:8px;min-height:34px;padding:6px 8px;border-radius:8px;border:1px solid transparent;font-size:12.5px;color:var(--tr-mut);text-align:left;transition:background-color .15s var(--ease),color .15s var(--ease)}
-.tr-pick:hover{background:var(--tr-s2);color:var(--tr-fg)}
+.tr-pick{display:flex;align-items:center;gap:8px;min-height:34px;padding:6px 8px;border-radius:6px;border:1px solid transparent;font-size:12px;color:var(--tr-mut);text-align:left;transition:background-color .15s var(--ease),color .15s var(--ease)}
+@media (hover:hover) and (pointer:fine){.tr-pick:hover{background:var(--tr-s2);color:var(--tr-fg)}}
+.tr-pick:active{background:var(--tr-s2);color:var(--tr-fg)}
 .tr-pick[aria-checked=true]{background:var(--tr-ac-wash);border-color:var(--tr-ac-line);color:var(--tr-fg)}
 /* The Hunt toggle: a full-width row with the label on the left and a small square check on the right. */
-.tr-toggle{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;min-height:46px;padding:10px 14px;border-radius:8px;border:1px solid var(--tr-line2);background:var(--tr-s1);color:var(--tr-mut);text-align:left;transition:border-color .2s var(--ease),background-color .2s var(--ease),color .2s var(--ease)}
-.tr-toggle:hover{border-color:var(--tr-line3)}
+.tr-toggle{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;min-height:46px;padding:10px 14px;border-radius:6px;border:1px solid var(--tr-line2);background:var(--tr-s1);color:var(--tr-mut);text-align:left;transition:border-color .2s var(--ease),background-color .2s var(--ease),color .2s var(--ease),transform .15s var(--ease)}
+.tr-toggle:active{transform:scale(.985)}
+@media (hover:hover) and (pointer:fine){.tr-toggle:hover{border-color:var(--tr-line3)}}
 .tr-toggle[aria-checked=true]{border-color:var(--tr-ac-line);background:var(--tr-ac-wash);color:var(--tr-ac)}
 .tr-toggle:disabled{opacity:.45;cursor:not-allowed}
 .tr-toggle .box{display:grid;place-items:center;flex:none;width:18px;height:18px;border-radius:4px;background:var(--tr-s3);color:var(--tr-ac-ink);transition:background-color .2s var(--ease)}
 .tr-toggle[aria-checked=true] .box{background:var(--tr-ac)}
-.tr-toggle .box svg{width:12px;height:12px;stroke-width:3;transform:scale(0);transition:transform .25s var(--ease)}
-.tr-toggle[aria-checked=true] .box svg{transform:scale(1)}
+.tr-toggle .box svg{width:12px;height:12px;stroke-width:3;opacity:0;transform:scale(.6);transition:transform .2s var(--ease),opacity .2s var(--ease)}
+.tr-toggle[aria-checked=true] .box svg{opacity:1;transform:scale(1)}
 
-.tr-input{width:100%;height:36px;border-radius:8px;border:1px solid var(--tr-edge);background:var(--tr-s2);color:var(--tr-fg);padding:0 10px 0 32px;font-size:13px;outline:none;transition:border-color .15s var(--ease)}
+.tr-input{width:100%;height:36px;border-radius:6px;border:1px solid var(--tr-edge);background:var(--tr-s2);color:var(--tr-fg);padding:0 10px 0 32px;font-size:13px;outline:none;transition:border-color .15s var(--ease)}
 .tr-input::placeholder{color:var(--tr-dim)}
-.tr-input:focus{border-color:rgba(142,163,242,.7)}
+.tr-input:focus{border-color:rgba(227,179,65,.7)}
 
 /* ── Search ───────────────────────────────────────────────────────────────── */
-.tr-search{position:relative;display:flex;align-items:center;gap:12px;height:56px;padding:0 14px;border-radius:12px;background:rgba(15,18,25,.92);border:1px solid var(--tr-edge);box-shadow:inset 0 1px 0 rgba(190,200,240,.06),0 12px 32px -16px rgba(0,0,0,.8);
+.tr-search{position:relative;display:flex;align-items:center;gap:12px;height:56px;padding:0 14px;border-radius:6px;background:var(--tr-s1);border:1px solid var(--tr-edge);
   transition:border-color .2s var(--ease),box-shadow .2s var(--ease)}
-.tr-search:hover{border-color:var(--tr-dim)}
-.tr-search:focus-within{border-color:rgba(142,163,242,.72);box-shadow:inset 0 1px 0 rgba(190,200,240,.06),0 0 0 3px rgba(142,163,242,.13),0 12px 32px -16px rgba(0,0,0,.8)}
+@media (hover:hover) and (pointer:fine){.tr-search:hover{border-color:var(--tr-dim)}}
+.tr-search:focus-within{border-color:var(--tr-ac);outline:2px solid rgba(227,179,65,.9);outline-offset:2px}
 .tr-search input{flex:1;min-width:0;height:100%;background:transparent;border:0;outline:none;color:var(--tr-fg);font-size:16px}
 .tr-search input::placeholder{color:var(--tr-dim)}
 .tr-search input::-webkit-search-cancel-button{display:none}
-.tr-pop{position:absolute;z-index:40;left:0;right:0;top:calc(100% + 8px);overflow:hidden;border-radius:12px;background:var(--tr-s2);border:1px solid var(--tr-line2);box-shadow:0 28px 60px -16px rgba(0,0,0,.85),inset 0 1px 0 rgba(190,200,240,.06);animation:tr-pop .22s var(--ease) both;transform-origin:top center}
+.tr-pop{position:absolute;z-index:40;left:0;right:0;top:calc(100% + 8px);overflow:hidden;border-radius:6px;background:var(--tr-s2);border:1px solid var(--tr-line2);box-shadow:0 28px 60px -16px rgba(0,0,0,.85);animation:tr-pop .22s var(--ease) both;transform-origin:top center}
 .tr-sug{display:flex;align-items:center;gap:12px;width:100%;padding:10px 14px;text-align:left;border-top:1px solid var(--tr-line);transition:background-color .12s var(--ease)}
 .tr-sug:first-child{border-top:0}
-.tr-sug[aria-selected=true],.tr-sug:hover{background:var(--tr-s3)}
+@media (hover:hover) and (pointer:fine){.tr-sug:hover{background:var(--tr-s3)}}
+.tr-sug[aria-selected=true]{background:rgba(227,179,65,.1)}
 .tr-sug mark{background:transparent;color:var(--tr-fg);font-weight:600}
-.tr-sug[aria-selected=true]{box-shadow:inset 2px 0 0 var(--tr-ac)}
 
 /* ── Animation ────────────────────────────────────────────────────────────── */
 @keyframes tr-rise{from{opacity:0;transform:translateY(8px)}}
@@ -537,33 +535,34 @@ html{scrollbar-color:rgba(150,165,210,.3) transparent}
 @keyframes tr-wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 @keyframes tr-grow{from{transform:scaleY(0)}}
 @keyframes tr-sweep{from{transform:scaleX(0)}}
-@keyframes tr-mark{from{opacity:0;transform:scale(.2)}}
+@keyframes tr-mark{from{opacity:0;transform:scale(.85)}}
 @keyframes tr-shimmer{to{transform:translateX(100%)}}
-@keyframes tr-flash{0%{background-color:rgba(142,163,242,.16)}100%{background-color:transparent}}
+@keyframes tr-flash{0%{background-color:rgba(227,179,65,.16)}100%{background-color:transparent}}
 @keyframes tr-spin{to{transform:rotate(360deg)}}
 .tr-spin{animation:tr-spin .8s linear infinite}
-.tr-rise{animation:tr-rise .5s var(--ease) calc(min(var(--i,0),12) * 38ms) backwards}
+.tr-rise{animation:tr-rise .35s var(--ease) calc(min(var(--i,0),12) * 30ms) backwards}
 .tr-fade{animation:tr-fade .4s var(--ease) both}
 .tr-wipe{animation:tr-wipe 1.1s var(--ease) .1s backwards}
 .tr-grow{transform-origin:bottom;animation:tr-grow .7s var(--ease) calc(var(--i,0) * 14ms + 120ms) backwards}
-.tr-bar{transform-origin:left center;transform:scaleX(var(--w,0));transition:transform .8s var(--ease);animation:tr-sweep .8s var(--ease) calc(min(var(--i,0),12) * 38ms + 160ms) backwards}
+.tr-bar{transform-origin:left center;transform:scaleX(var(--w,0));transition:transform .45s var(--ease);animation:tr-sweep .5s var(--ease) calc(min(var(--i,0),12) * 30ms + 120ms) backwards}
 .tr-markpop{animation:tr-mark .5s var(--ease) calc(var(--i,0) * 18ms + 200ms) backwards}
-.tr-skel{position:relative;overflow:hidden;background:rgba(150,165,210,.07);border-radius:6px}
-.tr-skel::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(190,200,240,.07),transparent);animation:tr-shimmer 1.4s infinite}
+.tr-skel{position:relative;overflow:hidden;background:rgba(141,141,141,.07);border-radius:6px}
+.tr-skel::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,rgba(239,239,239,.07),transparent);animation:tr-shimmer 1.4s infinite}
 
 /* ── Board ──────────────────────────────────────────────────────────────────
    One grid, three layouts, chosen by the board's own width (not the screen's), because the filter rail takes 300px
    of a wide screen. Narrow: a stacked row. Medium (860px, the narrowest that leaves the name 200px): a table without
-   issues and growth. Wide (980px): every column. */
+   issues and growth. Wide (900px): every column. */
 .tr-board{container:tr-board/inline-size}
 .tr-row{position:relative;display:grid;align-items:start;column-gap:12px;row-gap:6px;padding:14px 14px 14px 12px;border-top:1px solid var(--tr-line);
   grid-template-columns:28px minmax(0,1fr);grid-template-areas:"rank ident" ". desc" ". stars" ". meta" ". acts";transition:background-color .15s var(--ease),box-shadow .15s var(--ease),opacity .2s var(--ease)}
 .tr-row:first-child{border-top-color:transparent}
-.tr-row:hover,.tr-row[data-hot]{background:rgba(150,165,215,.04);box-shadow:inset 2px 0 0 var(--tr-ac)}
+.tr-row[data-hot]{background:rgba(141,141,141,.06);box-shadow:inset 0 0 0 1px var(--tr-line3)}
+@media (hover:hover) and (pointer:fine){.tr-row:hover{background:rgba(141,141,141,.06)}}
 .tr-row[data-flash]{animation:tr-flash 1.3s var(--ease) both}
 .tr-c-rank{grid-area:rank;padding-top:3px}.tr-c-ident{grid-area:ident;min-width:0}.tr-c-desc{grid-area:desc;min-width:0}
 .tr-c-stars{grid-area:stars}.tr-c-meta{grid-area:meta;display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
-.tr-c-acts{grid-area:acts;display:flex;gap:6px}
+.tr-c-acts{grid-area:acts;display:flex;flex-wrap:wrap;gap:6px}
 .tr-c-lang,.tr-c-pace,.tr-c-forks,.tr-c-issues,.tr-c-upd{display:none}
 .tr-head{display:none}
 .tr-ident-desc{display:none!important}
@@ -581,63 +580,69 @@ html{scrollbar-color:rgba(150,165,210,.3) transparent}
   .tr-c-desc,.tr-c-meta{display:none}
   .tr-c-lang,.tr-c-forks,.tr-c-upd{display:block}
   .tr-c-rank{padding-top:0}.tr-c-stars{text-align:left}.tr-c-acts{justify-content:flex-end}
-  .tr-head{display:grid;position:sticky;top:64px;z-index:2;padding:0 14px 0 12px;height:40px;align-items:center;background:var(--tr-s1);border-bottom:1px solid var(--tr-line);border-radius:12px 12px 0 0}
+  .tr-head{display:grid;position:sticky;top:64px;z-index:2;padding:0 14px 0 12px;height:40px;align-items:center;background:var(--tr-s1);border-bottom:1px solid var(--tr-line);border-radius:6px 6px 0 0}
   .tr-ident-desc{display:-webkit-box!important}
   .tr-act{width:30px;padding:0;background:transparent;border-color:transparent;color:var(--tr-mut)}
-  .tr-act:hover{background:var(--tr-s3);border-color:transparent;color:var(--tr-fg)}
-  .tr-act[aria-pressed=true]:hover{background:var(--tr-ac-fill);border-color:var(--tr-ac-line);color:var(--tr-ac)}
+  @media (hover:hover) and (pointer:fine){.tr-act:hover{background:var(--tr-s3);border-color:transparent;color:var(--tr-fg)}}
+  @media (hover:hover) and (pointer:fine){.tr-act[aria-pressed=true]:hover{background:var(--tr-ac-fill);border-color:var(--tr-ac-line);color:var(--tr-ac)}}
   .tr-act-label{display:none}
 }
-@container tr-board (min-width:980px){
-  .tr-row,.tr-head{grid-template-columns:32px minmax(0,1fr) 112px 112px 78px 64px 64px 88px 104px;column-gap:12px}
+@container tr-board (min-width:900px){
+  .tr-row,.tr-head{grid-template-columns:32px minmax(0,1fr) 104px 96px 72px 52px 52px 80px 90px;column-gap:10px}
   .tr-row{grid-template-areas:"rank ident lang stars pace forks issues upd acts"}
   .tr-c-pace,.tr-c-issues{display:block}
 }
 .tr-head>*{grid-area:auto!important}
 .tr-row,.tr-card{cursor:pointer}
-.tr-row:last-child{border-radius:0 0 12px 12px}
+.tr-row:last-child{border-radius:0 0 6px 6px}
 /* While a new list loads, the old rows stay in place and dim, so the page does not jump. */
 .tr-board[aria-busy=true] .tr-row,.tr-cards[aria-busy=true] .tr-card{opacity:.5}
 .tr-sort{display:inline-flex;align-items:center;gap:4px;padding-block:11px;margin-block:-11px;font-size:12px;font-weight:500;color:var(--tr-dim);transition:color .15s var(--ease)}
-.tr-sort:hover,.tr-sort[data-on]{color:var(--tr-fg)}
+.tr-sort[data-on]{color:var(--tr-fg)}
+@media (hover:hover) and (pointer:fine){.tr-sort:hover{color:var(--tr-fg)}}
 .tr-sort svg{width:12px;height:12px;opacity:0;transition:opacity .15s var(--ease)}
-.tr-sort[data-on] svg,.tr-sort:hover svg{opacity:1}
+.tr-sort[data-on] svg{opacity:1}
+@media (hover:hover) and (pointer:fine){.tr-sort:hover svg{opacity:1}}
 
 /* ── Cards ──────────────────────────────────────────────────────────────────
    The same parts as a board row (rank, avatar and name, language, stars with its bar, growth, forks, updated),
    stacked. Hairline border, no shadow lift, no glow: only the border and the surface change on hover. */
-.tr-card{position:relative;display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:12px;background:linear-gradient(180deg,rgba(150,165,215,.04),rgba(150,165,215,0) 44%),rgba(15,18,25,.9);border:1px solid var(--tr-line);box-shadow:inset 0 1px 0 rgba(190,200,240,.05);
-  transition:border-color .2s var(--ease),background-color .2s var(--ease),transform .25s var(--ease),opacity .2s var(--ease)}
-.tr-card:hover,.tr-card[data-hot]{border-color:var(--tr-line3);background:var(--tr-s2);transform:translateY(-2px)}
+.tr-card{position:relative;display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:6px;background:var(--tr-s1);border:1px solid var(--tr-line2);
+  transition:border-color .2s var(--ease),background-color .2s var(--ease),opacity .2s var(--ease)}
+.tr-card[data-hot]{border-color:var(--tr-line3);background:var(--tr-s2)}
+@media (hover:hover) and (pointer:fine){.tr-card:hover{border-color:var(--tr-line3);background:var(--tr-s2)}}
 .tr-card[data-flash]{animation:tr-flash 1.3s var(--ease) both}
-.tr-clamp1{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
-.tr-clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.tr-clamp3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.tr-meter{position:relative;height:3px;border-radius:2px;background:rgba(150,165,210,.12);overflow:hidden}
-.tr-meter>i{position:absolute;inset:0;border-radius:2px;background:linear-gradient(90deg,rgba(142,163,242,.5),var(--tr-ac));transform-origin:left center;transform:scaleX(var(--w,0))}
+.tr-clamp1{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tr-clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tr-clamp3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tr-meter{position:relative;height:3px;border-radius:2px;background:rgba(141,141,141,.12);overflow:hidden}
+.tr-meter>i{position:absolute;inset:0;border-radius:2px;background:var(--tr-ac);transform-origin:left center;transform:scaleX(var(--w,0))}
 .tr-meter--lg{height:6px;border-radius:3px}.tr-meter--lg>i{border-radius:3px}
 
 /* ── Charts ───────────────────────────────────────────────────────────────── */
 .tr-chart text{font-family:inherit;font-variant-numeric:tabular-nums}
-.tr-grid{stroke:rgba(150,165,210,.1);stroke-width:1;shape-rendering:crispEdges}
-.tr-axis{stroke:rgba(150,165,210,.26);stroke-width:1;shape-rendering:crispEdges}
+.tr-grid{stroke:rgba(141,141,141,.1);stroke-width:1;shape-rendering:crispEdges}
+.tr-axis{stroke:rgba(141,141,141,.26);stroke-width:1;shape-rendering:crispEdges}
 .tr-tick{fill:var(--tr-dim);font-size:11px}
-.tr-tip{position:absolute;z-index:5;pointer-events:none;min-width:170px;max-width:260px;padding:10px 12px;border-radius:10px;background:var(--tr-s2);border:1px solid var(--tr-line3);box-shadow:0 20px 40px -12px rgba(0,0,0,.8);
+.tr-tip{position:absolute;z-index:5;pointer-events:none;min-width:170px;max-width:260px;padding:10px 12px;border-radius:6px;background:var(--tr-s2);border:1px solid var(--tr-line3);box-shadow:0 20px 40px -12px rgba(0,0,0,.8);
   font-size:12px;line-height:1.4;transition:transform .14s var(--ease),opacity .14s var(--ease);will-change:transform}
 .tr-tip[data-off]{opacity:0}
 .tr-chart .tr-grow{transform-box:fill-box}
-.tr-scrub{touch-action:pan-y;outline:none;border-radius:8px}
-.tr-scrub:focus-visible{outline:2px solid rgba(142,163,242,.9);outline-offset:3px}
+.tr-scrub{touch-action:pan-y;outline:none;border-radius:6px}
+.tr-scrub:focus-visible{outline:2px solid rgba(227,179,65,.9);outline-offset:3px}
 /* Leaders: one row per repository. The name column and the value column have fixed widths so the faint grid lines can be laid over the bars' column. */
-.tr-lead{position:relative;container-type:inline-size;--lw:clamp(132px,38%,270px);--vw:76px}
+.tr-lead{position:relative;container-type:inline-size;--lw:clamp(140px,46%,300px);--vw:76px}
 .tr-lead-rows{--rh:34px}
-.tr-lead-row{position:relative;display:grid;align-items:center;grid-template-columns:var(--lw) minmax(0,1fr) var(--vw);width:100%;height:var(--rh);text-align:left;border-radius:8px;transition:background-color .15s var(--ease)}
-.tr-lead-row:hover,.tr-lead-row[data-on]{background:var(--tr-ac-wash)}
+.tr-lead-row{position:relative;display:grid;align-items:center;grid-template-columns:var(--lw) minmax(0,1fr) var(--vw);width:100%;height:var(--rh);text-align:left;border-radius:6px;transition:background-color .15s var(--ease)}
+.tr-lead-row[data-on]{background:var(--tr-ac-wash)}
+@media (hover:hover) and (pointer:fine){.tr-lead-row:hover{background:var(--tr-ac-wash)}}
+.tr-lead-row:active{background:var(--tr-ac-wash)}
 .tr-lead-grid{position:absolute;top:0;bottom:0;left:var(--lw);right:var(--vw);pointer-events:none}
 .tr-lead-grid i{position:absolute;top:0;bottom:0;width:1px;background:var(--tr-line)}
 .tr-lead-track{position:relative;height:100%}
-.tr-lead-bar{position:absolute;left:0;right:0;top:50%;height:10px;margin-top:-5px;border-radius:3px;background:linear-gradient(90deg,rgba(142,163,242,.3),var(--tr-ac));transform-origin:left center;transform:scaleX(var(--w,0));transition:transform .8s var(--ease),filter .2s var(--ease)}
-.tr-lead-row:hover .tr-lead-bar,.tr-lead-row[data-on] .tr-lead-bar{filter:brightness(1.18)}
+.tr-lead-bar{position:absolute;left:0;right:0;top:50%;height:10px;margin-top:-5px;border-radius:3px;background:var(--tr-ac);transform-origin:left center;transform:scaleX(var(--w,0));transition:transform .45s var(--ease),filter .2s var(--ease)}
+.tr-lead-row[data-on] .tr-lead-bar{filter:brightness(1.18)}
+@media (hover:hover) and (pointer:fine){.tr-lead-row:hover .tr-lead-bar{filter:brightness(1.18)}}
 @container (max-width:520px){
   .tr-lead-rows{--rh:58px}
   .tr-lead-row{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:32px 18px;align-content:center}
@@ -651,17 +656,18 @@ html{scrollbar-color:rgba(150,165,210,.3) transparent}
 .tr-jump{position:sticky;top:0;z-index:4;display:flex;gap:2px;overflow-x:auto;padding:0 10px;background:var(--tr-bg);border-bottom:1px solid var(--tr-line);scrollbar-width:none}
 .tr-jump::-webkit-scrollbar{display:none}
 .tr-jump button{position:relative;flex:none;height:44px;padding:0 12px;font-size:13px;font-weight:500;color:var(--tr-mut);transition:color .15s var(--ease)}
-.tr-jump button:hover,.tr-jump button[aria-current=true]{color:var(--tr-fg)}
+.tr-jump button[aria-current=true]{color:var(--tr-fg)}
+@media (hover:hover) and (pointer:fine){.tr-jump button:hover{color:var(--tr-fg)}}
 .tr-jump button::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:2px;background:var(--tr-ac);transform:scaleX(0);transition:transform .3s var(--ease)}
 .tr-jump button[aria-current=true]::after{transform:scaleX(1)}
 .tr-sec{scroll-margin-top:56px}
 .tr-prose{font-size:14px;line-height:1.65;color:var(--tr-body)}
-.tr-cmd{position:relative;display:block;overflow-x:auto;padding:10px 44px 10px 12px;border-radius:8px;background:var(--tr-bg);border:1px solid var(--tr-line);font:12.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--tr-body);white-space:pre}
-.tr-link{padding-block:7px;margin-block:-7px;color:var(--tr-fg);text-decoration:underline;text-decoration-color:rgba(150,165,210,.38);text-underline-offset:3px;transition:text-decoration-color .15s var(--ease)}
-.tr-link:hover{text-decoration-color:var(--tr-ac)}
+.tr-cmd{position:relative;display:block;overflow-x:auto;padding:10px 44px 10px 12px;border-radius:6px;background:var(--tr-bg);border:1px solid var(--tr-line);font:12.5px/1.6 var(--os-mono);color:var(--tr-body);white-space:pre}
+.tr-link{padding-block:7px;margin-block:-7px;color:var(--tr-fg);text-decoration:underline;text-decoration-color:rgba(141,141,141,.38);text-underline-offset:3px;transition:text-decoration-color .15s var(--ease)}
+@media (hover:hover) and (pointer:fine){.tr-link:hover{text-decoration-color:var(--tr-ac)}}
 .tr-issue{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:12px 14px;border-top:1px solid var(--tr-line);transition:background-color .15s var(--ease)}
 .tr-issue:first-child{border-top:0}
-.tr-issue:hover{background:rgba(150,165,215,.035)}
+@media (hover:hover) and (pointer:fine){.tr-issue:hover{background:rgba(141,141,141,.035)}}
 
 @media (prefers-reduced-motion:reduce){
   .tr-root *,.tr-root *::before,.tr-root *::after{animation:none!important;transition:none!important}
@@ -966,10 +972,10 @@ function useRepoList({ enabled, filters, q }: { enabled: boolean; filters: ListF
         if (requestId !== requestRef.current) return
         setError(err instanceof FeedError ? err : new FeedError("Failed to load repositories."))
       } finally {
-        if (requestId === requestRef.current) {
-          if (append) setLoadingMore(false)
-          else setLoading(false)
-        }
+        // Only the newest request owns the spinner; an older one finishing late must not switch it off.
+        const latest = requestId === requestRef.current
+        setLoadingMore((on) => on && !latest)
+        setLoading((on) => on && !latest)
       }
     },
     [mode, windowKey, language, stars, pushed, hideArchived, q]
@@ -1144,7 +1150,7 @@ function Avatar({ src, name, size = 32, eager = false }: { src: string; name: st
   const letter = (name.replace(/[^A-Za-z0-9]/g, "")[0] ?? "?").toUpperCase()
   if (!src || failed) {
     return (
-      <span aria-hidden="true" className="grid shrink-0 place-items-center rounded-[7px] bg-[var(--tr-s3)] font-semibold text-[var(--tr-mut)]" style={{ width: size, height: size, fontSize: size * 0.42 }}>
+      <span aria-hidden="true" className="grid shrink-0 place-items-center rounded-[6px] bg-[var(--tr-s3)] font-semibold text-[var(--tr-mut)]" style={{ width: size, height: size, fontSize: size * 0.42 }}>
         {letter}
       </span>
     )
@@ -1153,7 +1159,7 @@ function Avatar({ src, name, size = 32, eager = false }: { src: string; name: st
   const sized = `${src}${src.includes("?") ? "&" : "?"}s=${size * 2}`
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={sized} alt="" width={size} height={size} loading={eager ? "eager" : "lazy"} decoding="async" onError={() => setFailed(true)} className="shrink-0 rounded-[7px] bg-[var(--tr-s3)] object-cover" style={{ width: size, height: size }} />
+    <img src={sized} alt="" width={size} height={size} loading={eager ? "eager" : "lazy"} decoding="async" onError={() => setFailed(true)} className="shrink-0 rounded-[6px] bg-[var(--tr-s3)] object-cover" style={{ width: size, height: size }} />
   )
 }
 
@@ -1249,10 +1255,13 @@ function CopyButton({ text, label = "Copy", className, size = "sm" }: { text: st
 }
 
 // ─── Figures shared by the board and the cards ──────────────────────────────
+// A name is how a repository is recognised, so it wraps (two lines at most) instead of being cut down to "ow…/na…". A very long owner is
+// held to under half the width so it can never push the repository name out of view. The full name stays in the title.
 function RepoName({ owner, name, className }: { owner: string; name: string; className?: string }) {
   return (
-    <span className={cx("block min-w-0 truncate text-[14.5px] leading-tight", className)}>
-      <span className="text-[var(--tr-dim)]">{owner}/</span>
+    <span className={cx("tr-clamp2 min-w-0 text-[14px] leading-tight", className)} title={`${owner}/${name}`}>
+      <span className="inline-block max-w-[45%] truncate align-bottom text-[var(--tr-dim)]">{owner}</span>
+      <span className="text-[var(--tr-dim)]">/</span>
       <span className="font-semibold text-[var(--tr-fg)]">{name}</span>
     </span>
   )
@@ -1262,7 +1271,7 @@ function LangTag({ name }: { name: string | null }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-2 text-[12.5px] text-[var(--tr-mut)]">
       <LangLogo name={name} size={16} />
-      <span className="truncate">{name ?? DOCS_LANGUAGE}</span>
+      <span className="truncate" title={name ?? DOCS_LANGUAGE}>{name ?? DOCS_LANGUAGE}</span>
     </span>
   )
 }
@@ -1333,9 +1342,9 @@ function ErrorBox({ error, onRetry, title, compactMode }: { error: FailureInfo; 
   const connect = error.code === "needs_github_connect"
   const heading = title ?? (connect ? "Connect GitHub to continue" : limited ? "GitHub is limiting requests" : "Couldn’t load this")
   return (
-    <div role="alert" className={cx("rounded-xl border border-[var(--tr-rose-line)] bg-[var(--tr-rose-wash)] text-center", compactMode ? "px-5 py-8" : "px-6 py-14")}>
+    <div role="alert" className={cx("rounded-[6px] border border-[var(--tr-rose-line)] bg-[var(--tr-rose-wash)] text-center", compactMode ? "px-5 py-8" : "px-6 py-14")}>
       <div className="mx-auto flex max-w-md flex-col items-center gap-3">
-        <span className="grid size-10 place-items-center rounded-lg border border-[var(--tr-rose-line)] bg-[var(--tr-rose-fill)] text-[var(--tr-rose)]">
+        <span className="grid size-10 place-items-center rounded-[6px] border border-[var(--tr-rose-line)] bg-[var(--tr-rose-fill)] text-[var(--tr-rose)]">
           <TriangleAlert className="size-4" aria-hidden="true" />
         </span>
         <h2 className="text-[15px] font-semibold text-[var(--tr-rose)]">{heading}</h2>
@@ -1354,7 +1363,7 @@ function Empty({ icon, title, children, action }: { icon: ReactNode; title: stri
   return (
     <div className="tr-panel px-6 py-14 text-center">
       <div className="mx-auto flex max-w-md flex-col items-center gap-3">
-        <span className="grid size-10 place-items-center rounded-lg border border-[var(--tr-line2)] bg-[var(--tr-s2)] text-[var(--tr-mut)]">{icon}</span>
+        <span className="grid size-10 place-items-center rounded-[6px] border border-[var(--tr-line2)] bg-[var(--tr-s2)] text-[var(--tr-mut)]">{icon}</span>
         <h2 className="text-[15px] font-semibold text-[var(--tr-fg)]">{title}</h2>
         {children ? <p className="text-[13.5px] leading-relaxed text-[var(--tr-mut)]">{children}</p> : null}
         {action}
@@ -1476,7 +1485,7 @@ function SearchBox({
 
   return (
     <div
-      className="relative mx-auto w-full max-w-2xl"
+      className="relative w-full max-w-2xl"
       onBlur={e => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false)
       }}
@@ -1584,7 +1593,7 @@ function SearchBox({
               onMouseMove={() => active !== footerIndex && setActive(footerIndex)}
               onClick={commit}
             >
-              <span className="grid size-7 shrink-0 place-items-center rounded-[7px] border border-[var(--tr-line2)] text-[var(--tr-mut)]">
+              <span className="grid size-7 shrink-0 place-items-center rounded-[6px] border border-[var(--tr-line2)] text-[var(--tr-mut)]">
                 <Search className="size-3.5" aria-hidden="true" />
               </span>
               <span className="min-w-0 flex-1 truncate whitespace-nowrap text-[13.5px] text-[var(--tr-fg)]">
@@ -1604,9 +1613,10 @@ function SearchBox({
 
 function Hero(props: { committed: string; language: string; onCommit: (q: string) => void; onOpenRepo: (fullName: string) => void }) {
   return (
-    <header className="relative px-4 pb-9 pt-10 text-center sm:px-6 sm:pb-11 sm:pt-14 lg:px-8">
-      <h1 className="text-[clamp(30px,4.6vw,46px)] font-semibold leading-[1.08] tracking-[-0.03em] text-[var(--tr-fg)]">Trending repositories</h1>
-      <div className="mt-7">
+    <header className="relative pb-8 pt-10 sm:pb-10 sm:pt-14">
+      <h1 className="os-display os-h2 max-w-[26ch]">Repositories gaining stars</h1>
+      <p className="os-lede mt-4">A ranked board built from GitHub search. Stars, forks and dates are GitHub&apos;s; growth is worked out from them.</p>
+      <div className="mt-7 max-w-[760px]">
         <SearchBox {...props} />
       </div>
     </header>
@@ -1646,7 +1656,7 @@ function LanguagePicker({ value, onChange, disabled }: { value: string; onChange
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--tr-dim)]" aria-hidden="true" />
         <input type="text" className="tr-input" placeholder="Find a language" aria-label="Find a language" value={text} onChange={e => setText(e.target.value)} maxLength={30} autoComplete="off" spellCheck={false} disabled={disabled} />
       </div>
-      <div role="radiogroup" aria-label="Language" onKeyDown={rovingKeyDown} className="tr-scroll mt-2 grid max-h-[252px] grid-cols-2 gap-1 overflow-y-auto rounded-lg border border-[var(--tr-line)] bg-[var(--tr-bg)]/60 p-1">
+      <div role="radiogroup" aria-label="Language" onKeyDown={rovingKeyDown} className="tr-scroll mt-2 grid max-h-[252px] grid-cols-2 gap-1 overflow-y-auto rounded-[6px] border border-[var(--tr-line)] bg-[var(--tr-bg)]/60 p-1">
         <button type="button" role="radio" aria-checked={value === ""} tabIndex={tab(value === "", true)} data-roving="" disabled={disabled} className="tr-pick col-span-2" onClick={() => onChange("")}>
           <span className="grid size-4 place-items-center text-[var(--tr-mut)]" aria-hidden="true">
             <Code2 className="size-3.5" />
@@ -1696,7 +1706,7 @@ function FilterPanel({
   return (
     <div className="space-y-5">
       {searchActive ? (
-        <p className="rounded-lg border border-[var(--tr-line2)] bg-[var(--tr-ac-wash)] px-3 py-2.5 text-[12.5px] leading-relaxed text-[var(--tr-mut)]">
+        <p className="rounded-[6px] border border-[var(--tr-line2)] bg-[var(--tr-ac-wash)] px-3 py-2.5 text-[12.5px] leading-relaxed text-[var(--tr-mut)]">
           A search looks through every public repository. Only the language filter applies to it.
         </p>
       ) : null}
@@ -1805,7 +1815,7 @@ function FiltersSheet({
       >
         <SheetHeader className="flex-row items-center justify-between gap-3 border-b border-[var(--tr-line)] p-4">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-[var(--tr-line2)] bg-[var(--tr-s2)] text-[var(--tr-ac)]">
+            <span className="grid size-9 shrink-0 place-items-center rounded-[6px] border border-[var(--tr-line2)] bg-[var(--tr-s2)] text-[var(--tr-ac)]">
               <SlidersHorizontal className="size-4" aria-hidden="true" />
             </span>
             <div className="min-w-0">
@@ -1875,8 +1885,8 @@ function dirOptions(sort: SortKey): ReadonlyArray<{ value: Dir; label: string }>
   return [{ value: "desc", label: "High to low" }, { value: "asc", label: "Low to high" }]
 }
 
-const MENU_CLASS = "tr-root w-[300px] rounded-xl border border-[var(--tr-line2)] bg-[var(--tr-s2)] p-1.5 text-[var(--tr-fg)] shadow-[0_28px_60px_-16px_rgba(0,0,0,.85)]"
-const MENU_ITEM = "cursor-pointer items-start gap-3 rounded-lg py-2 pl-2.5 pr-8 text-[var(--tr-fg)] focus:bg-[var(--tr-s3)] focus:text-[var(--tr-fg)]"
+const MENU_CLASS = "tr-root w-[300px] rounded-[6px] border border-[var(--tr-line2)] bg-[var(--tr-s2)] p-1.5 text-[var(--tr-fg)] shadow-[0_28px_60px_-16px_rgba(0,0,0,.85)]"
+const MENU_ITEM = "cursor-pointer items-start gap-3 rounded-[6px] py-2 pl-2.5 pr-8 text-[var(--tr-fg)] focus:bg-[var(--tr-s3)] focus:text-[var(--tr-fg)]"
 
 function SortMenu({ sort, dir, onChange, partial }: { sort: SortKey; dir: Dir; onChange: (patch: Partial<Pick<Params, "sort" | "dir">>) => void; partial: boolean }) {
   const current = SORTS.find(s => s.value === sort) ?? SORTS[0]
@@ -1952,13 +1962,15 @@ function median(values: number[]): number | null {
 
 function StatTile({ label, value, format, text, detail, onDetail }: { label: string; value?: number; format?: (n: number) => string; text?: string; detail: ReactNode; onDetail?: () => void }) {
   const shown = useCountUp(value ?? 0)
+  // A line that can be cut short keeps its full text in a title.
+  const full = typeof detail === "string" ? detail : undefined
   return (
     <div className="tr-panel min-w-0 px-4 py-3.5">
       <div className="tr-label">{label}</div>
       <div className="tr-num mt-1.5 truncate text-[26px] font-semibold leading-none tracking-[-0.02em] text-[var(--tr-fg)]">{text ?? (format ? format(shown) : Math.round(shown))}</div>
-      <div className="mt-2 min-h-[18px] truncate text-[12.5px] text-[var(--tr-mut)]">
+      <div className={cx("mt-2 min-h-[18px] text-[12.5px] leading-snug text-[var(--tr-mut)]", onDetail ? "truncate" : "[overflow-wrap:anywhere]")} title={onDetail ? full : undefined}>
         {onDetail ? (
-          <button type="button" onClick={onDetail} className="tr-link max-w-full truncate text-left">
+          <button type="button" onClick={onDetail} className="tr-link max-w-full truncate text-left" title={full}>
             {detail}
           </button>
         ) : (
@@ -2161,7 +2173,10 @@ function Leaders({ m, rows, hotKey, onHot, onOpen, now }: { m: (typeof METRICS)[
 // ─── Growth over time ───────────────────────────────────────────────────────
 // The star history of the five most-starred repositories on one chart, read from GitHub's dated star list (the same
 // route as the details panel, at most two at a time). Lines draw in as each repository's history arrives.
-const SERIES_COLORS = ["#8ea3f2", "#f2c66d", "#f1a1b0", "#86c5ea", "#c2a9f0"]
+// Checked with the dataviz validator against the chart surface (#101010): all inside the dark lightness band, chroma above the floor, worst neighbour
+// pair 15.8 apart for colour-blind readers and 23.3 for everyone else, every colour 5.1:1 or better. Amber is the page accent stepped down into the band;
+// no green, to keep the page rule. Violet and blue are not neighbours because protan readers see them nearly alike.
+const SERIES_COLORS = ["#c69608", "#9887ef", "#eb6263", "#338ced", "#e24d8b"]
 const TIME_H = 300
 const TM = { t: 14, r: 16, b: 28, l: 48 }
 const TIME_STEPS_COUNT = 60
@@ -2250,7 +2265,7 @@ function GrowthOverTime({ rows, now, onOpen }: { rows: Row[]; now: number; onOpe
             })}
             {at !== null ? (
               <g>
-                <line x1={tipX} x2={tipX} y1={TM.t} y2={baseY} stroke="rgba(190,200,240,.35)" strokeDasharray="2 3" />
+                <line x1={tipX} x2={tipX} y1={TM.t} y2={baseY} stroke="rgba(239,239,239,.35)" strokeDasharray="2 3" />
                 {readings.map(r => (
                   <circle key={r.s.row.key} cx={tipX} cy={sy(r.n)} r="4.5" fill="var(--tr-bg)" stroke={r.s.color} strokeWidth="2" />
                 ))}
@@ -2440,12 +2455,12 @@ function Overview({
           <div className="space-y-3" aria-hidden="true">
             <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
               {Array.from({ length: 4 }).map((_, i) => (
-                <Skel key={i} className="h-[98px] !rounded-xl" />
+                <Skel key={i} className="h-[98px] !rounded-[6px]" />
               ))}
             </div>
             <div className="grid gap-3 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-              <Skel className="h-[470px] !rounded-xl" />
-              <Skel className="h-[470px] !rounded-xl" />
+              <Skel className="h-[470px] !rounded-[6px]" />
+              <Skel className="h-[470px] !rounded-[6px]" />
             </div>
           </div>
         ) : (
@@ -2672,7 +2687,7 @@ function ChartTip({ tip, width, height }: { tip: Tip | null; width: number; heig
 
 function ChartStat({ label, value, detail }: { label: string; value: ReactNode; detail?: ReactNode }) {
   return (
-    <div className="min-w-0 rounded-lg border border-[var(--tr-line)] bg-[var(--tr-s1)] px-3 py-2.5">
+    <div className="min-w-0 rounded-[6px] border border-[var(--tr-line)] bg-[var(--tr-s1)] px-3 py-2.5">
       <div className="tr-label">{label}</div>
       <div className="tr-num mt-1 truncate text-[17px] font-semibold leading-tight text-[var(--tr-fg)]">{value}</div>
       {detail ? <div className="mt-0.5 truncate text-[12px] text-[var(--tr-dim)]">{detail}</div> : null}
@@ -2688,7 +2703,6 @@ function StarHistoryChart({ history, createdAt, now }: { history: NonNullable<Hi
   const [mode, setMode] = useState<"total" | "rate">("total")
   const [ref, width] = useWidth<HTMLDivElement>()
   const [viewRef, seen] = useInView<HTMLDivElement>()
-  const gradientId = `sg-${useId().replace(/[^a-zA-Z0-9]/g, "")}`
   const { points, exact, limited } = history
   const segs = useMemo(() => segmentsOf(points, limited), [points, limited])
 
@@ -2773,7 +2787,7 @@ function StarHistoryChart({ history, createdAt, now }: { history: NonNullable<Hi
   const areaPath = solid.length > 0 ? `${linePath}L${solid[solid.length - 1][0]},${baseY}L${solid[0][0]},${baseY}Z` : ""
 
   if (points.length < 2) {
-    return <p className="rounded-lg border border-[var(--tr-line)] bg-[var(--tr-s1)] px-4 py-6 text-center text-[13px] text-[var(--tr-mut)]">Too few dated stars to draw a history.</p>
+    return <p className="rounded-[6px] border border-[var(--tr-line)] bg-[var(--tr-s1)] px-4 py-6 text-center text-[13px] text-[var(--tr-mut)]">Too few dated stars to draw a history.</p>
   }
 
   return (
@@ -2801,12 +2815,6 @@ function StarHistoryChart({ history, createdAt, now }: { history: NonNullable<Hi
         {width > 0 ? (
           <div key={mode} className={cx("absolute inset-0", seen && mode === "total" && "tr-wipe")} style={{ visibility: seen ? undefined : "hidden" }}>
             <svg width={width} height={CHART_H} className="tr-chart" aria-hidden="true">
-              <defs>
-                <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stopColor="var(--tr-ac)" stopOpacity=".34" />
-                  <stop offset="1" stopColor="var(--tr-ac)" stopOpacity="0" />
-                </linearGradient>
-              </defs>
               {yTicks.map(v => (
                 <g key={v}>
                   <line className="tr-grid" x1={CM.l} x2={width - CM.r} y1={sy(v)} y2={sy(v)} />
@@ -2824,7 +2832,7 @@ function StarHistoryChart({ history, createdAt, now }: { history: NonNullable<Hi
               <line className="tr-axis" x1={CM.l} x2={width - CM.r} y1={baseY} y2={baseY} />
               {mode === "total" ? (
                 <>
-                  <path d={areaPath} fill={`url(#${gradientId})`} />
+                  <path d={areaPath} fill="var(--tr-ac)" fillOpacity=".1" />
                   <path d={linePath} fill="none" stroke="var(--tr-ac)" strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" />
                   {limited ? (
                     <line x1={linePoints[linePoints.length - 2][0]} y1={linePoints[linePoints.length - 2][1]} x2={linePoints[linePoints.length - 1][0]} y2={linePoints[linePoints.length - 1][1]} stroke="var(--tr-ac)" strokeWidth="2.25" strokeDasharray="4 5" strokeLinecap="round" />
@@ -2858,7 +2866,7 @@ function StarHistoryChart({ history, createdAt, now }: { history: NonNullable<Hi
         ) : null}
         {width > 0 && tip && mode === "total" ? (
           <svg width={width} height={CHART_H} className="pointer-events-none absolute inset-0" aria-hidden="true">
-            <line x1={tip.x} x2={tip.x} y1={tip.y} y2={baseY} stroke="rgba(190,200,240,.4)" strokeDasharray="2 3" />
+            <line x1={tip.x} x2={tip.x} y1={tip.y} y2={baseY} stroke="rgba(239,239,239,.4)" strokeDasharray="2 3" />
             <circle cx={tip.x} cy={tip.y} r="5" fill="var(--tr-bg)" stroke="var(--tr-ac)" strokeWidth="2.25" />
           </svg>
         ) : null}
@@ -2899,7 +2907,7 @@ function CommitChart({ data, onRetry }: { data: NonNullable<History["commitActiv
 
   if (data.pending) {
     return (
-      <div className="rounded-lg border border-[var(--tr-line)] bg-[var(--tr-s1)] px-4 py-6 text-center">
+      <div className="rounded-[6px] border border-[var(--tr-line)] bg-[var(--tr-s1)] px-4 py-6 text-center">
         <p className="text-[13.5px] text-[var(--tr-fg)]">GitHub is still working out this repository’s commit activity.</p>
         <p className="mt-1 text-[12.5px] text-[var(--tr-mut)]">It computes it the first time anyone asks. Try again in a moment.</p>
         <button type="button" className="tr-btn mt-3" onClick={onRetry}>
@@ -2909,7 +2917,7 @@ function CommitChart({ data, onRetry }: { data: NonNullable<History["commitActiv
     )
   }
   if (n === 0) {
-    return <p className="rounded-lg border border-[var(--tr-line)] bg-[var(--tr-s1)] px-4 py-6 text-center text-[13px] text-[var(--tr-mut)]">GitHub has no weekly commit data for this repository. Very large repositories are left out of it.</p>
+    return <p className="rounded-[6px] border border-[var(--tr-line)] bg-[var(--tr-s1)] px-4 py-6 text-center text-[13px] text-[var(--tr-mut)]">GitHub has no weekly commit data for this repository. Very large repositories are left out of it.</p>
   }
 
   const w = cursor === null ? null : weeks[cursor]
@@ -3245,7 +3253,7 @@ function BoardSkeleton() {
       {Array.from({ length: 8 }).map((_, i) => (
         <div key={i} className="flex items-center gap-4 border-t border-[var(--tr-line)] p-4 first:border-t-0">
           <Skel className="h-4 w-5" />
-          <Skel className="size-8 !rounded-[7px]" />
+          <Skel className="size-8 !rounded-[6px]" />
           <div className="min-w-0 flex-1 space-y-2">
             <Skel className="h-3.5 w-2/5" />
             <Skel className="h-3 w-4/5" />
@@ -3264,7 +3272,7 @@ function CardsSkeleton() {
       {Array.from({ length: 6 }).map((_, i) => (
         <div key={i} className="tr-card">
           <div className="flex items-center gap-3">
-            <Skel className="size-9 !rounded-[7px]" />
+            <Skel className="size-9 !rounded-[6px]" />
             <Skel className="h-4 w-3/5" />
           </div>
           <Skel className="h-3 w-full" />
@@ -3452,7 +3460,7 @@ function Notice({ children, onRetry, tone = "mut" }: { children: ReactNode; onRe
     <div
       role={tone === "rose" ? "alert" : undefined}
       className={cx(
-        "flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 rounded-lg border px-4 py-3 text-[13px] leading-relaxed",
+        "flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 rounded-[6px] border px-4 py-3 text-[13px] leading-relaxed",
         tone === "rose" ? "border-[var(--tr-rose-line)] bg-[var(--tr-rose-wash)] text-[var(--tr-fg)]" : "border-[var(--tr-line)] bg-[var(--tr-s1)] text-[var(--tr-mut)]"
       )}
     >
@@ -3500,7 +3508,7 @@ function Bullets({ items }: { items: string[] }) {
   return (
     <ul className="space-y-2">
       {items.map((text, i) => (
-        <li key={i} className="flex gap-3 text-[14px] leading-[1.55] text-[var(--tr-body)]">
+        <li key={text} className="flex gap-3 text-[14px] leading-[1.55] text-[var(--tr-body)]">
           <i aria-hidden="true" className="mt-[9px] size-1.5 shrink-0 rounded-[2px] bg-[var(--tr-ac)]" />
           <span className="min-w-0 break-words">{text}</span>
         </li>
@@ -3531,7 +3539,7 @@ function ListSkeleton({ rows = 3 }: { rows?: number }) {
     <div className="tr-panel divide-y divide-[var(--tr-line)]" aria-hidden="true">
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="flex items-center gap-3 px-3.5 py-3">
-          <Skel className="size-6 !rounded-md" />
+          <Skel className="size-6 !rounded-[6px]" />
           <div className="min-w-0 flex-1 space-y-1.5">
             <Skel className="h-3.5 w-4/5" />
             <Skel className="h-3 w-2/5" />
@@ -3547,10 +3555,10 @@ function ChartSkeleton({ note }: { note: string }) {
     <div className="tr-panel p-4 sm:p-5" aria-hidden="true">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {Array.from({ length: 4 }).map((_, i) => (
-          <Skel key={i} className="h-[66px] !rounded-lg" />
+          <Skel key={i} className="h-[66px] !rounded-[6px]" />
         ))}
       </div>
-      <Skel className="mt-5 h-[248px] !rounded-lg" />
+      <Skel className="mt-5 h-[248px] !rounded-[6px]" />
       <p className="mt-3 text-[12.5px] text-[var(--tr-dim)]">{note}</p>
     </div>
   )
@@ -3775,7 +3783,7 @@ function ReleaseList({ part, now }: { part: PartState<Extra>; now: number }) {
             return (
               <li key={r.tag} className="relative flex gap-3.5 pb-4 last:pb-0">
                 <span aria-hidden="true" className="relative mt-[7px] flex shrink-0 flex-col items-center">
-                  <i className={cx("size-2 rounded-[2px]", r.prerelease ? "bg-[var(--tr-amber)]" : "bg-[var(--tr-ac)]")} />
+                  <i className={cx("size-2 rounded-[2px]", r.prerelease ? "bg-[var(--tr-amber)]" : "bg-[var(--tr-ok)]")} />
                   {i < data.releases.length - 1 ? <i className="absolute top-3.5 h-[calc(100%+14px)] w-px bg-[var(--tr-line2)]" /> : null}
                 </span>
                 <div className="min-w-0 flex-1">
@@ -3785,7 +3793,7 @@ function ReleaseList({ part, now }: { part: PartState<Extra>; now: number }) {
                     </ExternalA>
                     {r.name && r.name !== r.tag ? <span className="tr-mono text-[12px] text-[var(--tr-dim)]">{r.tag}</span> : null}
                     {r.prerelease ? (
-                      <span className="tr-chip tr-chip--tone !h-[20px] !text-[11.5px]" style={cssVars({ "--c": "var(--tr-amber)" })}>
+                      <span className="tr-chip tr-chip--tone !h-[20px] !text-[12px]" style={cssVars({ "--c": "var(--tr-amber)" })}>
                         Pre-release
                       </span>
                     ) : null}
@@ -3925,7 +3933,7 @@ function StackSection({ core, extra }: { core: PartState<Insight>; extra: PartSt
           ) : !data ? (
             <div className="flex flex-wrap gap-2" aria-hidden="true">
               {[84, 112, 70, 96, 64, 104].map((w, i) => (
-                <Skel key={i} className="h-7 !rounded-md" style={{ width: w }} />
+                <Skel key={i} className="h-7 !rounded-[6px]" style={{ width: w }} />
               ))}
             </div>
           ) : data.partial.includes("files") ? (
@@ -3984,7 +3992,7 @@ function HealthPanel({ part, url }: { part: PartState<Extra>; url: string }) {
           {failText(part.error, "Couldn’t load the community profile.")}
         </Notice>
       ) : !part.data ? (
-        <Skel className="h-[210px] !rounded-xl" />
+        <Skel className="h-[210px] !rounded-[6px]" />
       ) : part.data.partial.includes("community") ? (
         <Notice onRetry={part.reload}>GitHub wouldn’t return the community profile just now.</Notice>
       ) : !community ? (
@@ -4046,7 +4054,7 @@ function SpeedPanel({ part }: { part: PartState<Extra> }) {
       ) : !data ? (
         <div className="grid gap-2.5 sm:grid-cols-3" aria-hidden="true">
           {Array.from({ length: 3 }).map((_, i) => (
-            <Skel key={i} className="h-[92px] !rounded-xl" />
+            <Skel key={i} className="h-[92px] !rounded-[6px]" />
           ))}
         </div>
       ) : (
@@ -4074,7 +4082,7 @@ function ContributorBars({ list, total }: { list: Insight["contributors"]; total
       <ul ref={ref} className="space-y-0.5">
         {list.map((c, i) => (
           <li key={c.login}>
-            <ExternalA href={`https://github.com/${encodeURIComponent(c.login)}`} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-lg px-2 py-1.5 transition-colors hover:bg-[var(--tr-ac-wash)]">
+            <ExternalA href={`https://github.com/${encodeURIComponent(c.login)}`} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 rounded-[6px] px-2 py-1.5 transition-colors hover:bg-[var(--tr-ac-wash)]">
               <Avatar src={c.avatarUrl} name={c.login} size={26} />
               <span className="min-w-0">
                 <span className="block truncate text-[13px] text-[var(--tr-fg)]">{c.login}</span>
@@ -4219,7 +4227,7 @@ function IssueList({ title, hint, issues, empty, now }: { title: string; hint?: 
           ))}
         </ul>
       ) : (
-        <p className="rounded-lg border border-[var(--tr-line)] bg-[var(--tr-s1)] px-4 py-5 text-[13px] text-[var(--tr-mut)]">{empty}</p>
+        <p className="rounded-[6px] border border-[var(--tr-line)] bg-[var(--tr-s1)] px-4 py-5 text-[13px] text-[var(--tr-mut)]">{empty}</p>
       )}
     </Block>
   )
@@ -4313,7 +4321,7 @@ function StartSection({ core, extra, url }: { core: PartState<Insight>; extra: P
             {start ? (
               <div className="space-y-2">
                 {start.lines.map((line, i) => (
-                  <CommandLine key={`${i}-${line}`} line={line} />
+                  <CommandLine key={line} line={line} />
                 ))}
               </div>
             ) : (
@@ -4507,8 +4515,9 @@ function DetailsSheet({
           <div className="flex items-start gap-3.5 px-4 pb-3 pt-4 sm:px-8 sm:pt-5">
             <Avatar src={row?.avatar ?? repo?.owner.avatarUrl ?? ""} name={owner} size={48} eager />
             <div className="min-w-0 flex-1">
-              <SheetTitle className="min-w-0 text-[19px] font-normal leading-tight tracking-tight [overflow-wrap:anywhere]">
-                <span className="text-[var(--tr-dim)]">{owner}/</span>
+              <SheetTitle className="tr-clamp3 min-w-0 text-[19px] font-normal leading-tight tracking-tight" title={`${owner}/${repoName}`}>
+                <span className="inline-block max-w-[45%] truncate align-bottom text-[var(--tr-dim)]">{owner}</span>
+                <span className="text-[var(--tr-dim)]">/</span>
                 <wbr />
                 <span className="font-semibold text-[var(--tr-fg)]">{repoName}</span>
               </SheetTitle>
@@ -4716,27 +4725,23 @@ function TrendingPageContent() {
   )
 
   return (
-    <div className="tr-root relative isolate min-h-screen overflow-x-clip bg-[var(--tr-bg)] text-[var(--tr-fg)] antialiased [color-scheme:dark]">
+    <div data-accent="amber" className="tr-root relative isolate min-h-screen overflow-x-clip bg-[var(--tr-bg)] text-[var(--tr-fg)] antialiased [color-scheme:dark]">
       <Navbar />
       <div className="tr-bg" aria-hidden="true" />
 
-      <main className="tr-frame relative mx-auto w-full max-w-[1440px] px-4 pb-28 pt-24 sm:px-6 lg:px-8 xl:pb-20">
+      <main className="tr-frame relative mx-auto w-full max-w-[1280px] px-4 pb-28 pt-16 sm:px-6 xl:pb-20">
         <Hero committed={q} language={language} onCommit={next => setParams({ q: next })} onOpenRepo={openByName} />
 
-        <div className="relative -mx-4 h-0 sm:-mx-6 lg:-mx-8" aria-hidden="true">
-          <span className="tr-edge" />
-          <span className="tr-cross" style={{ left: -6, top: -6 }} />
-          <span className="tr-cross" style={{ right: -6, top: -6 }} />
-        </div>
+        <div className="border-t border-[var(--tr-line)]" aria-hidden="true" />
 
-        <div className="pt-8 xl:grid xl:grid-cols-[300px_minmax(0,1fr)] xl:items-start xl:gap-8">
+        <div className="pt-8 xl:grid xl:grid-cols-[300px_minmax(0,1fr)] xl:items-start xl:gap-6">
           <aside className="hidden xl:sticky xl:top-20 xl:block xl:self-start" aria-label="Filters">
             <div className="tr-panel tr-scroll max-h-[calc(100dvh-6.5rem)] overflow-y-auto p-4">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <h2 className="tr-title flex items-center gap-2">
                   <SlidersHorizontal className="size-3.5 text-[var(--tr-ac)]" aria-hidden="true" />
                   Filters
-                  {activeCount > 0 ? <span className="tr-num rounded-[4px] bg-[var(--tr-ac-fill)] px-1.5 py-0.5 text-[11.5px] font-semibold leading-none text-[var(--tr-ac)]">{activeCount}</span> : null}
+                  {activeCount > 0 ? <span className="tr-num rounded-[4px] bg-[var(--tr-ac-fill)] px-1.5 py-0.5 text-[12px] font-semibold leading-none text-[var(--tr-ac)]">{activeCount}</span> : null}
                 </h2>
                 <button type="button" className="tr-btn tr-btn--ghost tr-btn--sm" onClick={resetFilters} disabled={activeCount === 0}>
                   <RotateCcw aria-hidden="true" /> Reset
@@ -4759,12 +4764,12 @@ function TrendingPageContent() {
                   <>
                     Results for <span className="text-[var(--tr-fg)]">“{q}”</span>
                     {language ? ` in ${language}` : ""}
-                    {rows.length > 0 ? ` · ${plural(rows.length, "repository", "repositories")} loaded` : ""}
+                    {rows.length > 0 ? <span className="ml-3 text-[var(--tr-dim)]"><span className="sr-only">. </span>{plural(rows.length, "repository", "repositories")} loaded</span> : null}
                   </>
                 ) : (
                   <>
                     <span className="text-[var(--tr-fg)]">{scope}</span>
-                    {rows.length > 0 ? ` · ${plural(rows.length, "repository", "repositories")} loaded` : ""}
+                    {rows.length > 0 ? <span className="ml-3 text-[var(--tr-dim)]"><span className="sr-only">. </span>{plural(rows.length, "repository", "repositories")} loaded</span> : null}
                   </>
                 )}
               </p>
@@ -4811,9 +4816,9 @@ function TrendingPageContent() {
             ) : (
               <>
                 {view === "board" ? (
-                  <Board rows={rows} sort={sort} dir={dir} onSort={sortBy} hotKey={hotKey} flashKey={flashKey} now={now} busy={list.loading} isSaved={r => isSaved("repo", r.repo)} onSave={r => toggle("repo", r.repo as RepoWithBlurb)} onOpen={openRow} onHot={setHotKey} />
+                  <Board rows={rows} sort={sort} dir={dir} onSort={sortBy} hotKey={hotKey} flashKey={flashKey} now={now} busy={list.loading} isSaved={r => isSaved("repo", r.repo)} onSave={r => toggle("repo", { ...(r.repo as RepoWithBlurb), savedFrom: "trending" })} onOpen={openRow} onHot={setHotKey} />
                 ) : (
-                  <Cards rows={rows} hotKey={hotKey} flashKey={flashKey} now={now} busy={list.loading} isSaved={r => isSaved("repo", r.repo)} onSave={r => toggle("repo", r.repo as RepoWithBlurb)} onOpen={openRow} onHot={setHotKey} />
+                  <Cards rows={rows} hotKey={hotKey} flashKey={flashKey} now={now} busy={list.loading} isSaved={r => isSaved("repo", r.repo)} onSave={r => toggle("repo", { ...(r.repo as RepoWithBlurb), savedFrom: "trending" })} onOpen={openRow} onHot={setHotKey} />
                 )}
                 {rows.length > 0 ? <LoadMore shown={rows.length} hasMore={list.hasMore} loading={list.loadingMore || list.loading} error={listError} page={list.page} onMore={list.loadMore} /> : null}
               </>
@@ -4830,7 +4835,7 @@ function TrendingPageContent() {
         rows={rows}
         now={now}
         isSaved={r => isSaved("repo", r)}
-        onSave={r => toggle("repo", r as RepoWithBlurb)}
+        onSave={r => toggle("repo", { ...(r as RepoWithBlurb), savedFrom: "trending" })}
         onNavigate={name => setParams({ repo: name })}
       />
 

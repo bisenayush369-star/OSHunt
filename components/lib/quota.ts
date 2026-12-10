@@ -21,6 +21,10 @@ export type UsageSummary = {
     ai: QuotaBucket;
   };
   features: FeatureState[];
+  burst: {
+    github: number;
+    ai: number;
+  };
 };
 
 type QuotaRecord = {
@@ -41,6 +45,11 @@ type QuotaClient = {
 export const TIER_LIMITS: Record<Tier, { github: number; ai: number }> = {
   free: { github: 15, ai: 5 },
   pro: { github: 5000, ai: 500 },
+};
+
+export const TIER_BURST: Record<Tier, { github: number; ai: number }> = {
+  free: { github: 10, ai: 5 },
+  pro: { github: 60, ai: 30 },
 };
 
 const FEATURE_DEFINITIONS = [
@@ -180,6 +189,7 @@ export async function getUsageSummary(userId: string): Promise<UsageSummary> {
       ai: { used: quota.aiMessagesUsed, limit: limits.ai },
     },
     features,
+    burst: TIER_BURST[tier],
   };
 }
 

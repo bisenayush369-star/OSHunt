@@ -1,5 +1,6 @@
 "use client";
 import Image from "next/image";
+import Link from "next/link";
 import React, { useState, useEffect } from "react";
 import { cn } from "@/components/lib/utils";
 import HomeNav from "@/components/ui/HomeNav";
@@ -886,7 +887,7 @@ const CareerHubSection = () => {
               </div>
               <div className="ch-mentor-body">
                 {CH_CHAT.map((m, i) => (
-                  <div key={i} className={`ch-bubble ${m.sender}`}>
+                  <div key={`${m.sender}:${m.text}`} className={`ch-bubble ${m.sender}`}>
                     {m.text}
                   </div>
                 ))}
@@ -1156,8 +1157,8 @@ export default function Home() {
             <span className="hero-proof-pill"><strong>No</strong> extension required</span>
           </div>
           <div className="hero-cta">
-            <a href="/hunt" className="cta-primary">Explore issues →</a>
-            <a href="/howitworks" className="cta-ghost">See how it works</a>
+            <Link href="/hunt" className="cta-primary">Explore issues →</Link>
+            <Link href="/howitworks" className="cta-ghost">See how it works</Link>
           </div>
         </div>
 
@@ -1170,9 +1171,9 @@ export default function Home() {
         <div className="marquee-label">Hunt issues in the stacks you already use</div>
         <div className="marquee-container">
           <div className="marquee-track">
-            {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((item, idx) => (
-              <span key={idx} className="marquee-item">{item}</span>
-            ))}
+           {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((item, idx) => (
+  <span key={`${item}-${idx}`} className="marquee-item">{item}</span>
+))}
           </div>
         </div>
       </div>
@@ -1252,7 +1253,7 @@ export default function Home() {
                   <li key={f}><CheckGlyph /> {f}</li>
                 ))}
               </ul>
-              <a href="/signup" className="price-btn free">Start hunting free</a>
+              <Link href="/signup" className="price-btn free">Start hunting free</Link>
             </div>
           </Reveal>
 
@@ -1270,7 +1271,7 @@ export default function Home() {
                   <li key={f}><CheckGlyph /> {f}</li>
                 ))}
               </ul>
-              <a href="/upgrade" className="price-btn pro">Upgrade to Pro</a>
+              <Link href="/upgrade" className="price-btn pro">Upgrade to Pro</Link>
             </div>
           </Reveal>
 
@@ -1282,7 +1283,7 @@ export default function Home() {
           <div className="cta-box">
             <h2 className="cta-h2">Your next contribution starts with one good hunt.</h2>
             <p className="cta-p">Stop browsing issues in isolation. Start finding the right bug for your stack, understanding the fix, and moving toward your next contribution.</p>
-            <a href="/hunt" className="cta-primary" style={{ fontSize: 15, padding: "13px 28px" }}>Start hunting for free →</a>
+            <Link href="/hunt" className="cta-primary" style={{ fontSize: 15, padding: "13px 28px" }}>Start hunting for free →</Link>
             <p style={{ marginTop: "1.1rem", fontSize: 12.5, color: "var(--dim)" }}>Works with any public repository · nothing to install · you&apos;re always in control</p>
           </div>
         </Reveal>

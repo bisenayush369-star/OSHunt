@@ -96,7 +96,7 @@ function Reveal({
     <div
       ref={ref}
       className={cn(
-        "transition-all duration-700 ease-out",
+        "transition-[transform,opacity] duration-700 ease-out",
         shown ? "translate-y-0 opacity-100" : "translate-y-7 opacity-0",
         className
       )}
@@ -378,7 +378,7 @@ export default function AboutPage() {
           <Reveal delay={240} className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
             <Button
               asChild
-              className="h-11 rounded-lg px-6 text-[14px] font-semibold text-black shadow-[0_0_0_1px_rgba(168,255,62,0.4)] transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090909]"
+              className="h-11 rounded-lg px-6 text-[14px] font-semibold text-black shadow-[0_0_0_1px_rgba(168,255,62,0.4)] transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090909]"
               style={{ background: BRAND }}
             >
               <Link href={HUNT_URL}>Start hunting issues</Link>
@@ -410,13 +410,19 @@ export default function AboutPage() {
         </Reveal>
         <div className="marquee-row space-y-3 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_8%,black_92%,transparent)]">
           <div className="marquee-track flex w-max gap-3">
-            {[...MARQUEE_STACK, ...MARQUEE_STACK].map((s, i) => (
-              <StackChip key={`a-${i}`} {...s} />
+            {MARQUEE_STACK.map((s) => (
+              <StackChip key={`a-first-${s.label}`} {...s} />
+            ))}
+            {MARQUEE_STACK.map((s) => (
+              <StackChip key={`a-second-${s.label}`} {...s} />
             ))}
           </div>
           <div className="marquee-track-reverse flex w-max gap-3">
-            {[...MARQUEE_STACK.slice().reverse(), ...MARQUEE_STACK.slice().reverse()].map((s, i) => (
-              <StackChip key={`b-${i}`} {...s} />
+            {[...MARQUEE_STACK].reverse().map((s) => (
+              <StackChip key={`b-first-${s.label}`} {...s} />
+            ))}
+            {[...MARQUEE_STACK].reverse().map((s) => (
+              <StackChip key={`b-second-${s.label}`} {...s} />
             ))}
           </div>
         </div>
@@ -495,7 +501,7 @@ export default function AboutPage() {
               </p>
               <Button
                 asChild
-                className="mt-8 h-11 rounded-lg px-7 text-[14px] font-semibold text-black shadow-[0_0_0_1px_rgba(168,255,62,0.4)] transition-all hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950"
+                className="mt-8 h-11 rounded-lg px-7 text-[14px] font-semibold text-black shadow-[0_0_0_1px_rgba(168,255,62,0.4)] transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-950"
                 style={{ background: BRAND }}
               >
                 <Link href={HUNT_URL}>Start hunting — it&apos;s free</Link>
@@ -534,7 +540,7 @@ function FeatureCard({
 }) {
   return (
     <div
-      className="group relative overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-950 p-6 transition-all duration-200 hover:-translate-y-0.5"
+      className="group relative overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-950 p-6 transition-transform duration-200 hover:-translate-y-0.5"
       onMouseEnter={(e) => (e.currentTarget.style.borderColor = `${color}55`)}
       onMouseLeave={(e) => (e.currentTarget.style.borderColor = "")}
     >

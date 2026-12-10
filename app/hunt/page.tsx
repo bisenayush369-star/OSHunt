@@ -285,12 +285,13 @@ function toggleSort(current: SortBy[], key: SortBy): SortBy[] {
 
 /** "?sort=most-reactions,best-odds" becomes a list of sorts. Unknown names and clashing pairs are dropped. */
 function readSorts(raw: string | null): SortBy[] {
-  const out: SortBy[] = []
+  const out: SortBy[] = [];
+  const outSet = new Set<SortBy>()
   for (const part of (raw ?? "").slice(0, 200).split(",")) {
     const key = SORT_OPTIONS.find((o) => o.value === part.trim())?.value
-    if (!key || out.includes(key)) continue
+    if (!key || outSet.has(key)) continue
     if (SORT_CONFLICTS.some((pair) => pair.includes(key) && out.some((k) => pair.includes(k)))) continue
-    out.push(key)
+    out.push(key); outSet.add(key)
   }
   return out.length > 0 ? out.slice(0, MAX_SORTS) : DEFAULT_SORT
 }
@@ -508,10 +509,18 @@ function issueKind(issue: { title: string; labels?: { name: string }[] }): Issue
 
 /** The kind's icon in a small tile. The word is there for screen readers and as a tooltip. */
 function KindBadge({ kind, className, onClick }: { kind: IssueKind; className?: string; onClick?: () => void }) {
-  return (
-    <span title={kind.label} onClick={onClick} className={cn("inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.04] transition-colors duration-200", className)}>
-      <kind.Icon aria-hidden="true" className={cn("h-3 w-3", kind.tone)} strokeWidth={2.25} />
-      <span className="sr-only">{kind.label}: </span>
+  const content = (<>
+    <kind.Icon aria-hidden="true" className={cn("h-3 w-3", kind.tone)} strokeWidth={2.25} />
+    <span className="sr-only">{kind.label}: </span>
+  </>)
+  const badgeClass = cn("inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.04] transition-colors duration-200", className)
+  return onClick ? (
+    <button type="button" title={kind.label} onClick={onClick} className={badgeClass}>
+      {content}
+    </button>
+  ) : (
+    <span title={kind.label} className={badgeClass}>
+      {content}
     </span>
   )
 }
@@ -1260,6 +1269,7 @@ const HUNT_CSS = `
 /* JetBrains Mono is the site's only typeface. The body rule is for the menus and the drawer, which render outside .hunt-root. */
 body { font-family: var(--os-mono, "JetBrains Mono", ui-monospace, monospace); }
 .hunt-root { font-family: var(--os-mono, "JetBrains Mono", ui-monospace, monospace); }
+.hunt-root p, .hunt-dialog p, .hunt-sheet p { text-wrap: pretty; }
 
 .hunt-scroll { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.14) transparent; }
 .hunt-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -1275,9 +1285,8 @@ body { font-family: var(--os-mono, "JetBrains Mono", ui-monospace, monospace); }
 @keyframes hunt-blur { from { opacity: 0; filter: blur(10px); transform: translate3d(0, 8px, 0); } to { opacity: 1; filter: blur(0); transform: none; } }
 @keyframes hunt-shimmer { to { transform: translateX(100%); } }
 @keyframes hunt-bar { 0% { transform: translateX(-100%); } 100% { transform: translateX(360%); } }
-@keyframes hunt-pop { 0% { opacity: 0; transform: scale(.6); } 60% { transform: scale(1.14); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes hunt-pop { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: scale(1); } }
 @keyframes hunt-sweep { to { transform: rotate(360deg); } }
-@keyframes hunt-blip { 0%, 100% { opacity: .15; transform: scale(.7); } 45% { opacity: 1; transform: scale(1.1); } }
 @keyframes hunt-in-right { from { opacity: 0; transform: translate3d(72px, 0, 0); } 35% { opacity: 1; } to { opacity: 1; transform: none; } }
 @keyframes hunt-out-right { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate3d(56px, 0, 0); } }
 @keyframes hunt-in-bottom { from { opacity: 0; transform: translate3d(0, 72px, 0); } 35% { opacity: 1; } to { opacity: 1; transform: none; } }
@@ -1291,12 +1300,12 @@ body { font-family: var(--os-mono, "JetBrains Mono", ui-monospace, monospace); }
 .hunt-rise { animation: hunt-rise .6s cubic-bezier(.22,1,.36,1) var(--d, 0ms) backwards; }
 .hunt-fade { animation: hunt-fade .25s ease-out backwards; }
 .hunt-blur { animation: hunt-blur .8s cubic-bezier(.22,1,.36,1) var(--d, 0ms) backwards; }
-.hunt-pop { animation: hunt-pop .34s cubic-bezier(.34,1.56,.64,1) backwards; }
+.hunt-pop { animation: hunt-pop .34s cubic-bezier(.22,1,.36,1) backwards; }
 .hunt-view-fwd { animation: hunt-view-fwd .46s cubic-bezier(.22,1,.36,1) backwards; }
 .hunt-view-back { animation: hunt-view-back .46s cubic-bezier(.22,1,.36,1) backwards; }
 .hunt-deal-out { animation: hunt-deal-out .2s cubic-bezier(.4,0,1,1) var(--d, 0ms) both; }
 /* A logo tile tinted with its own brand colour (--tc is an r,g,b triplet), over the solid tile colour so overlapped tiles stay opaque. */
-.hunt-tile { --tc: 168,255,62; background: linear-gradient(rgba(var(--tc), .14), rgba(var(--tc), .04)), #141414; border-color: rgba(var(--tc), .3); animation: hunt-pop .46s cubic-bezier(.34,1.56,.64,1) var(--td, 0ms) backwards; }
+.hunt-tile { --tc: 168,255,62; background: linear-gradient(rgba(var(--tc), .14), rgba(var(--tc), .04)), #141414; border-color: rgba(var(--tc), .3); animation: hunt-pop .46s cubic-bezier(.22,1,.36,1) var(--td, 0ms) backwards; }
 .hunt-skel { position: relative; overflow: hidden; background: rgba(255,255,255,.045); }
 .hunt-skel::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,.055), transparent); animation: hunt-shimmer 1.5s ease-in-out infinite; }
 .hunt-bar { animation: hunt-bar 1.2s cubic-bezier(.4,0,.2,1) infinite; }
@@ -1321,9 +1330,9 @@ body { font-family: var(--os-mono, "JetBrains Mono", ui-monospace, monospace); }
 .group:has(:focus-visible) > .hunt-ticks::before { opacity: 1; inset: 5px; }
 
 /* Faint dot grid that fades out downward. */
-.hunt-dots { background-image: radial-gradient(circle at 1px 1px, rgba(255,255,255,.1) 1px, transparent 0); background-size: 24px 24px; -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 82%); mask-image: linear-gradient(to bottom, #000 0%, transparent 82%); }
+.hunt-dots { background-image: radial-gradient(circle at 1px 1px, rgba(255,255,255,.1) 1px, transparent 0); background-size: 24px 24px; -webkit-mask-image: linear-gradient(to bottom, #000 60px, transparent 82%); mask-image: linear-gradient(to bottom, #000 60px, transparent 82%); }
 
-/* Radar scope: rings and cross-hair, a neutral sweep, and a few lime blips. All CSS, decorative only. */
+/* Radar scope: rings and cross-hair, a neutral sweep, and a few lime dots that stay still. All CSS, decorative only. */
 .hunt-scope { position: relative; aspect-ratio: 1 / 1; border-radius: 9999px; border: 1px solid rgba(255,255,255,.1);
   -webkit-mask-image: radial-gradient(circle closest-side, #000 55%, transparent 100%); mask-image: radial-gradient(circle closest-side, #000 55%, transparent 100%);
   background:
@@ -1331,7 +1340,7 @@ body { font-family: var(--os-mono, "JetBrains Mono", ui-monospace, monospace); }
     linear-gradient(rgba(255,255,255,.09), rgba(255,255,255,.09)) center / 100% 1px no-repeat,
     repeating-radial-gradient(circle closest-side at center, transparent 0, transparent calc(25% - 1px), rgba(255,255,255,.09) calc(25% - 1px), rgba(255,255,255,.09) 25%); }
 .hunt-scope::before { content: ""; position: absolute; inset: 0; border-radius: 9999px; background: conic-gradient(from 0deg, transparent 0deg, transparent 300deg, rgba(255,255,255,.05) 335deg, rgba(255,255,255,.2) 359deg, rgba(255,255,255,.5) 360deg); animation: hunt-sweep 7s linear infinite; }
-.hunt-blip { position: absolute; left: var(--x); top: var(--y); width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 9999px; background: #a8ff3e; animation: hunt-blip 3.6s ease-in-out var(--d, 0s) infinite; }
+.hunt-blip { position: absolute; left: var(--x); top: var(--y); width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 9999px; background: #a8ff3e; opacity: .8; }
 
 /* Drawers and sheets. Widths are forced because shadcn versions disagree on the default (w-3/4, sm:max-w-sm).
    Layering and the open/close motion are set here too, so they behave the same whatever the project's shadcn version
@@ -1363,8 +1372,7 @@ body:has(.hunt-sheet) [data-slot="sheet-overlay"][data-state="closed"] { animati
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hunt-rise, .hunt-fade, .hunt-blur, .hunt-pop, .hunt-view-fwd, .hunt-view-back, .hunt-deal-out, .hunt-tile, .hunt-skel::after, .hunt-bar, .hunt-scope::before, .hunt-blip { animation: none !important; }
-  .hunt-blip { opacity: .8; }
+  .hunt-rise, .hunt-fade, .hunt-blur, .hunt-pop, .hunt-view-fwd, .hunt-view-back, .hunt-deal-out, .hunt-tile, .hunt-skel::after, .hunt-bar, .hunt-scope::before { animation: none !important; }
     .hunt-spot::before, .hunt-spot::after, .hunt-ticks::before { transition: none; }
   .hunt-root *, .hunt-root *::before, .hunt-root *::after, .hunt-sheet *, .hunt-dialog * { transition-duration: .01ms !important; }
   .hunt-sheet[data-side][data-state], .hunt-dialog[data-state], .hunt-overlay[data-state], body:has(.hunt-sheet) [data-slot="sheet-overlay"][data-state] { animation-duration: .01ms !important; }
@@ -1522,14 +1530,16 @@ const EASE = [0.22, 1, 0.36, 1] as const
 /** For things that travel (a highlight, a re-ordered row): no overshoot, just a smooth settle. */
 const SPRING = { type: "spring", stiffness: 380, damping: 40, mass: 0.9 } as const
 
-/** Opens and closes by height as well as opacity, so whatever sits below it glides along instead of jumping. */
+/**
+ * Fades and settles into place. Height is not animated, because that re-lays out the page on every frame; the rows below
+ * still glide, since each row animates its own position.
+ */
 function Reveal({ children }: { children: ReactNode }) {
   return (
     <m.div
-      initial={{ height: 0, opacity: 0 }}
-      animate={{ height: "auto", opacity: 1, transition: { height: { duration: 0.46, ease: EASE }, opacity: { duration: 0.32, delay: 0.1 } } }}
-      exit={{ height: 0, opacity: 0, transition: { height: { duration: 0.3, ease: EASE }, opacity: { duration: 0.16 } } }}
-      className="overflow-hidden"
+      initial={{ opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0, transition: { duration: 0.28, ease: EASE } }}
+      exit={{ opacity: 0, y: -6, transition: { duration: 0.16 } }}
     >
       {children}
     </m.div>
@@ -2807,7 +2817,8 @@ function joinList(items: string[], word: "and" | "or") {
 /** What a card really runs, in the picker's own words: a language finds repos written in it, anything else finds issues that mention it. */
 function startDesc(picks: string[]) {
   const langs = picks.filter((p) => findLanguageOption(p)?.category === "Programming Languages")
-  const tools = picks.filter((p) => !langs.includes(p))
+  const langSet = new Set(langs)
+  const tools = picks.filter((p) => !langSet.has(p))
   const where = langs.length ? `in ${joinList(langs, "and")} repos` : ""
   const what = tools.length ? `${langs.length ? "plus issues " : ""}that mention ${joinList(tools, "or")}` : ""
   return `Good first issues ${where}${where && what ? ", " : ""}${what}.`
@@ -2929,32 +2940,6 @@ function StartingPoints({ onRun }: { onRun: (t: Template) => void }) {
   )
 }
 
-/** True once an element has been scrolled into view (and stays true), so a section can play its entrance when it is first seen. */
-function useInView<T extends Element>() {
-  const ref = useRef<T | null>(null)
-  const [seen, setSeen] = useState(false)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    if (typeof IntersectionObserver === "undefined") {
-      queueMicrotask(() => setSeen(true))
-      return
-    }
-    const watcher = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setSeen(true)
-          watcher.disconnect()
-        }
-      },
-      { threshold: 0.15 }
-    )
-    watcher.observe(el)
-    return () => watcher.disconnect()
-  }, [])
-  return [ref, seen] as const
-}
-
 const HOW_STEPS = [
   { icon: Layers, title: "Pick your stacks", text: "A language finds repos written in it. A framework or tool finds issues that mention it. Every stack is its own GitHub search and the results are dealt out in turn, so a busy stack can't crowd out the others. An issue belongs to one stack, so two languages never mean one repo that uses both. Use the stack chips above the results to look at one stack at a time." },
   { icon: Gauge, title: "Choose how hard", text: "Difficulty is a real GitHub label on the issue, so nothing is guessed. Easy, Medium, Hard and Extreme each look for a set of common label names, such as good first issue, intermediate, advanced and expert. Change it any time in the filters." },
@@ -2964,8 +2949,7 @@ const HOW_STEPS = [
 
 /** What a search does, step by step. The chips are live: the first row is your own stack, the second marks your own level. */
 function HowItWorks({ picks, difficulty }: { picks: string[]; difficulty: Difficulty }) {
-  const [ref, seen] = useInView<HTMLOListElement>()
-  const chip = cn(CHIP_SOFT, "font-mono text-[11.5px]")
+  const chip = cn(CHIP_SOFT, "font-mono text-[12px]")
   const tags = [
     <>
       {picks.slice(0, 3).map((p) => (
@@ -3015,13 +2999,9 @@ function HowItWorks({ picks, difficulty }: { picks: string[]; difficulty: Diffic
       <SectionTitle as="h3">
         <span id="hunt-how">How a search works</span>
       </SectionTitle>
-      <ol ref={ref} className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.06] md:grid-cols-2 xl:grid-cols-4">
+      <ol className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.06] md:grid-cols-2 xl:grid-cols-4">
         {HOW_STEPS.map((s, i) => (
-          <li
-            key={s.title}
-            className={cn("flex flex-col gap-3.5 bg-[#0b0b0b] p-4 transition-colors duration-300 hover:bg-[#0e0e0e] sm:p-5", seen ? "hunt-rise" : "opacity-0")}
-            style={cssVars({ "--d": `${i * 110}ms` })}
-          >
+          <li key={s.title} className="flex flex-col gap-3.5 bg-[#0b0b0b] p-4 transition-colors duration-300 hover:bg-[#0e0e0e] sm:p-5">
             <div className="flex items-center justify-between gap-3">
               <IconTile className="h-9 w-9">
                 <s.icon className="h-4 w-4" strokeWidth={2} />
@@ -3082,7 +3062,7 @@ function HeroSearch({
             )}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-neutral-400">Stack</span>
+            <span className="block font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-400">Stack</span>
             <span className="block truncate text-[15px] font-medium text-neutral-100">{picks.length > 0 ? picks.join(", ") : "Choose your stack"}</span>
           </span>
           <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-400 transition-colors group-hover:text-neutral-200" strokeWidth={2} />
@@ -3146,10 +3126,10 @@ function Landing({
 
           <div aria-hidden="true" className="hunt-fade mx-auto hidden w-full md:block">
             <div className="hunt-scope">
-              <span className="hunt-blip" style={cssVars({ "--x": "66%", "--y": "30%", "--d": "0.2s" })} />
-              <span className="hunt-blip" style={cssVars({ "--x": "34%", "--y": "40%", "--d": "1.4s" })} />
-              <span className="hunt-blip" style={cssVars({ "--x": "58%", "--y": "70%", "--d": "2.5s" })} />
-              <span className="hunt-blip" style={cssVars({ "--x": "27%", "--y": "66%", "--d": "3.1s" })} />
+              <span className="hunt-blip" style={cssVars({ "--x": "66%", "--y": "30%" })} />
+              <span className="hunt-blip" style={cssVars({ "--x": "34%", "--y": "40%" })} />
+              <span className="hunt-blip" style={cssVars({ "--x": "58%", "--y": "70%" })} />
+              <span className="hunt-blip" style={cssVars({ "--x": "27%", "--y": "66%" })} />
               <span className="absolute left-1/2 top-1/2 flex h-14 w-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-[#090909] ring-1 ring-white/10">
                 <HuntMark className="h-8 w-8" />
               </span>
@@ -3572,7 +3552,7 @@ function SortMenu({ value, onToggle, onClear, count }: { value: SortBy[]; onTogg
         {SORT_GROUPS.map((g, gi) => (
           <div key={g.label} role="presentation">
             {gi > 0 && <DropdownMenuSeparator className="my-1.5 bg-white/[0.07]" />}
-            <DropdownMenuLabel className="px-2.5 pb-1 pt-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-neutral-400">
+            <DropdownMenuLabel className="px-2.5 pb-1 pt-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-400">
               {g.label}
             </DropdownMenuLabel>
             {g.options.map((o) => {
@@ -4150,10 +4130,10 @@ function LearnView({ id, issue, repoFull, repoUrl, details, onLearn }: { id: Lea
 
       {L.here && (
         <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3.5">
-          <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.12em] text-neutral-400">{L.here.title}</p>
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-400">{L.here.title}</p>
           <ul className="mt-2 space-y-1.5">
             {L.here.lines.map((l, i) => (
-              <li key={i} className={cn("flex items-start gap-2.5 text-neutral-100", text)}>
+              <li key={l.text} className={cn("flex items-start gap-2.5 text-neutral-100", text)}>
                 <span className="mt-[7px] flex">
                   <Dot tone={l.tone} />
                 </span>
@@ -4174,7 +4154,7 @@ function LearnView({ id, issue, repoFull, repoUrl, details, onLearn }: { id: Lea
               <div key={t.term} className={cn("px-3.5 py-3", t.mine && "bg-white/[0.04]")}>
                 <dt className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12.5px] font-semibold text-neutral-100">
                   {t.term}
-                  {t.mine && <span className={cn(CHIP_SOFT, "py-0 text-[10.5px] font-medium")}>{t.mine}</span>}
+                  {t.mine && <span className={cn(CHIP_SOFT, "py-0 text-[11px] font-medium")}>{t.mine}</span>}
                 </dt>
                 <dd className={cn("mt-1 text-neutral-300", text)}>{t.text}</dd>
               </div>
@@ -4372,7 +4352,7 @@ function Stat({ icon: Icon, label, value, hint, href, onLearn }: { icon: LucideI
     <>
       <span className="flex items-center gap-1.5 text-neutral-400">
         <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
-        <span className="truncate font-mono text-[10.5px] font-semibold uppercase tracking-[0.12em]">{label}</span>
+        <span className="truncate font-mono text-[11px] font-semibold uppercase tracking-[0.12em]">{label}</span>
         {onLearn && <InfoIcon aria-hidden="true" className="ml-auto h-3.5 w-3.5 shrink-0" strokeWidth={2} />}
       </span>
       <span className="mt-1 block truncate font-mono text-[17px] font-semibold tabular-nums text-neutral-50">{value}</span>
@@ -4437,7 +4417,7 @@ function IssueBlock({
         </div>
 
         <div className="border-t border-white/[0.06] px-4 py-3.5">
-          <p className="mb-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-neutral-400">What it is about</p>
+          <p className="mb-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-400">What it is about</p>
           {summary ? (
             <p className="text-[13.5px] leading-relaxed text-neutral-200 [overflow-wrap:anywhere]">{summary}</p>
           ) : (
@@ -4542,7 +4522,7 @@ function IssueBlock({
 function CopyRow({ label, value, copied, onCopy }: { label: string; value: string; copied: boolean; onCopy: () => void }) {
   return (
     <div className="flex items-start gap-2 rounded-lg border border-white/[0.08] bg-black/30 py-1.5 pl-3 pr-1.5">
-      <span className="w-12 shrink-0 pt-3 font-mono text-[10.5px] font-semibold uppercase tracking-wider text-neutral-400">{label}</span>
+      <span className="w-12 shrink-0 pt-3 font-mono text-[11px] font-semibold uppercase tracking-wider text-neutral-400">{label}</span>
       <code className="min-w-0 flex-1 py-[11px] font-mono text-[12.5px] leading-snug text-neutral-200 [overflow-wrap:anywhere]">{value}</code>
       <button
         type="button"
@@ -4578,7 +4558,7 @@ function ClaimBlock({ issue }: { issue: Issue }) {
     <DetailBlock title="How to claim the bounty" delay={30}>
       <ol className="space-y-2.5">
         {guide.steps.map((step, i) => (
-          <li key={i} className="flex gap-3 text-[13px] leading-snug text-neutral-300">
+          <li key={step} className="flex gap-3 text-[13px] leading-snug text-neutral-300">
             <span aria-hidden="true" className="w-4 shrink-0 pt-px text-right font-mono text-[12px] tabular-nums text-neutral-400">
               {i + 1}
             </span>
@@ -6153,8 +6133,6 @@ function HuntClient() {
           <style>{HUNT_CSS}</style>
 
           <Navbar />
-          {/* The navbar is fixed, so the app shell starts below it. */}
-          <div aria-hidden="true" className="h-[var(--os-nav,0px)] shrink-0" />
 
           <div className="flex min-h-0 flex-1 overflow-hidden">
             {/* Desktop sidebar */}
