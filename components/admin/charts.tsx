@@ -1,10 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, XAxis, YAxis } from "recharts";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, Minus, Table2, TriangleAlert, X } from "lucide-react";
 import { RANGE_META, type BillingSection, type RangeKey, type StatsBucket, type StatsResponse, type UsageSection } from "@/components/lib/admin/contract";
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/admin/ui/chart";
+import { ChartContainer, ChartTooltipContent, type ChartConfig } from "@/components/admin/ui/chart";
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from "@/components/admin/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/admin/ui/tabs";
 import { Button, Chip, Panel, PanelBody, Skeleton } from "./kit";
@@ -30,34 +29,56 @@ const TICK = { fontSize: 11, fill: "var(--osa-ink-3)" } as const;
  * Change versus the previous window. Pass `vs` ("prior 7 days") and the comparison is written out next to it,
  * because a change with no reference says nothing. Nothing moved from zero to zero: that is said in words, not as a "0%" chip.
  */
-export function Delta({ current, previous, vs, className, goodWhen = "up" }: { current: number; previous: number; vs?: string; className?: string; goodWhen?: "up" | "down" | "none" }) {
-  const change = changePct(current, previous);
-  const diff = current - previous;
-  // Nothing moved: say so in words. A "0%" chip would be noise.
-  if (diff === 0) return <span className={cx("osa-faint text-[12px]", className)}>{vs ? `No change vs ${vs}` : "No change"}</span>;
+type DeltaPresentation =
+  | { kind: "unchanged"; message: string }
+  | {
+      kind: "changed"
+      flat: boolean
+      Icon: typeof Minus | typeof ArrowUpRight | typeof ArrowDownRight
+      direction: string
+      text: string
+      tone: "mute" | "good" | "serious"
+      vs?: string
+    }
 
-  // From zero a percentage does not exist: show the plain difference instead.
-  const flat = change !== null && Math.abs(change) < 0.5;
-  const up = diff > 0;
-  const good = goodWhen === "none" || flat ? null : goodWhen === "up" ? up : !up;
-  const Icon = flat ? Minus : up ? ArrowUpRight : ArrowDownRight;
-  const direction = flat ? "barely changed" : up ? "up" : "down";
-  const text = change === null ? signed(diff) : `${up ? "+" : "−"}${pct(Math.abs(change), Math.abs(change) < 10 ? 1 : 0)}`;
+function getDeltaPresentation(current: number, previous: number, vs: string | undefined, goodWhen: "up" | "down" | "none"): DeltaPresentation {
+  const change = changePct(current, previous)
+  const diff = current - previous
+  if (diff === 0) return { kind: "unchanged", message: vs ? `No change vs ${vs}` : "No change" }
+
+  const flat = change !== null && Math.abs(change) < 0.5
+  const up = diff > 0
+  const good = goodWhen === "none" || flat ? null : goodWhen === "up" ? up : !up
+  const Icon = flat ? Minus : up ? ArrowUpRight : ArrowDownRight
+  const direction = flat ? "barely changed" : up ? "up" : "down"
+  const text = change === null ? signed(diff) : `${up ? "+" : "−"}${pct(Math.abs(change), Math.abs(change) < 10 ? 1 : 0)}`
+  const tone = flat || good === null ? "mute" : good ? "good" : "serious"
+  return { kind: "changed", flat, Icon, direction, text, tone, vs }
+}
+
+export function Delta({ current, previous, vs, className, goodWhen = "up" }: { current: number; previous: number; vs?: string; className?: string; goodWhen?: "up" | "down" | "none" }) {
+  const presentation = getDeltaPresentation(current, previous, vs, goodWhen)
+  if (presentation.kind === "unchanged") {
+    return <span className={cx("osa-faint text-[12px]", className)}>{presentation.message}</span>
+  }
+
+  const Icon = presentation.Icon
   const chip = (
-    <Chip tone={flat || good === null ? "mute" : good ? "good" : "serious"} icon={Icon} className={cx("osa-delta", className)}>
-      <span className="osa-num">{text}</span>
-      <span className="sr-only">{vs ? direction : `${direction} versus the previous period`}</span>
+    <Chip tone={presentation.tone} icon={Icon} className={cx("osa-delta", className)}>
+      <span className="osa-num">{presentation.text}</span>
+      <span className="sr-only">{presentation.vs ? presentation.direction : `${presentation.direction} versus the previous period`}</span>
     </Chip>
-  );
-  if (!vs) return chip;
+  )
+  if (!presentation.vs) return chip
   return (
     <>
       {chip}
-      <span className="osa-vs osa-faint text-[12px]">vs {vs}</span>
+      <span className="osa-vs osa-faint text-[12px]">vs {presentation.vs}</span>
     </>
-  );
+  )
 }
 
+/* ── Sparkline ─
 /* ── Sparkline ──────────────────────────────────────────────────────────── */
 
 /** Monotone cubic through the points (no overshoot below the data), as an SVG path. */
@@ -278,19 +299,21 @@ function GrowthPlot({ measure, stats, stale }: { measure: Measure; stats: StatsR
         aria-label={`${meta.label} per ${RANGE_META[range].unit}, last ${RANGE_META[range].long}: ${measureSummary(measure, stats)}. The Table button shows the same numbers.`}
         initialDimension={{ width: 640, height: 270 }}
       >
-        <AreaChart data={data} margin={{ top: 14, right: 14, bottom: 0, left: 0 }}>
-          <defs>
-            <linearGradient id={`${gid}-fill`} x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor="var(--color-v)" stopOpacity={0.3} />
-              <stop offset="100%" stopColor="var(--color-v)" stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid stroke={GRID} strokeDasharray="3 4" vertical={false} />
-          <XAxis dataKey="t" tickFormatter={(t: number) => axisLabel(t, range)} tickLine={false} axisLine={{ stroke: GRID }} tick={TICK} tickMargin={8} ticks={xTicks(data, compactScreen)} interval={0} />
-          <YAxis width={compactScreen ? 30 : 40} tickLine={false} axisLine={false} tick={TICK} allowDecimals={false} ticks={yTicks} domain={[0, yTicks[yTicks.length - 1]!]} interval={0} tickFormatter={(v: number) => compact(v)} />
-          <ChartTooltip cursor={{ stroke: "var(--osa-ink-3)", strokeDasharray: "3 3" }} content={<ChartTooltipContent indicator="dot" labelFormatter={tooltipTitle(range)} />} isAnimationActive={false} />
-          <Area dataKey="v" type="monotone" stroke="var(--color-v)" strokeWidth={2} fill={`url(#${gid}-fill)`} dot={endDot(data.length, meta.hue)} activeDot={{ r: 4.5, fill: meta.hue, stroke: "var(--osa-panel)", strokeWidth: 2 }} isAnimationActive={false} />
-        </AreaChart>
+        {(Recharts) => (
+          <Recharts.AreaChart data={data} margin={{ top: 14, right: 14, bottom: 0, left: 0 }}>
+            <defs>
+              <linearGradient id={`${gid}-fill`} x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor="var(--color-v)" stopOpacity={0.3} />
+                <stop offset="100%" stopColor="var(--color-v)" stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <Recharts.CartesianGrid stroke={GRID} strokeDasharray="3 4" vertical={false} />
+            <Recharts.XAxis dataKey="t" tickFormatter={(t: number) => axisLabel(t, range)} tickLine={false} axisLine={{ stroke: GRID }} tick={TICK} tickMargin={8} ticks={xTicks(data, compactScreen)} interval={0} />
+            <Recharts.YAxis width={compactScreen ? 30 : 40} tickLine={false} axisLine={false} tick={TICK} allowDecimals={false} ticks={yTicks} domain={[0, yTicks[yTicks.length - 1]!]} interval={0} tickFormatter={(v: number) => compact(v)} />
+            <Recharts.Tooltip cursor={{ stroke: "var(--osa-ink-3)", strokeDasharray: "3 3" }} content={<ChartTooltipContent indicator="dot" labelFormatter={tooltipTitle(range)} />} isAnimationActive={false} />
+            <Recharts.Area dataKey="v" type="monotone" stroke="var(--color-v)" strokeWidth={2} fill={`url(#${gid}-fill)`} dot={endDot(data.length, meta.hue)} activeDot={{ r: 4.5, fill: meta.hue, stroke: "var(--osa-panel)", strokeWidth: 2 }} isAnimationActive={false} />
+          </Recharts.AreaChart>
+        )}
       </ChartContainer>
       {quiet ? (
         <p className="osa-faint pointer-events-none absolute inset-x-0 top-[40%] text-center text-[13px]">{meta.empty}</p>
@@ -406,105 +429,134 @@ export function UsageChart({ usage, range, stale, onOpenLlm, providerLabels, cla
   );
 }
 
-function UsageBody({ usage, range, stale, table, setTable, providerLabels, onOpenLlm }: { usage: Extract<UsageSection, { available: true }>; range: RangeKey; stale: boolean; table: boolean; setTable: (v: boolean) => void; providerLabels?: ReadonlyMap<string, string>; onOpenLlm?: () => void }) {
-  const gid = React.useId().replace(/:/g, "");
-  const compactScreen = useMediaQuery("(max-width: 639px)", false);
-  const calls = usage.totals.github + usage.totals.llm;
-  const yTicks = niceTicks(Math.max(0, ...usage.buckets.map((b) => b.llm + b.github)));
-  const config: ChartConfig = { github: { label: "GitHub", color: "var(--osa-github)" }, llm: { label: "LLM", color: "var(--osa-llm)" } };
-  const errorRate = calls > 0 ? (usage.totals.errors / calls) * 100 : 0;
+function UsageChartPlot({ usage, range, stale, calls }: {
+  usage: Extract<UsageSection, { available: true }>
+  range: RangeKey
+  stale: boolean
+  calls: number
+}) {
+  const gid = React.useId().replace(/:/g, "")
+  const compactScreen = useMediaQuery("(max-width: 639px)", false)
+  const yTicks = niceTicks(Math.max(0, ...usage.buckets.map((b) => b.llm + b.github)))
+  const config: ChartConfig = { github: { label: "GitHub", color: "var(--osa-github)" }, llm: { label: "LLM", color: "var(--osa-llm)" } }
+
+  if (calls === 0) {
+    return (
+      <div className="grid min-h-[200px] flex-1 place-items-center">
+        <p className="osa-muted text-[13px]">No API calls in this period</p>
+      </div>
+    )
+  }
 
   return (
-    <>
-      {/* flex-1: beside the provider list this card is stretched to the same height, and the chart takes the slack. */}
-      <PanelBody className="pb-3 pt-4 sm:pb-4">
-        {calls === 0 ? (
-          <div className="grid min-h-[200px] flex-1 place-items-center">
-            <p className="osa-muted text-[13px]">No API calls in this period</p>
-          </div>
-        ) : (
-          <div className={cx("min-h-[220px] flex-1 transition-opacity", stale && "opacity-50")}>
-            <ChartContainer
-              config={config}
-              className="osa-chart aspect-auto h-full min-h-[220px] w-full justify-start"
-              role="img"
-              aria-label={`API calls per ${RANGE_META[range].unit}: ${num(usage.totals.llm)} LLM and ${num(usage.totals.github)} GitHub. The Table button shows the same numbers.`}
-              initialDimension={{ width: 560, height: 240 }}
-            >
-              <BarChart data={usage.buckets} margin={{ top: 14, right: 14, bottom: 0, left: 0 }} barCategoryGap={usage.buckets.length > 14 ? "18%" : "30%"}>
-                <defs>
-                  <linearGradient id={`${gid}-github`} x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="var(--color-github)" stopOpacity={0.95} />
-                    <stop offset="100%" stopColor="var(--color-github)" stopOpacity={0.55} />
-                  </linearGradient>
-                  <linearGradient id={`${gid}-llm`} x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="var(--color-llm)" stopOpacity={1} />
-                    <stop offset="100%" stopColor="var(--color-llm)" stopOpacity={0.6} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid stroke={GRID} strokeDasharray="3 4" vertical={false} />
-                <XAxis dataKey="t" tickFormatter={(t: number) => axisLabel(t, range)} tickLine={false} axisLine={{ stroke: GRID }} tick={TICK} tickMargin={8} ticks={xTicks(usage.buckets, compactScreen)} interval={0} />
-                <YAxis width={compactScreen ? 30 : 40} tickLine={false} axisLine={false} tick={TICK} allowDecimals={false} ticks={yTicks} domain={[0, yTicks[yTicks.length - 1]!]} interval={0} tickFormatter={(v: number) => compact(v)} />
-                <ChartTooltip cursor={{ fill: "rgba(255,255,255,0.05)" }} content={<ChartTooltipContent indicator="dot" labelFormatter={tooltipTitle(range)} />} isAnimationActive={false} />
-                <Bar dataKey="github" stackId="calls" fill={`url(#${gid}-github)`} isAnimationActive={false} />
-                <Bar dataKey="llm" stackId="calls" fill={`url(#${gid}-llm)`} radius={[6, 6, 0, 0]} isAnimationActive={false} />
-              </BarChart>
-            </ChartContainer>
-          </div>
+    <div className={cx("min-h-[220px] flex-1 transition-opacity", stale && "opacity-50")}>
+      <ChartContainer
+        config={config}
+        className="osa-chart aspect-auto h-full min-h-[220px] w-full justify-start"
+        role="img"
+        aria-label={`API calls per ${RANGE_META[range].unit}: ${num(usage.totals.llm)} LLM and ${num(usage.totals.github)} GitHub. The Table button shows the same numbers.`}
+        initialDimension={{ width: 560, height: 240 }}
+      >
+        {(Recharts) => (
+          <Recharts.BarChart data={usage.buckets} margin={{ top: 14, right: 14, bottom: 0, left: 0 }} barCategoryGap={usage.buckets.length > 14 ? "18%" : "30%"}>
+            <defs>
+              <linearGradient id={`${gid}-github`} x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor="var(--color-github)" stopOpacity={0.95} />
+                <stop offset="100%" stopColor="var(--color-github)" stopOpacity={0.55} />
+              </linearGradient>
+              <linearGradient id={`${gid}-llm`} x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor="var(--color-llm)" stopOpacity={1} />
+                <stop offset="100%" stopColor="var(--color-llm)" stopOpacity={0.6} />
+              </linearGradient>
+            </defs>
+            <Recharts.CartesianGrid stroke={GRID} strokeDasharray="3 4" vertical={false} />
+            <Recharts.XAxis dataKey="t" tickFormatter={(t: number) => axisLabel(t, range)} tickLine={false} axisLine={{ stroke: GRID }} tick={TICK} tickMargin={8} ticks={xTicks(usage.buckets, compactScreen)} interval={0} />
+            <Recharts.YAxis width={compactScreen ? 30 : 40} tickLine={false} axisLine={false} tick={TICK} allowDecimals={false} ticks={yTicks} domain={[0, yTicks[yTicks.length - 1]!]} interval={0} tickFormatter={(v: number) => compact(v)} />
+            <Recharts.Tooltip cursor={{ fill: "rgba(255,255,255,0.05)" }} content={<ChartTooltipContent indicator="dot" labelFormatter={tooltipTitle(range)} />} isAnimationActive={false} />
+            <Recharts.Bar dataKey="github" stackId="calls" fill={`url(#${gid}-github)`} isAnimationActive={false} />
+            <Recharts.Bar dataKey="llm" stackId="calls" fill={`url(#${gid}-llm)`} radius={[6, 6, 0, 0]} isAnimationActive={false} />
+          </Recharts.BarChart>
         )}
+      </ChartContainer>
+    </div>
+  )
+}
 
-        {usage.models.length > 0 || usage.totals.errors > 0 ? (
-          <ul className="mt-4 flex flex-wrap items-center justify-center gap-2" aria-label="Most used providers">
-            {usage.models.slice(0, 8).map((m) => (
-              <li key={`${m.service}:${m.name}:${m.model ?? ""}`} className="max-w-full">
-                <Chip tone="neutral" className="h-7 max-w-full gap-2 border-[color:var(--osa-line)] bg-[color:rgba(255,255,255,0.03)] px-2.5 text-[13px] text-[color:var(--osa-ink-2)]" title={m.model ? `${m.name} / ${m.model}` : m.name}>
-                  <span className="osa-swatch" style={{ "--swatch": m.service === "github" ? "var(--osa-github)" : "var(--osa-llm)" } as React.CSSProperties} />
-                  <span className="osa-truncate">
-                    {providerLabels?.get(m.name.toUpperCase()) ?? m.name}
-                    {m.model ? <span className="osa-faint"> / {m.model}</span> : null}
-                  </span>
-                  <span className="osa-num flex-none text-[color:var(--osa-ink)]">{num(m.calls)}</span>
-                </Chip>
-              </li>
-            ))}
-            {usage.totals.errors > 0 ? (
-              <li>
-                <Chip tone={errorRate >= 10 ? "bad" : "warn"} icon={TriangleAlert} className="h-7 px-2.5 text-[13px]" title={`${pct(errorRate, errorRate < 10 ? 1 : 0)} of calls failed`}>
-                  Failed <span className="osa-num">{num(usage.totals.errors)}</span>
-                </Chip>
-              </li>
-            ) : null}
-          </ul>
-        ) : null}
+function UsageProviderSummary({ usage, providerLabels, errorRate }: {
+  usage: Extract<UsageSection, { available: true }>
+  providerLabels?: ReadonlyMap<string, string>
+  errorRate: number
+}) {
+  if (usage.models.length === 0 && usage.totals.errors === 0) return null
+  return (
+    <ul className="mt-4 flex flex-wrap items-center justify-center gap-2" aria-label="Most used providers">
+      {usage.models.slice(0, 8).map((model) => (
+        <li key={`${model.service}:${model.name}:${model.model ?? ""}`} className="max-w-full">
+          <Chip tone="neutral" className="h-7 max-w-full gap-2 border-[color:var(--osa-line)] bg-[color:rgba(255,255,255,0.03)] px-2.5 text-[13px] text-[color:var(--osa-ink-2)]" title={model.model ? `${model.name} / ${model.model}` : model.name}>
+            <span className="osa-swatch" style={{ "--swatch": model.service === "github" ? "var(--osa-github)" : "var(--osa-llm)" } as React.CSSProperties} />
+            <span className="osa-truncate">
+              {providerLabels?.get(model.name.toUpperCase()) ?? model.name}
+              {model.model ? <span className="osa-faint"> / {model.model}</span> : null}
+            </span>
+            <span className="osa-num flex-none text-[color:var(--osa-ink)]">{num(model.calls)}</span>
+          </Chip>
+        </li>
+      ))}
+      {usage.totals.errors > 0 ? (
+        <li>
+          <Chip tone={errorRate >= 10 ? "bad" : "warn"} icon={TriangleAlert} className="h-7 px-2.5 text-[13px]" title={`${pct(errorRate, errorRate < 10 ? 1 : 0)} of calls failed`}>
+            Failed <span className="osa-num">{num(usage.totals.errors)}</span>
+          </Chip>
+        </li>
+      ) : null}
+    </ul>
+  )
+}
+
+function UsageFooterNote({ usage, calls, stale, onOpenLlm }: {
+  usage: Extract<UsageSection, { available: true }>
+  calls: number
+  stale: boolean
+  onOpenLlm?: () => void
+}) {
+  if (stale) return <>Updating…</>
+  const delta = calls - usage.previous.llm - usage.previous.github
+  return (
+    <>
+      {delta === 0 ? "No change" : signed(delta)} vs the period before
+      {onOpenLlm ? (
+        <>
+          {" · "}
+          <button type="button" className="osa-link" onClick={onOpenLlm}>
+            LLM page
+            <ArrowRight className="ml-0.5 size-3.5" aria-hidden />
+          </button>
+        </>
+      ) : null}
+    </>
+  )
+}
+
+function UsageBody({ usage, range, stale, table, setTable, providerLabels, onOpenLlm }: { usage: Extract<UsageSection, { available: true }>; range: RangeKey; stale: boolean; table: boolean; setTable: (v: boolean) => void; providerLabels?: ReadonlyMap<string, string>; onOpenLlm?: () => void }) {
+  const calls = usage.totals.github + usage.totals.llm
+  const errorRate = calls > 0 ? (usage.totals.errors / calls) * 100 : 0
+  return (
+    <>
+      <PanelBody className="pb-3 pt-4 sm:pb-4">
+        <UsageChartPlot usage={usage} range={range} stale={stale} calls={calls} />
+        <UsageProviderSummary usage={usage} providerLabels={providerLabels} errorRate={errorRate} />
       </PanelBody>
-
       <CardFooter
-        note={
-          stale ? (
-            "Updating…"
-          ) : (
-            <>
-              {calls - usage.previous.llm - usage.previous.github === 0 ? "No change" : signed(calls - usage.previous.llm - usage.previous.github)} vs the period before
-              {onOpenLlm ? (
-                <>
-                  {" · "}
-                  <button type="button" className="osa-link" onClick={onOpenLlm}>
-                    LLM page
-                    <ArrowRight className="ml-0.5 size-3.5" aria-hidden />
-                  </button>
-                </>
-              ) : null}
-            </>
-          )
-        }
+        note={<UsageFooterNote usage={usage} calls={calls} stale={stale} onOpenLlm={onOpenLlm} />}
         table={table}
         onTable={() => setTable(!table)}
       />
-      {table ? <TableTwin caption="API calls per period" columns={["Period", "LLM", "GitHub", "Failed"]} rows={[...usage.buckets].reverse().map((b) => [bucketLabel(b.t, range), b.llm, b.github, b.errors])} /> : null}
+      {table ? <TableTwin caption="API calls per period" columns={["Period", "LLM", "GitHub", "Failed"]} rows={[...usage.buckets].reverse().map((bucket) => [bucketLabel(bucket.t, range), bucket.llm, bucket.github, bucket.errors])} /> : null}
     </>
-  );
+  )
 }
 
+/* ── Plans: a donut of paid accounts by plan ─
 /* ── Plans: a donut of paid accounts by plan ────────────────────────────── */
 
 const PLAN_COLORS = ["var(--osa-plan-1)", "var(--osa-plan-2)", "var(--osa-plan-3)", "var(--osa-plan-4)", "var(--osa-plan-5)"] as const;
@@ -545,14 +597,16 @@ function PlansBody({ billing }: { billing: Extract<BillingSection, { available: 
     <>
       <div className="relative mx-auto w-full max-w-[220px]">
         <ChartContainer config={config} className="aspect-square w-full justify-center" role="img" aria-label={`${num(billing.totals.paid)} paid accounts across ${billing.plans.length} plans, ${pct(billing.totals.conversionPct, 1)} of all accounts`} initialDimension={{ width: 220, height: 220 }}>
-          <PieChart>
-            <ChartTooltip content={<ChartTooltipContent hideLabel nameKey="name" />} isAnimationActive={false} />
-            <Pie data={data} dataKey="users" nameKey="name" innerRadius="68%" outerRadius="96%" paddingAngle={data.length > 1 ? 2 : 0} stroke="none" isAnimationActive={false}>
-              {data.map((d) => (
-                <Cell key={d.key} fill={`var(--color-${d.key})`} />
-              ))}
-            </Pie>
-          </PieChart>
+          {(Recharts) => (
+            <Recharts.PieChart>
+              <Recharts.Tooltip content={<ChartTooltipContent hideLabel nameKey="name" />} isAnimationActive={false} />
+              <Recharts.Pie data={data} dataKey="users" nameKey="name" innerRadius="68%" outerRadius="96%" paddingAngle={data.length > 1 ? 2 : 0} stroke="none" isAnimationActive={false}>
+                {data.map((d) => (
+                  <Recharts.Cell key={d.key} fill={`var(--color-${d.key})`} />
+                ))}
+              </Recharts.Pie>
+            </Recharts.PieChart>
+          )}
         </ChartContainer>
         <div className="pointer-events-none absolute inset-0 grid place-content-center text-center" aria-hidden>
           <span className="osa-num text-[26px] font-semibold leading-none tracking-[-0.03em]">{pct(billing.totals.conversionPct, 1)}</span>

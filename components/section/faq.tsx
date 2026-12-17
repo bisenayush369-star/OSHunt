@@ -81,7 +81,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { CSSProperties, KeyboardEvent, ReactNode, RefObject } from 'react';
+import type { CSSProperties, Dispatch, KeyboardEvent, ReactNode, RefObject, SetStateAction } from 'react';
 import Link from 'next/link';
 import {
   ArrowUp,
@@ -427,12 +427,368 @@ function ResultCount({ n }: { n: number }) {
   );
 }
 
+/* ── page behaviour ── */
+
+/** "/" focuses the search, like the docs sites people already know. */
+function useSearchShortcut(inputRef: RefObject<HTMLInputElement | null>) {
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      e.preventDefault();
+      inputRef.current?.focus();
+      inputRef.current?.select();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [inputRef]);
+}
+
+/** Deep links: /faq#github-connect opens that answer and scrolls to it. */
+function useHashDeepLink(
+  setCategory: Dispatch<SetStateAction<string>>,
+  setQuery: Dispatch<SetStateAction<string>>,
+  setOpenIds: Dispatch<SetStateAction<string[]>>
+) {
+  useEffect(() => {
+    let scrollTimer: number | undefined;
+
+    const openFromHash = () => {
+      let id: string
+      try {
+        id = decodeURIComponent(window.location.hash.slice(1));
+      } catch {
+        return;
+      }
+      if (!id || !FAQS.some((f) => f.id === id)) return;
+      setCategory('all');
+      setQuery('');
+      setOpenIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+      const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (scrollTimer) window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(() => {
+        document.getElementById(id)?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
+      }, 220);
+    };
+
+    openFromHash();
+    window.addEventListener('hashchange', openFromHash);
+    return () => {
+      if (scrollTimer) window.clearTimeout(scrollTimer);
+      window.removeEventListener('hashchange', openFromHash);
+    };
+  }, [setCategory, setQuery, setOpenIds]);
+}
+
+/* ── page sections ── */
+
+/** The headline and the search field. */
+function FaqHero({
+  query,
+  onQueryChange,
+  inputRef,
+  fieldRef,
+}: {
+  query: string;
+  onQueryChange: (value: string) => void;
+  inputRef: RefObject<HTMLInputElement | null>;
+  fieldRef: RefObject<HTMLElement | null>;
+}) {
+  function onSearchKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Escape' && query) {
+      e.preventDefault();
+      onQueryChange('');
+    }
+  }
+
+  return (
+    <header className="lg-hero">
+      <div className="lg-hero-in">
+        <Badge variant="outline" className="lg-pill lg-wipe" style={delay(0)}>
+          <CircleHelp aria-hidden="true" />
+          FAQ
+        </Badge>
+
+        <h1 className="lg-h1">
+          <span className="lg-h1-a lg-blur" style={delay(70)}>
+            Got questions?
+          </span>{' '}
+          <span className="lg-h1-b lg-blur" style={delay(160)}>
+            We&apos;ve got answers.
+          </span>
+        </h1>
+
+        <p className="lg-lead lg-rise" style={delay(250)}>
+          Everything you need to know about finding your next open source contribution.
+        </p>
+
+        <search ref={fieldRef} className="lg-search lg-rise" style={delay(330)}>
+          <label htmlFor="faq-search" className="lg-sr-only">
+            Search questions
+          </label>
+          <Search className="lg-search-icon" aria-hidden="true" />
+          <Input
+            id="faq-search"
+            ref={inputRef}
+            type="search"
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+            onKeyDown={onSearchKeyDown}
+            placeholder="Search questions…"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            enterKeyHint="search"
+            className="lg-search-input"
+          />
+          <div className="lg-search-end">
+            {query ? (
+              <button
+                type="button"
+                className="lg-clear"
+                aria-label="Clear search"
+                onClick={() => {
+                  onQueryChange('');
+                  inputRef.current?.focus();
+                }}
+              >
+                <X aria-hidden="true" />
+              </button>
+            ) : (
+              <kbd className="lg-kbd" aria-hidden="true">
+                /
+              </kbd>
+            )}
+          </div>
+        </search>
+      </div>
+    </header>
+  );
+}
+
+/** What the list says when nothing matches, with the way out that fits: widen the topic, clear the search, or ask us. */
+function FaqEmptyState({
+  query,
+  topic,
+  elsewhere,
+  onShowAllTopics,
+  onClear,
+}: {
+  query: string;
+  /** Label of the topic the search is narrowed to, or null when it covers every topic. */
+  topic: string | null;
+  /** How many questions match the search in the other topics. */
+  elsewhere: number;
+  onShowAllTopics: () => void;
+  onClear: () => void;
+}) {
+  return (
+    <div className="lg-state" role="status">
+      <span className="lg-state-icon" aria-hidden="true">
+        <Search />
+      </span>
+      <h2 className="lg-state-title">
+        No questions match &ldquo;{query}&rdquo;
+        {topic !== null ? ` in ${topic}` : ''}
+      </h2>
+      <p className="lg-state-text">
+        Try fewer or different words — or ask us directly and we&apos;ll point you to the answer.
+      </p>
+      <div className="lg-state-actions">
+        {elsewhere > 0 && (
+          <Button type="button" variant="outline" className="lg-btn lg-btn-line" onClick={onShowAllTopics}>
+            Show {elsewhere} in all topics
+          </Button>
+        )}
+        <Button type="button" variant="outline" className="lg-btn lg-btn-line" onClick={onClear}>
+          Clear search
+        </Button>
+        <Button asChild className="lg-btn lg-btn-lime">
+          <Link href={ROUTES.contact}>
+            <LifeBuoy aria-hidden="true" />
+            Contact us
+          </Link>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** The questions, as an accordion. `query` is only used to highlight why a result surfaced. */
+function FaqList({
+  items,
+  query,
+  openIds,
+  onOpenChange,
+}: {
+  items: FaqItem[];
+  query: string;
+  openIds: string[];
+  onOpenChange: (values: string[]) => void;
+}) {
+  return (
+    <Accordion type="multiple" value={openIds} onValueChange={onOpenChange} className="lg-list">
+      {items.map((item, i) => {
+        const cat = CATEGORIES.find((c) => c.id === item.category) ?? CATEGORIES[0];
+        const Icon = cat.icon;
+        return (
+          <AccordionItem
+            key={item.id}
+            id={item.id}
+            value={item.id}
+            className="lg-faq-item lg-rise"
+            style={delay(Math.min(i, 9) * 28)}
+          >
+            <AccordionTrigger className="lg-faq-trigger">
+              <span className="lg-tile" aria-hidden="true">
+                <Icon />
+              </span>
+              <span className="lg-faq-main">
+                <span className="lg-faq-q">
+                  <Highlight text={item.q} query={query} />
+                </span>
+                <span className="lg-faq-meta">{cat.label}</span>
+              </span>
+            </AccordionTrigger>
+            <AccordionContent className="lg-faq-a">
+              <p>
+                <Highlight text={item.a} query={query} />
+              </p>
+              <div className="lg-faq-foot">
+                <CopyLinkButton id={item.id} />
+              </div>
+            </AccordionContent>
+          </AccordionItem>
+        );
+      })}
+    </Accordion>
+  );
+}
+
+/** The “Still stuck on something?” banner under the questions. */
+function FaqStillStuck() {
+  return (
+    <aside className="lg-compose lg-compose--faq" aria-labelledby="lg-compose-title">
+      <div className="lg-compose-bar">
+        <span className="lg-compose-title" id="lg-compose-title">
+          <LifeBuoy aria-hidden="true" />
+          Still stuck on something?
+        </span>
+      </div>
+      <div className="lg-compose-body">
+        We&apos;re a small team, so questions come straight to us — no ticket queue in between.
+      </div>
+      <div className="lg-compose-foot">
+        <span />
+        <div className="lg-compose-actions">
+          <Button asChild variant="outline" className="lg-btn lg-btn-line">
+            <a href={`mailto:${SITE.emails.hello}`}>
+              <Mail aria-hidden="true" />
+              {SITE.emails.hello}
+            </a>
+          </Button>
+          <Button asChild className="lg-btn lg-btn-lime">
+            <Link href={ROUTES.contact}>
+              <LifeBuoy aria-hidden="true" />
+              Contact us
+            </Link>
+          </Button>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+/* ── sidebar and toolbar contents ── */
+
+/** The sidebar / sheet body: pick a topic, or open every answer. */
+function FaqPanel({
+  category,
+  onCategory,
+  allOpen,
+  onToggleAll,
+}: {
+  category: string;
+  onCategory: (id: string) => void;
+  allOpen: boolean;
+  onToggleAll: (on: boolean) => void;
+}) {
+  return (
+    <>
+      <div className="lg-group">
+        <Caption aside={<span className="lg-count">{CATEGORIES.length}</span>}>Topics</Caption>
+        <TopicList value={category} onChange={onCategory} />
+      </div>
+      <div className="lg-group">
+        <Caption>View</Caption>
+        <ToggleRow
+          checked={allOpen}
+          onChange={onToggleAll}
+          label="Open all answers"
+          description="Expand every answer on the page"
+        />
+      </div>
+    </>
+  );
+}
+
+/** Pinned to the bottom of the sidebar / sheet. */
+function FaqPanelFooter({ canReset, onReset }: { canReset: boolean; onReset: () => void }) {
+  return (
+    <>
+      <Button type="button" variant="outline" className="lg-btn lg-btn-line" onClick={onReset} disabled={!canReset}>
+        <RotateCcw aria-hidden="true" />
+        Reset
+      </Button>
+      <Button asChild className="lg-btn lg-btn-lime">
+        <a href={`mailto:${SITE.emails.hello}`}>
+          <Mail aria-hidden="true" />
+          Email us
+        </a>
+      </Button>
+    </>
+  );
+}
+
+/** The toolbar's summary: how many questions, in which topic, for which search. */
+function FaqSummary({
+  count,
+  category,
+  filtersOn,
+  query,
+}: {
+  count: number;
+  category: FaqCategory;
+  filtersOn: boolean;
+  query: string;
+}) {
+  const TopicIcon = category.icon;
+  return (
+    <div className="lg-chips" role="group" aria-label="Search summary">
+      <ResultCount n={count} />
+      <span className="lg-chips-sep" aria-hidden="true" />
+      <Badge variant="outline" className="lg-chip">
+        <TopicIcon aria-hidden="true" />
+        {filtersOn ? category.label : 'All topics'}
+      </Badge>
+      {query && (
+        <Badge variant="outline" className="lg-chip lg-chip-q" title={query}>
+          <Search aria-hidden="true" />
+          <span>“{query}”</span>
+        </Badge>
+      )}
+    </div>
+  );
+}
+
 /* ── the page ── */
 
 export default function FaqPage() {
   usePageTitle(`FAQ | ${SITE.name}`);
   const inputRef = useRef<HTMLInputElement>(null);
-  const fieldRef = useRef<HTMLDivElement>(null);
+  const fieldRef = useRef<HTMLElement>(null);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [openIds, setOpenIds] = useState<string[]>([]);
@@ -443,7 +799,6 @@ export default function FaqPage() {
   const q = query.trim();
   const qLower = q.toLowerCase();
   const activeCategory = CATEGORIES.find((c) => c.id === category) ?? CATEGORIES[0];
-  const TopicIcon = activeCategory.icon;
 
   const filtered = useMemo(
     () =>
@@ -517,56 +872,13 @@ export default function FaqPage() {
     setCategory('all');
   }
 
-  function onSearchKeyDown(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'Escape' && query) {
-      e.preventDefault();
-      handleQuery('');
-    }
+  function pickTopic(id: string) {
+    setCategory(id);
+    if (id !== 'all') revealResults();
   }
 
-  // "/" focuses the search, like the docs sites people already know.
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      e.preventDefault();
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
-  // Deep links: /faq#github-connect opens that answer and scrolls to it.
-  useEffect(() => {
-    let scrollTimer: number | undefined;
-
-    const openFromHash = () => {
-      let id: string
-      try {
-        id = decodeURIComponent(window.location.hash.slice(1));
-      } catch {
-        return;
-      }
-      if (!id || !FAQS.some((f) => f.id === id)) return;
-      setCategory('all');
-      setQuery('');
-      setOpenIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
-      const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      if (scrollTimer) window.clearTimeout(scrollTimer);
-      scrollTimer = window.setTimeout(() => {
-        document.getElementById(id)?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'center' });
-      }, 220);
-    };
-
-    openFromHash();
-    window.addEventListener('hashchange', openFromHash);
-    return () => {
-      if (scrollTimer) window.clearTimeout(scrollTimer);
-      window.removeEventListener('hashchange', openFromHash);
-    };
-  }, []);
+  useSearchShortcut(inputRef);
+  useHashDeepLink(setCategory, setQuery, setOpenIds);
 
   const count = filtered.length;
   const filtersOn = category !== 'all';
@@ -590,59 +902,9 @@ export default function FaqPage() {
           </>
         ) : undefined,
       }}
-      panel={() => (
-        <>
-          <div className="lg-group">
-            <Caption aside={<span className="lg-count">{CATEGORIES.length}</span>}>Topics</Caption>
-            <TopicList
-              value={category}
-              onChange={(id) => {
-                setCategory(id);
-                if (id !== 'all') revealResults();
-              }}
-            />
-          </div>
-          <div className="lg-group">
-            <Caption>View</Caption>
-            <ToggleRow
-              checked={allOpen}
-              onChange={setAll}
-              label="Open all answers"
-              description="Expand every answer on the page"
-            />
-          </div>
-        </>
-      )}
-      footer={() => (
-        <>
-          <Button type="button" variant="outline" className="lg-btn lg-btn-line" onClick={reset} disabled={!showReset}>
-            <RotateCcw aria-hidden="true" />
-            Reset
-          </Button>
-          <Button asChild className="lg-btn lg-btn-lime">
-            <a href={`mailto:${SITE.emails.hello}`}>
-              <Mail aria-hidden="true" />
-              Email us
-            </a>
-          </Button>
-        </>
-      )}
-      strip={
-        <div className="lg-chips" role="group" aria-label="Search summary">
-          <ResultCount n={count} />
-          <span className="lg-chips-sep" aria-hidden="true" />
-          <Badge variant="outline" className="lg-chip">
-            <TopicIcon aria-hidden="true" />
-            {filtersOn ? activeCategory.label : 'All topics'}
-          </Badge>
-          {q && (
-            <Badge variant="outline" className="lg-chip lg-chip-q" title={q}>
-              <Search aria-hidden="true" />
-              <span>“{q}”</span>
-            </Badge>
-          )}
-        </div>
-      }
+      panel={() => <FaqPanel category={category} onCategory={pickTopic} allOpen={allOpen} onToggleAll={setAll} />}
+      footer={() => <FaqPanelFooter canReset={showReset} onReset={reset} />}
+      strip={<FaqSummary count={count} category={activeCategory} filtersOn={filtersOn} query={q} />}
       tools={
         showReset ? (
           <button type="button" className="lg-clearall" onClick={reset}>
@@ -652,172 +914,26 @@ export default function FaqPage() {
         ) : undefined
       }
     >
-      {/* ───────── hero + search ───────── */}
-      <header className="lg-hero">
-        <div className="lg-hero-in">
-          <Badge variant="outline" className="lg-pill lg-wipe" style={delay(0)}>
-            <CircleHelp aria-hidden="true" />
-            FAQ
-          </Badge>
+      <FaqHero query={query} onQueryChange={handleQuery} inputRef={inputRef} fieldRef={fieldRef} />
 
-          <h1 className="lg-h1">
-            <span className="lg-h1-a lg-blur" style={delay(70)}>
-              Got questions?
-            </span>{' '}
-            <span className="lg-h1-b lg-blur" style={delay(160)}>
-              We&apos;ve got answers.
-            </span>
-          </h1>
-
-          <p className="lg-lead lg-rise" style={delay(250)}>
-            Everything you need to know about finding your next open source contribution.
-          </p>
-
-          <div ref={fieldRef} className="lg-search lg-rise" style={delay(330)} role="search">
-            <label htmlFor="faq-search" className="lg-sr-only">
-              Search questions
-            </label>
-            <Search className="lg-search-icon" aria-hidden="true" />
-            <Input
-              id="faq-search"
-              ref={inputRef}
-              type="search"
-              value={query}
-              onChange={(e) => handleQuery(e.target.value)}
-              onKeyDown={onSearchKeyDown}
-              placeholder="Search questions…"
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              enterKeyHint="search"
-              className="lg-search-input"
-            />
-            <div className="lg-search-end">
-              {query ? (
-                <button
-                  type="button"
-                  className="lg-clear"
-                  aria-label="Clear search"
-                  onClick={() => {
-                    handleQuery('');
-                    inputRef.current?.focus();
-                  }}
-                >
-                  <X aria-hidden="true" />
-                </button>
-              ) : (
-                <kbd className="lg-kbd" aria-hidden="true">
-                  /
-                </kbd>
-              )}
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {/* ───────── questions ───────── */}
       <section className="lg-faq" aria-labelledby="faq-results-title">
         <h2 id="faq-results-title" className="lg-sr-only">
           Frequently asked questions
         </h2>
         {count === 0 ? (
-          <div className="lg-state" role="status">
-            <span className="lg-state-icon" aria-hidden="true">
-              <Search />
-            </span>
-            <h2 className="lg-state-title">
-              No questions match &ldquo;{q}&rdquo;
-              {filtersOn ? ` in ${activeCategory.label}` : ''}
-            </h2>
-            <p className="lg-state-text">
-              Try fewer or different words — or ask us directly and we&apos;ll point you to the answer.
-            </p>
-            <div className="lg-state-actions">
-              {elsewhere > 0 && (
-                <Button type="button" variant="outline" className="lg-btn lg-btn-line" onClick={() => setCategory('all')}>
-                  Show {elsewhere} in all topics
-                </Button>
-              )}
-              <Button type="button" variant="outline" className="lg-btn lg-btn-line" onClick={reset}>
-                Clear search
-              </Button>
-              <Button asChild className="lg-btn lg-btn-lime">
-                <Link href={ROUTES.contact}>
-                  <LifeBuoy aria-hidden="true" />
-                  Contact us
-                </Link>
-              </Button>
-            </div>
-          </div>
+          <FaqEmptyState
+            query={q}
+            topic={filtersOn ? activeCategory.label : null}
+            elsewhere={elsewhere}
+            onShowAllTopics={() => setCategory('all')}
+            onClear={reset}
+          />
         ) : (
-          <Accordion type="multiple" value={openIds} onValueChange={handleOpenChange} className="lg-list">
-            {filtered.map((item, i) => {
-              const cat = CATEGORIES.find((c) => c.id === item.category) ?? CATEGORIES[0];
-              const Icon = cat.icon;
-              return (
-                <AccordionItem
-                  key={item.id}
-                  id={item.id}
-                  value={item.id}
-                  className="lg-faq-item lg-rise"
-                  style={delay(Math.min(i, 9) * 28)}
-                >
-                  <AccordionTrigger className="lg-faq-trigger">
-                    <span className="lg-tile" aria-hidden="true">
-                      <Icon />
-                    </span>
-                    <span className="lg-faq-main">
-                      <span className="lg-faq-q">
-                        <Highlight text={item.q} query={q} />
-                      </span>
-                      <span className="lg-faq-meta">{cat.label}</span>
-                    </span>
-                  </AccordionTrigger>
-                  <AccordionContent className="lg-faq-a">
-                    <p>
-                      <Highlight text={item.a} query={q} />
-                    </p>
-                    <div className="lg-faq-foot">
-                      <CopyLinkButton id={item.id} />
-                    </div>
-                  </AccordionContent>
-                </AccordionItem>
-              );
-            })}
-          </Accordion>
+          <FaqList items={filtered} query={q} openIds={openIds} onOpenChange={handleOpenChange} />
         )}
       </section>
 
-      {/* ───────── still stuck ───────── */}
-      <aside className="lg-compose lg-compose--faq" aria-labelledby="lg-compose-title">
-        <div className="lg-compose-bar">
-          <span className="lg-compose-title" id="lg-compose-title">
-            <LifeBuoy aria-hidden="true" />
-            Still stuck on something?
-          </span>
-        </div>
-        <div className="lg-compose-body">
-          We&apos;re a small team, so questions come straight to us — no ticket queue in between.
-        </div>
-        <div className="lg-compose-foot">
-          <span />
-          <div className="lg-compose-actions">
-            <Button asChild variant="outline" className="lg-btn lg-btn-line">
-              <a href={`mailto:${SITE.emails.hello}`}>
-                <Mail aria-hidden="true" />
-                {SITE.emails.hello}
-              </a>
-            </Button>
-            <Button asChild className="lg-btn lg-btn-lime">
-              <Link href={ROUTES.contact}>
-                <LifeBuoy aria-hidden="true" />
-                Contact us
-              </Link>
-            </Button>
-          </div>
-        </div>
-      </aside>
+      <FaqStillStuck />
     </LegalShell>
   );
 }

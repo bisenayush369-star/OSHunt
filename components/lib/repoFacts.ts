@@ -357,7 +357,7 @@ export function factsDigest(f: RepoFacts): string {
 
 export const FORK_BRANCH = "my-change"
 
-const INSTALL: Record<string, string> = {
+export const INSTALL: Record<string, string> = {
   pnpm: "pnpm install", yarn: "yarn install", bun: "bun install", npm: "npm install", cargo: "cargo build",
   go: "go mod download", uv: "uv sync", poetry: "poetry install", pipenv: "pipenv install --dev",
   pip: "pip install -r requirements.txt", maven: "mvn install -DskipTests", gradle: "./gradlew build",
@@ -365,7 +365,7 @@ const INSTALL: Record<string, string> = {
   swiftpm: "swift build", dotnet: "dotnet restore", cmake: "cmake -B build && cmake --build build", make: "make",
 }
 const RUN: Record<string, string> = { cargo: "cargo run", go: "go run ." }
-const TEST: Record<string, string> = {
+export const TEST: Record<string, string> = {
   pnpm: "pnpm test", yarn: "yarn test", bun: "bun test", npm: "npm test", cargo: "cargo test", go: "go test ./...",
   uv: "uv run pytest", poetry: "poetry run pytest", pipenv: "pipenv run pytest", pip: "pytest", maven: "mvn test",
   gradle: "./gradlew test", bundler: "bundle exec rake test", composer: "composer test", mix: "mix test",

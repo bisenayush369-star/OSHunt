@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
-import { GithubApiError, NeedsGithubConnectError, createGithubClient, type GithubClient } from "@/components/lib/github"
+import { GithubApiError, NeedsGithubConnectError, createGithubClient, getGithubAuthHeader, type GithubClient } from "@/components/lib/github"
 import { readReadme } from "@/components/lib/readme-insight"
 import { detectStack, pickManifests } from "@/components/lib/stack-insight"
-import { checkRateLimit } from "@/components/lib/ratelimit"
+import { checkRateLimit, clientIp } from "@/components/lib/ratelimit"
 import { canAffordUsage, consumeQuota } from "@/components/lib/quota"
 
 export const maxDuration = 30
@@ -190,14 +190,28 @@ function spread(last: number, count: number) {
 // GitHub lists stargazers oldest first, 100 to a page, and says when each one starred. A repository with up to
 // SAMPLES pages is read in full and its curve is exact. A bigger one is sampled: the first star of SAMPLES pages
 // spread across the list, which gives the shape of its growth for SAMPLES requests instead of thousands.
-async function starHistoryOf(gh: GithubClient, path: string, stars: number, createdAt: string) {
-  if (stars < 1) return null
+async function starHistoryOf(gh: GithubClient, path: string, stars: number, createdAt: string, diag: string[] = []) {
+  if (stars < 1) {
+    console.warn(`[trending/repo] star history skipped for ${path}: GitHub reported stargazers_count=${stars}`)
+    return null
+  }
   const pages = Math.ceil(stars / PER_PAGE)
   const page = async (p: number): Promise<unknown[] | null> => {
     const res = await gh.get(`/repos/${path}/stargazers?per_page=${PER_PAGE}&page=${p}`, { label: "/repos/{repo}/stargazers", accept: STAR_ACCEPT })
-    if (res.status === 404 || res.status === 422) return null // a page GitHub will not serve
+    diag.push(`page ${p} -> HTTP ${res.status}`)
+    if (res.status === 404 && diag.length < 3) {
+      const h = (name: string) => res.headers.get(name) ?? "none"
+      const body = (await res.clone().text().catch(() => "")).replace(/\s+/g, " ").slice(0, 120)
+      diag.push(`GitHub says: "${body}"; token scopes=${h("x-oauth-scopes")}; needs scopes=${h("x-accepted-oauth-scopes")}; needs permissions=${h("x-accepted-github-permissions")}`)
+    }
+    if (res.status === 404 || res.status === 422) {
+      console.warn(`[trending/repo] stargazers page ${p} of ${path}: GitHub answered ${res.status}`)
+      return null // a page GitHub will not serve
+    }
     if (!res.ok) throw await gh.fail(res, "stargazers")
     const rows = await res.json().catch(() => null)
+    const first = Array.isArray(rows) && rows.length ? obj(rows[0]) : null
+    diag.push(`page ${p} rows=${Array.isArray(rows) ? rows.length : "unreadable"} dated=${first ? "starred_at" in first : "n/a"}`)
     return Array.isArray(rows) ? rows : null
   }
 
@@ -225,7 +239,10 @@ async function starHistoryOf(gh: GithubClient, path: string, stars: number, crea
       if (p === reach) take(rows[rows.length - 1], p, rows.length - 1)
     }
   })
-  if (raw.length < 2 && !(exact && raw.length === 1)) return null
+  if (raw.length < 2 && !(exact && raw.length === 1)) {
+    console.warn(`[trending/repo] star history empty for ${path}: stars=${stars}, pages=${pages}, reach=${reach}, requested=${wanted.join(",")}, pagesWithRows=${got.filter(r => r?.length).length}, datedRows=${raw.length}`)
+    return null
+  }
 
   raw.sort((a, b) => a.t - b.t || a.n - b.n)
   let top = 0
@@ -286,7 +303,15 @@ async function loadHistory(gh: GithubClient, path: string) {
       return null
     }
   }
-  const [starHistory, commitActivity] = await Promise.all([soft("stars", () => starHistoryOf(gh, path, stars, createdAt)), soft("commits", () => commitActivityOf(gh, path))])
+  const diag: string[] = []
+  const authHeader = (await getGithubAuthHeader({ preferServerToken: true }).catch(() => ({}))) as Record<string, string>
+  const rawToken = (authHeader.Authorization ?? "").replace(/^Bearer\s+/i, "")
+  const tokenKind = !rawToken ? "NO TOKEN" : rawToken.startsWith("github_pat_") ? "fine-grained PAT (github_pat_)" : rawToken.startsWith("ghp_") ? "classic PAT (ghp_)" : rawToken.startsWith("gho_") ? "OAuth user token (gho_)" : rawToken.startsWith("ghs_") ? "GitHub App token (ghs_)" : rawToken.startsWith("ghu_") ? "GitHub App user token (ghu_)" : "unknown kind"
+  diag.push(`token: ${tokenKind}`)
+  const [starHistory, commitActivity] = await Promise.all([soft("stars", () => starHistoryOf(gh, path, stars, createdAt, diag)), soft("commits", () => commitActivityOf(gh, path))])
+  // A repository with stars but no history means GitHub would not give us the data, not that it has no stars.
+  // Flag it so the page says so instead of "This repository has no stars yet."
+  if (stars > 0 && !starHistory && !partial.includes("stars")) partial.push("stars")
   return { starHistory, commitActivity, partial }
 }
 
@@ -461,7 +486,7 @@ async function loadExtra(gh: GithubClient, path: string) {
 // ─── Route ─────────────────────────────────────────────────────────────────
 
 function getClientIp(request: NextRequest) {
-  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown"
+  return clientIp(request)
 }
 
 // GitHub's own error text can carry account details, so the page only gets the readable message the shared
@@ -496,14 +521,18 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const gh = await createGithubClient()
+    // The history part reads stargazers, which GitHub refuses for a signed-in user's OAuth token (404), so it uses the server token.
+    const gh = await createGithubClient({ allowAnonymous: true, preferServerToken: part === "history" })
     const path = gh.path(owner, repo)
     if (!path) return NextResponse.json({ error: "Invalid query parameters." }, { status: 400 })
 
     // Check the allowance first and spend it after the data arrived, as the list route does. If the check itself
     // fails, the details still load and nothing is charged.
+    // The panel loads core, history and extra together. Only `core` is checked and charged, so opening one
+    // repository costs DETAILS_COST once, not three times. (Before, three parts meant three charges per
+    // open, which drained the allowance quickly and then returned 403 for every part.)
     let charge = false
-    if (gh.userId) {
+    if (gh.userId && part === "core" && process.env.NODE_ENV === "production") { // quota is not enforced in local dev
       try {
         const allowance = await canAffordUsage(gh.userId, { github: DETAILS_COST })
         if (!allowance.allowed) return NextResponse.json({ error: allowance.reason }, { status: 403 })

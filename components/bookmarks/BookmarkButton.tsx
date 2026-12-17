@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type MouseEvent } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { LazyMotion, domAnimation, m, useReducedMotion } from "framer-motion";
 import { Bookmark } from "lucide-react";
 import type { BookmarkKind, BookmarkRecord } from "@/components/types/bookmarks";
 import { useBookmarks } from "@/components/hooks/useBookmarks";
@@ -76,51 +76,53 @@ export function BookmarkToggle({
   const label = subject ? `${action}: ${subject}` : action;
 
   return (
-    <button
-      type="button"
-      className={["bm-save", `bm-save--${size}`, variant === "pill" ? "bm-save--pill" : "", className ?? ""]
-        .filter(Boolean)
-        .join(" ")}
-      aria-pressed={saved}
-      aria-label={label}
-      title={action}
-      data-pending={pending ? "true" : undefined}
-      onClick={handleClick}
-    >
-      <motion.span
-        // A new key replays the pop animation each time the state flips (no exit animation, so rapid taps never queue up).
-        key={saved ? "saved" : "unsaved"}
-        className="bm-save__icon"
-        aria-hidden="true"
-        initial={reduce ? false : { scale: 0.55, rotate: saved ? -16 : 10, opacity: 0.4 }}
-        animate={{ scale: 1, rotate: 0, opacity: 1 }}
-        transition={{ type: "spring", stiffness: 520, damping: 20, mass: 0.7 }}
+    <LazyMotion features={domAnimation}>
+      <button
+        type="button"
+        className={["bm-save", `bm-save--${size}`, variant === "pill" ? "bm-save--pill" : "", className ?? ""]
+          .filter(Boolean)
+          .join(" ")}
+        aria-pressed={saved}
+        aria-label={label}
+        title={action}
+        data-pending={pending ? "true" : undefined}
+        onClick={handleClick}
       >
-        <Bookmark strokeWidth={2} />
-      </motion.span>
+        <m.span
+          // A new key replays the pop animation each time the state flips (no exit animation, so rapid taps never queue up).
+          key={saved ? "saved" : "unsaved"}
+          className="bm-save__icon"
+          aria-hidden="true"
+          initial={reduce ? false : { scale: 0.55, rotate: saved ? -16 : 10, opacity: 0.4 }}
+          animate={{ scale: 1, rotate: 0, opacity: 1 }}
+          transition={{ type: "spring", stiffness: 520, damping: 20, mass: 0.7 }}
+        >
+          <Bookmark strokeWidth={2} />
+        </m.span>
 
-      {variant === "pill" ? <span>{saved ? labels.saved : labels.save}</span> : null}
+        {variant === "pill" ? <span>{saved ? labels.saved : labels.save}</span> : null}
 
-      {burst > 0 ? (
-        <span className="bm-burst" aria-hidden="true" key={burst}>
-          <motion.span
-            className="bm-burst__ring"
-            initial={{ scale: 0.7, opacity: 0.8 }}
-            animate={{ scale: 1.7, opacity: 0 }}
-            transition={{ duration: 0.5, ease: "easeOut" }}
-          />
-          {PARTICLES.map((p, i) => (
-            <motion.i
-              key={i}
-              className="bm-burst__dot"
-              initial={{ x: 0, y: 0, opacity: 1, scale: 1 }}
-              animate={{ x: p.x, y: p.y, opacity: 0, scale: 0.3 }}
+        {burst > 0 ? (
+          <span className="bm-burst" aria-hidden="true" key={burst}>
+            <m.span
+              className="bm-burst__ring"
+              initial={{ scale: 0.7, opacity: 0.8 }}
+              animate={{ scale: 1.7, opacity: 0 }}
               transition={{ duration: 0.5, ease: "easeOut" }}
             />
-          ))}
-        </span>
-      ) : null}
-    </button>
+            {PARTICLES.map((p, i) => (
+              <m.i
+                key={i}
+                className="bm-burst__dot"
+                initial={{ x: 0, y: 0, opacity: 1, scale: 1 }}
+                animate={{ x: p.x, y: p.y, opacity: 0, scale: 0.3 }}
+                transition={{ duration: 0.5, ease: "easeOut" }}
+              />
+            ))}
+          </span>
+        ) : null}
+      </button>
+    </LazyMotion>
   );
 }
 

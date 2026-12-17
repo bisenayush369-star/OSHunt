@@ -1,0 +1,166 @@
+﻿Unused files (65)
+app/(auth)/login/actions.ts: app/(auth)/login/actions.ts
+components/SecretHeart.tsx: components/SecretHeart.tsx
+components/admin/ui/badge-variants.tsx: components/admin/ui/badge-variants.tsx
+components/admin/ui/toggle.tsx: components/admin/ui/toggle.tsx
+components/auth/signin/page.tsx: components/auth/signin/page.tsx
+components/bookmarks/BookmarkStates.tsx: components/bookmarks/BookmarkStates.tsx
+components/bookmarks/BookmarkToaster.tsx: components/bookmarks/BookmarkToaster.tsx
+components/bookmarks/BookmarksToolbar.tsx: components/bookmarks/BookmarksToolbar.tsx
+components/bookmarks/CompactRepoRow.tsx: components/bookmarks/CompactRepoRow.tsx
+components/bookmarks/IssueRow.tsx: components/bookmarks/IssueRow.tsx
+components/bookmarks/overrides.tsx: components/bookmarks/overrides.tsx
+components/bookmarks/repoView.ts: components/bookmarks/repoView.ts
+components/contact/spotlight.tsx: components/contact/spotlight.tsx
+components/hooks/use-github-connection.ts: components/hooks/use-github-connection.ts
+components/hooks/useAiTakes.ts: components/hooks/useAiTakes.ts
+components/hooks/useDiscoveryFonts.ts: components/hooks/useDiscoveryFonts.ts
+components/hooks/useProposals.ts: components/hooks/useProposals.ts
+components/hooks/useSpotlight.ts: components/hooks/useSpotlight.ts
+components/lib/architect.ts: components/lib/architect.ts
+components/lib/discovery/prompt.ts: components/lib/discovery/prompt.ts
+components/lib/hooks/useBookmarks.ts: components/lib/hooks/useBookmarks.ts
+components/lib/repoIntelligence/buildPrompt.ts: components/lib/repoIntelligence/buildPrompt.ts
+components/lib/repoIntelligence/cache.ts: components/lib/repoIntelligence/cache.ts
+components/lib/repoIntelligence/detect.ts: components/lib/repoIntelligence/detect.ts
+components/lib/repoIntelligence/diagnostics.ts: components/lib/repoIntelligence/diagnostics.ts
+components/lib/repoIntelligence/index.ts: components/lib/repoIntelligence/index.ts
+components/lib/repoIntelligence/repositorySummary.ts: components/lib/repoIntelligence/repositorySummary.ts
+components/lib/repoIntelligence/rerank.ts: components/lib/repoIntelligence/rerank.ts
+components/lib/repoIntelligence/scoring.ts: components/lib/repoIntelligence/scoring.ts
+components/lib/repoIntelligence/smartRead.ts: components/lib/repoIntelligence/smartRead.ts
+components/lib/repoIntelligence/symbolIndex.ts: components/lib/repoIntelligence/symbolIndex.ts
+components/lib/usage.test.ts: components/lib/usage.test.ts
+components/lib/usage.ts: components/lib/usage.ts
+components/lib/use-prefers-reduced-motion.ts: components/lib/use-prefers-reduced-motion.ts
+components/motion/motion-utils.ts: components/motion/motion-utils.ts
+components/repo/BookmarkButton.tsx: components/repo/BookmarkButton.tsx
+components/repo/RepoBlurbView.tsx: components/repo/RepoBlurbView.tsx
+components/repo/RepoCard.tsx: components/repo/RepoCard.tsx
+components/repo/RepoCardSkeleton.tsx: components/repo/RepoCardSkeleton.tsx
+components/repo/SortControl.tsx: components/repo/SortControl.tsx
+components/repo/repo-ui.utils.ts: components/repo/repo-ui.utils.ts
+components/section/contact.tsx: components/section/contact.tsx
+components/section/pricing.tsx: components/section/pricing.tsx
+components/site/motion.tsx: components/site/motion.tsx
+components/site/social-icons.tsx: components/site/social-icons.tsx
+components/ui/ConditionalFooter.tsx: components/ui/ConditionalFooter.tsx
+components/ui/alert-dialog.tsx: components/ui/alert-dialog.tsx
+components/ui/avatar.tsx: components/ui/avatar.tsx
+components/ui/button.fixed.tsx: components/ui/button.fixed.tsx
+components/ui/command.tsx: components/ui/command.tsx
+components/ui/footer.tsx: components/ui/footer.tsx
+components/ui/marketing-kit-exports.ts: components/ui/marketing-kit-exports.ts
+components/ui/marketing-kit.fixed.tsx: components/ui/marketing-kit.fixed.tsx
+components/ui/marketing-kit.registry.ts: components/ui/marketing-kit.registry.ts
+components/ui/scroll-area.tsx: components/ui/scroll-area.tsx
+components/ui/separator.tsx: components/ui/separator.tsx
+components/ui/skeleton.tsx: components/ui/skeleton.tsx
+components/ui/table.tsx: components/ui/table.tsx
+components/ui/tabs.tsx: components/ui/tabs.tsx
+components/ui/warning.tsx: components/ui/warning.tsx
+open-next.config.ts: open-next.config.ts
+prisma/RepoAnalysis.prisma: prisma/RepoAnalysis.prisma
+prisma/admin-additions.prisma: prisma/admin-additions.prisma
+prisma/schema-additions-github-connection.prisma: prisma/schema-additions-github-connection.prisma
+scripts/remove-duplicate-users.mjs: scripts/remove-duplicate-users.mjs
+Unused dependencies (1)
+package.json: @auth/prisma-adapter, @google/generative-ai, @gsap/react, gsap, lenis, react-select, sonner, tar-stream, tree-sitter-wasms
+Unused devDependencies (1)
+package.json: playwright
+Unlisted dependencies (2)
+components/ui/checkbox.tsx: @radix-ui/react-checkbox
+prisma.config.ts: dotenv
+Unresolved imports (1)
+app/api/discovery/detail/route.ts: @/components/lib/discovery/guide, @/components/lib/discovery/server
+Unused exports (61)
+app/contact/lib/contact.ts: isTopic
+auth.ts: handlers, signIn, signOut
+components/admin/format.ts: PERIOD, hash32, niceMax
+components/admin/kit.tsx: Spinner, SrOnly
+components/admin/scope.tsx: AdminScope
+components/admin/ui/alert-dialog.tsx: AlertDialogAction, AlertDialogMedia, AlertDialogOverlay, AlertDialogPortal, AlertDialogTrigger
+components/admin/ui/avatar.tsx: AvatarBadge, AvatarGroup, AvatarGroupCount
+components/admin/ui/card.tsx: CardFooter, CardTitle, CardAction, CardDescription
+components/admin/ui/chart.tsx: ChartTooltip, ChartLegend, ChartLegendContent, ChartStyle
+components/admin/ui/dialog.tsx: DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogOverlay, DialogPortal, DialogTrigger
+components/admin/ui/kbd.tsx: KbdGroup
+components/admin/ui/sheet.tsx: SheetTrigger, SheetFooter
+components/admin/ui/table.tsx: TableFooter
+components/bookmarks/BookmarkButton.tsx: BookmarkToggle, SavedBookmarkButton
+components/lib/admin/contract.ts: USAGE_SERVICES, LLM_ACTION_STATES, LLM_WATCH_STATES
+components/lib/admin/credentials.ts: safeEqual
+components/lib/admin/llm.ts: foldUsage, headline, buildLlmSection
+components/lib/admin/session.ts: getAdminSecret
+components/lib/admin/store.ts: displayName
+components/lib/admin/usage.ts: recordApiUsage
+components/lib/auth.ts: hashPassword, verifyPassword, verifyPasswordAsync, signIn, signOut, default
+components/lib/bookmark.ts: isSameBookmarkUrl
+components/lib/bookmarks/adapters.ts: toBookmarkInput, snapshotOf, isFullRepoSnapshot
+components/lib/bookmarks/server/auth.ts: GUEST_COOKIE, guestsAllowed, ownerKeyOf
+components/lib/bookmarks/server/storage/index.ts: setStorageForTests
+components/lib/bookmarks/server/storage/postgres.ts: BOOKMARKS_TABLE, SCHEMA_SQL
+components/lib/bookmarks/store.ts: SERVER_STATE, __resetForTests, __settleForTests
+components/lib/bookmarks/toast.ts: registerToaster, dismissToast, subscribeToasts, getToasts, getServerToasts, resetToastsForTests
+components/lib/bookmarks/view.ts: isBookmarkTab, cleanQuery
+components/lib/brand-logos.ts: BRAND_LOGOS
+components/lib/brand-logos/route.ts: BRAND_LOGOS
+components/lib/discovery/github.ts: NotFoundError, buildSearchQuery
+components/lib/github-connection.ts: GitHubNotConnectedError, GitHubTokenExpiredError, GitHubAccountAlreadyLinkedError, getGithubAuthHeader
+components/lib/github.ts: getRepoDetails, getRepoReadme, fetchPopularRepos, getRepoContributors, parseGithubUrl
+components/lib/gitlensePrompts.ts: AREA_KINDS, buildOverviewPrompt, buildRoadmapPrompt
+components/lib/hunt-signals.ts: MIN_SAMPLE, STRIP_MAX, ODDS_CUTOFFS, oddsOf
+components/lib/llmRouter.ts: looksLikeJson, generateLLMResponseWithTools
+components/lib/quota.ts: TIER_LIMITS, BURST_PER_MINUTE
+components/lib/ratelimit.ts: rateLimiter
+components/lib/repo-types.ts: SORT_OPTIONS, sortRepos, repoUrl, repoCloneCommand
+components/lib/repoFacts.ts: FORK_BRANCH, forkCommands, branchCommand, pushCommand, buildFallbackRoadmap
+components/lib/repoIntelligence/agent/tools.ts: REPO_EXPLORATION_TOOLS
+components/lib/repoIntelligence/ast/extractSymbols.ts: extractFileAst, formatSymbolsForPrompt
+components/lib/repoIntelligence/ast/importGraph.ts: buildImportGraph, directDependents
+components/lib/repoIntelligence/ast/parser.ts: languageForPath, getParser
+components/lib/repoIntelligence/github.ts: parseRepoUrl
+components/lib/security.ts: throttle
+components/lib/stack-insight.ts: MANIFESTS, MAX_MANIFESTS
+components/lib/technology-options.ts: buildGroupedOptions
+components/motion/FadeInView.tsx: useInView, FadeInView, CountUp
+components/repo/repo-ui.tsx: StarIcon, ForkIcon, ClockIcon, BookmarkIcon, ExternalLinkIcon, SortIcon, UsersIcon, ZapIcon
+components/site/config.ts: FOOTER_COLUMNS
+components/site/mark.tsx: BrandMark, Wordmark
+components/site/session.ts: clearMeCache
+components/ui/alert.tsx: AlertTitle, AlertAction
+components/ui/card.tsx: CardHeader, CardTitle, CardDescription, CardFooter
+components/ui/dialog.tsx: DialogClose, DialogFooter, DialogOverlay, DialogPortal
+components/ui/dropdown-menu.tsx: DropdownMenuPortal, DropdownMenuGroup, DropdownMenuShortcut, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent
+components/ui/marketing-kit.tsx: BTN_SECONDARY, IconCheck, IconCross
+components/ui/sheet.tsx: SheetFooter
+lib/site-urls.ts: X_URL, REPO_ISSUES, REPO_DISCUSSIONS
+Unused exported types (26)
+components/admin/kit.tsx: ButtonVariant
+components/bookmarks/BookmarkButton.tsx: BookmarkToggleProps, SavedBookmarkButtonProps
+components/hooks/useBookmarks.ts: UseBookmarks
+components/lib/admin/contract.ts: StatsTotals, PlanSlice, LlmIssueKind
+components/lib/admin/llm.ts: LimitRow, LlmInputs
+components/lib/admin/store.ts: User, Activity
+components/lib/bookmarks/adapters.ts: Difficulty
+components/lib/bookmarks/server/storage/postgres.ts: SqlRow
+components/lib/bookmarks/store.ts: LoadStatus
+components/lib/bookmarks/toast.ts: ToastTone, ToastAction, ToastItem
+components/lib/brand-logos.ts: BrandLogo
+components/lib/llmRouter.ts: AgenticToolCall, AgenticLLMResponse
+components/lib/quota.ts: Tier, QuotaBucket, FeatureState
+components/lib/readme-insight.ts: ReadmeBlock, ReadmeList, ReadmeStart
+components/lib/repo-types.ts: BlurbState, SortKey
+components/lib/repoFacts.ts: RoadmapId, RoadmapStep
+components/lib/repoIntelligence/agent/tools.ts: ToolParameterSchema, ToolName
+components/lib/repoIntelligence/ast/extractSymbols.ts: ExtractedSymbol, ExtractedImport
+components/lib/repoIntelligence/ast/importGraph.ts: ImportEdge
+components/lib/repoIntelligence/types.ts: ScoredFile, PromptSection, ReadFile, RepositoryType, TechDetection, RepoIntelligence, SymbolKind, IndexedSymbol, SymbolIndex, RepositorySummary, DiagnosticsSummary, CachedRepoEntry
+components/lib/stack-insight.ts: StackKind
+components/lib/technology-options.ts: TechGroup
+components/site/config.ts: NavIcon
+components/types/bookmarks.ts: ApiSuccess, ApiFailure
+components/types/discovery.ts: CategoryId, AiTakeStatus, DiscoveryErrorType, SavedState
+components/ui/bottom-nav.tsx: BottomNavBreakpoint, BottomNavItem, BottomNavProps
+Duplicate exports (1)
+components/site/config.ts: NAV_LINKS, PRIMARY_LINKS

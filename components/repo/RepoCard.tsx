@@ -1,7 +1,7 @@
 "use client"
 
 import Image from "next/image"
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { CopyButton } from "./CopyButton"
@@ -193,6 +193,149 @@ function LanguageChip({ language }: { language: string }) {
   )
 }
 
+function initialBlurbState(initialBlurb: RepoBlurb | null | undefined): BlurbState {
+  if (initialBlurb) return { status: "ready", blurb: initialBlurb };
+  if (initialBlurb === null) return { status: "error", message: "" };
+  return { status: "idle" };
+}
+
+function currentBlurbOf(state: BlurbState, initialBlurb: RepoBlurb | null | undefined): RepoBlurb | undefined {
+  return state.status === "ready" ? state.blurb : (initialBlurb ?? undefined);
+}
+
+function repoCardTitle(login: string, repoName: string): string {
+  return `${login ? `${login}/` : ""}${repoName}`;
+}
+
+function RepoCardIdentity({ normalizedRepo, login, repoName, avatarUrl, currentBlurb, bookmarked, onToggleBookmark, onOpen, discoveryRepo, title }: {
+  normalizedRepo: ReturnType<typeof normalizeRepo>;
+  login: string;
+  repoName: string;
+  avatarUrl: string;
+  currentBlurb: RepoBlurb | undefined;
+  bookmarked: boolean;
+  onToggleBookmark: (repo: RepoWithBlurb) => void;
+  onOpen?: (repo: DiscoveryRepo) => void;
+  discoveryRepo: DiscoveryRepo;
+  title: string;
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <RepoAvatar key={avatarUrl} src={avatarUrl} fallback={login || repoName} />
+      <div className="min-w-0 flex-1">
+        <h3 className="text-[15px] font-semibold leading-5 text-white">
+          <button
+            type="button"
+            onClick={() => onOpen?.(discoveryRepo)}
+            aria-haspopup={onOpen ? "dialog" : undefined}
+            title={title}
+            className={cx(
+              "line-clamp-2 w-full cursor-pointer text-left outline-none transition-colors [overflow-wrap:anywhere] group-hover/card:text-[#a8ff3e] motion-reduce:transition-none",
+              "after:absolute after:inset-0 after:rounded-xl after:content-['']",
+              "focus-visible:after:ring-2 focus-visible:after:ring-[#a8ff3e]/70",
+            )}
+          >
+            {login ? <span className="sr-only">{login}/</span> : null}
+            {repoName}
+          </button>
+        </h3>
+        {login ? <p className="truncate text-[12.5px] leading-5 text-[#8a8a8a]">{login}</p> : null}
+      </div>
+      <BookmarkButton repo={{ ...normalizedRepo, blurb: currentBlurb }} bookmarked={bookmarked} onToggle={onToggleBookmark} />
+    </div>
+  );
+}
+
+function RepoCardDescription({ description }: { description: string | null | undefined }) {
+  const hasDescription = Boolean(description);
+  return (
+    <p className={cx("line-clamp-3 text-[14px] leading-6 [overflow-wrap:anywhere]", hasDescription ? "text-[#a3a3a3]" : "italic text-[#8a8a8a]")}>
+      {description?.trim() || "No description provided."}
+    </p>
+  );
+}
+
+function RepoCardTopics({ topics }: { topics: string[] }) {
+  const extraTopics = Math.max(0, topics.length - 3);
+  if (topics.length === 0) return null;
+  return (
+    <ul className="flex flex-wrap gap-1.5" aria-label="Topics">
+      {topics.slice(0, 3).map((topic) => (
+        <li key={topic} className="min-w-0 max-w-full">
+          <Badge variant="outline" className="max-w-full rounded-md border-white/10 bg-white/[0.04] px-2 py-0.5 text-xs font-normal text-[#a3a3a3]">
+            <span className="truncate">{topic}</span>
+          </Badge>
+        </li>
+      ))}
+      {extraTopics > 0 && (
+        <li>
+          <Badge
+            variant="outline"
+            title={topics.slice(3).join(", ")}
+            className="rounded-md border-transparent bg-transparent px-1.5 py-0.5 text-xs font-normal text-[#8a8a8a]"
+          >
+            <span aria-hidden="true">+{extraTopics}</span>
+            <span className="sr-only">and {extraTopics} more topics</span>
+          </Badge>
+        </li>
+      )}
+    </ul>
+  );
+}
+
+function RepoCardSignals({ repo, updated, score }: {
+  repo: ReturnType<typeof normalizeRepo>;
+  updated: string | null;
+  score: number;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12.5px] tabular-nums text-[#9a9a9a]">
+        <span className="inline-flex items-center gap-1.5">
+          <StarIcon className="size-3.5" />
+          {formatCount(repo.stars)}
+          <span className="sr-only">stars</span>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <ForkIcon className="size-3.5" />
+          {formatCount(repo.forks)}
+          <span className="sr-only">forks</span>
+        </span>
+        {updated && (
+          <span className="inline-flex items-center gap-1.5">
+            <ClockIcon className="size-3.5" />
+            <span className="sr-only">Updated </span>
+            <time dateTime={repo.pushedAt}>{updated}</time>
+          </span>
+        )}
+      </div>
+      <div className="flex min-w-0 items-center gap-2">
+        <ScoreBadge score={score} />
+        <LanguageChip language={repo.language} />
+      </div>
+    </div>
+  );
+}
+
+function RepoCardActions({ repo, url }: { repo: ReturnType<typeof normalizeRepo>; url: string }) {
+  return (
+    <div className="flex items-center gap-2">
+      <CopyButton cloneCommand={repoCloneCommand(repo.fullName)} url={url} className="relative z-10 flex-1 sm:flex-none" />
+      <RepoQnA repo={repo as GithubRepo} className="relative z-10 flex-1 sm:flex-none" />
+      <Button
+        asChild
+        variant="secondary"
+        size="icon"
+        className="relative z-10 ml-auto size-11 shrink-0 rounded-lg border border-white/10 bg-white/[0.03] text-[#9a9a9a] shadow-none transition-colors hover:border-[#a8ff3e]/35 hover:bg-[#a8ff3e]/[0.07] hover:text-[#a8ff3e] focus-visible:border-[#a8ff3e]/70 focus-visible:ring-2 focus-visible:ring-[#a8ff3e]/60 focus-visible:ring-offset-0 motion-reduce:transition-none sm:size-9"
+      >
+        <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${repo.fullName} on GitHub (opens in a new tab)`} title="Open on GitHub">
+          <ExternalLinkIcon className="size-4" />
+        </a>
+      </Button>
+    </div>
+  );
+}
+
 // ─── card ────────────────────────────────────────────────────────────────────────────────────────────
 // How the card is wired (this is what fixes the old "click anywhere" bugs):
 //  • The repo name is a real <button>, and its ::after stretches over the whole card, so a click anywhere
@@ -221,14 +364,12 @@ export function RepoCard({
   // Captured once per card so relative times are stable between renders (and render stays pure).
   const [now] = useState(() => Date.now())
 
-  const [blurbState, setBlurbState] = useState<BlurbState>(
-    initialBlurb ? { status: "ready", blurb: initialBlurb } : initialBlurb === null ? { status: "error", message: "" } : { status: "idle" },
-  )
+  const [blurbState, setBlurbState] = useState<BlurbState>(() => initialBlurbState(initialBlurb))
 
   // Not aborted if the card goes away mid-request (sort/mode change): the server has already started — and
   // will count — the AI call, and the dashboard's "usage:updated" refresh below still has to happen when it
   // finishes. The state updates after unmount are simply ignored.
-  const fetchBlurb = async () => {
+  const fetchBlurb = useCallback(async () => {
     setBlurbState({ status: "loading" })
     try {
       const res = await fetch("/api/repo-insight", {
@@ -263,10 +404,10 @@ export function RepoCard({
     } catch (err) {
       setBlurbState({ status: "error", message: err instanceof Error ? err.message : "Something went wrong." })
     }
-  }
+  }, [normalizedRepo])
 
   const url = repoUrl(normalizedRepo.fullName)
-  const currentBlurb = blurbState.status === "ready" ? blurbState.blurb : (initialBlurb ?? undefined)
+  const currentBlurb = currentBlurbOf(blurbState, initialBlurb)
   const login = normalizedRepo.owner?.login || normalizedRepo.fullName.split("/")[0] || ""
   const repoName = normalizedRepo.name || normalizedRepo.fullName.split("/")[1] || normalizedRepo.fullName || "Unknown repository"
   const avatarUrl = normalizedRepo.owner?.avatar_url || normalizedRepo.owner?.avatarUrl || ""
@@ -300,12 +441,9 @@ export function RepoCard({
     return { ...draft, reliabilityScore: computeReliabilityScore(draft) }
   }, [normalizedRepo])
 
-  const handleOpen = () => onOpen?.(discoveryRepo)
-
   const updated = timeAgo(normalizedRepo.pushedAt, now)
   const topics = normalizedRepo.topics
-  const extraTopics = Math.max(0, topics.length - 3)
-  const title = `${login ? `${login}/` : ""}${repoName}`
+  const title = repoCardTitle(login, repoName)
 
   return (
     <article
@@ -314,108 +452,28 @@ export function RepoCard({
         "shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] transition-colors duration-200 hover:border-white/[0.14] hover:bg-[#0c0c0c] motion-reduce:transition-none",
       )}
     >
-      {/* header: avatar · name / owner · bookmark */}
-      <div className="flex items-start gap-3">
-        <RepoAvatar key={avatarUrl} src={avatarUrl} fallback={login || repoName} />
-        <div className="min-w-0 flex-1">
-          <h3 className="text-[15px] font-semibold leading-5 text-white">
-            <button
-              type="button"
-              onClick={handleOpen}
-              aria-haspopup={onOpen ? "dialog" : undefined}
-              title={title}
-              className={cx(
-                // two lines before it's cut off: repo names are the one thing people need to read in full
-                "line-clamp-2 w-full cursor-pointer text-left outline-none transition-colors [overflow-wrap:anywhere] group-hover/card:text-[#a8ff3e] motion-reduce:transition-none",
-                // stretched hit area: covers the whole card (its nearest positioned ancestor)
-                "after:absolute after:inset-0 after:rounded-xl after:content-['']",
-                "focus-visible:after:ring-2 focus-visible:after:ring-[#a8ff3e]/70",
-              )}
-            >
-              {/* full "owner/name" for screen readers, only the name on screen */}
-              {login ? <span className="sr-only">{login}/</span> : null}
-              {repoName}
-            </button>
-          </h3>
-          {login ? <p className="truncate text-[12.5px] leading-5 text-[#8a8a8a]">{login}</p> : null}
-        </div>
-        <BookmarkButton repo={{ ...normalizedRepo, blurb: currentBlurb }} bookmarked={bookmarked} onToggle={onToggleBookmark} />
-      </div>
+      <RepoCardIdentity
+        normalizedRepo={normalizedRepo}
+        login={login}
+        repoName={repoName}
+        title={title}
+        avatarUrl={avatarUrl}
+        currentBlurb={currentBlurb}
+        bookmarked={bookmarked}
+        onToggleBookmark={onToggleBookmark}
+        onOpen={onOpen}
+        discoveryRepo={discoveryRepo}
+      />
 
-      {/* description + topics */}
       <div className="flex flex-col gap-3">
-        <p className={cx("line-clamp-3 text-[14px] leading-6 [overflow-wrap:anywhere]", normalizedRepo.description ? "text-[#a3a3a3]" : "italic text-[#8a8a8a]")}>
-          {normalizedRepo.description?.trim() || "No description provided."}
-        </p>
-        {topics.length > 0 && (
-          <ul className="flex flex-wrap gap-1.5" aria-label="Topics">
-            {topics.slice(0, 3).map(topic => (
-              <li key={topic} className="min-w-0 max-w-full">
-                <Badge variant="outline" className="max-w-full rounded-md border-white/10 bg-white/[0.04] px-2 py-0.5 text-xs font-normal text-[#a3a3a3]">
-                  <span className="truncate">{topic}</span>
-                </Badge>
-              </li>
-            ))}
-            {extraTopics > 0 && (
-              <li>
-                <Badge
-                  variant="outline"
-                  title={topics.slice(3).join(", ")}
-                  className="rounded-md border-transparent bg-transparent px-1.5 py-0.5 text-xs font-normal text-[#8a8a8a]"
-                >
-                  <span aria-hidden="true">+{extraTopics}</span>
-                  <span className="sr-only">and {extraTopics} more topics</span>
-                </Badge>
-              </li>
-            )}
-          </ul>
-        )}
+        <RepoCardDescription description={normalizedRepo.description} />
+        <RepoCardTopics topics={topics} />
       </div>
 
-      {/* footer: signals · AI summary · actions */}
       <div className="mt-auto flex flex-col gap-3.5 border-t border-white/[0.06] pt-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[12.5px] tabular-nums text-[#9a9a9a]">
-            <span className="inline-flex items-center gap-1.5">
-              <StarIcon className="size-3.5" />
-              {formatCount(normalizedRepo.stars)}
-              <span className="sr-only">stars</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <ForkIcon className="size-3.5" />
-              {formatCount(normalizedRepo.forks)}
-              <span className="sr-only">forks</span>
-            </span>
-            {updated && (
-              <span className="inline-flex items-center gap-1.5">
-                <ClockIcon className="size-3.5" />
-                <span className="sr-only">Updated </span>
-                <time dateTime={normalizedRepo.pushedAt}>{updated}</time>
-              </span>
-            )}
-          </div>
-          <div className="flex min-w-0 items-center gap-2">
-            <ScoreBadge score={discoveryRepo.reliabilityScore} />
-            <LanguageChip language={normalizedRepo.language} />
-          </div>
-        </div>
-
+        <RepoCardSignals repo={normalizedRepo} updated={updated} score={discoveryRepo.reliabilityScore} />
         <RepoBlurbView state={blurbState} onGenerate={fetchBlurb} onRetry={fetchBlurb} compact />
-
-        <div className="flex items-center gap-2">
-          <CopyButton cloneCommand={repoCloneCommand(normalizedRepo.fullName)} url={url} className="relative z-10 flex-1 sm:flex-none" />
-          <RepoQnA repo={normalizedRepo as GithubRepo} className="relative z-10 flex-1 sm:flex-none" />
-          <Button
-            asChild
-            variant="secondary"
-            size="icon"
-            className="relative z-10 ml-auto size-11 shrink-0 rounded-lg border border-white/10 bg-white/[0.03] text-[#9a9a9a] shadow-none transition-colors hover:border-[#a8ff3e]/35 hover:bg-[#a8ff3e]/[0.07] hover:text-[#a8ff3e] focus-visible:border-[#a8ff3e]/70 focus-visible:ring-2 focus-visible:ring-[#a8ff3e]/60 focus-visible:ring-offset-0 motion-reduce:transition-none sm:size-9"
-          >
-            <a href={url} target="_blank" rel="noopener noreferrer" aria-label={`Open ${normalizedRepo.fullName} on GitHub (opens in a new tab)`} title="Open on GitHub">
-              <ExternalLinkIcon className="size-4" />
-            </a>
-          </Button>
-        </div>
+        <RepoCardActions repo={normalizedRepo} url={url} />
       </div>
     </article>
   )

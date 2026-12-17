@@ -45,6 +45,7 @@ export function LoginForm() {
         passwordRef.current.value = "";
         passwordRef.current.focus();
       }
+    } finally {
       setBusy(false);
     }
   };

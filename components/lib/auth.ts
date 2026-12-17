@@ -1,14 +1,16 @@
 import crypto from "crypto"
-import NextAuth, { CredentialsSignin } from "next-auth"
+import { promisify } from "util"
+import NextAuth from "next-auth"
 import Credentials from "next-auth/providers/credentials"
 import GitHub from "next-auth/providers/github"
 import Google from "next-auth/providers/google"
 import { prisma } from "@/components/lib/prisma"
 import { upsertGitHubConnection } from "@/components/lib/github-connection"
 import { isBlocked } from "@/app/admin/lib/store"
+import { clientIp, getAuthSecret, isSessionRevoked, revokeSessions, sessionsRevokedAt, throttleAll } from "@/components/lib/security"
 
-const authSecretFromEnv = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || "development-secret-change-me"
-const nextAuthSecret = authSecretFromEnv
+// Throws in production when AUTH_SECRET is missing. The old "development-secret-change-me" fallback let anyone forge a session.
+const nextAuthSecret = getAuthSecret()
 const githubClientId = process.env.AUTH_GITHUB_ID || process.env.GITHUB_ID || process.env.GITHUB_CLIENT_ID
 const githubClientSecret = process.env.AUTH_GITHUB_SECRET || process.env.GITHUB_SECRET || process.env.GITHUB_CLIENT_SECRET
 const googleClientId = process.env.AUTH_GOOGLE_ID || process.env.GOOGLE_CLIENT_ID
@@ -50,6 +52,26 @@ export function verifyPassword(password: string, storedHash?: string | null) {
   return crypto.timingSafeEqual(Buffer.from(hash, "hex"), Buffer.from(candidate, "hex"))
 }
 
+const pbkdf2 = promisify(crypto.pbkdf2)
+
+export async function hashPasswordAsync(password: string) {
+  const salt = crypto.randomBytes(16).toString("hex")
+  const hash = (await pbkdf2(password, salt, 120000, 64, "sha512")).toString("hex")
+  return `${salt}:${hash}`
+}
+
+export async function verifyPasswordAsync(password: string, storedHash?: string | null) {
+  if (!storedHash || !password) return false
+  const [salt, hash] = storedHash.split(":")
+  if (!salt || !hash) return false
+  const candidate = await pbkdf2(password, salt, 120000, 64, "sha512")
+  const expected = Buffer.from(hash, "hex")
+  return expected.length === candidate.length && crypto.timingSafeEqual(expected, candidate)
+}
+
+// A real-looking hash to spend the same time on when the email is unknown, so response time does not reveal which emails exist.
+const DUMMY_HASH = `${"0".repeat(32)}:${"0".repeat(128)}`
+
 const providers = [
   Credentials({
     name: "Credentials",
@@ -57,13 +79,23 @@ const providers = [
       email: { label: "Email", type: "email" },
       password: { label: "Password", type: "password" },
     },
-    async authorize(credentials) {
+    async authorize(credentials, request) {
       const email = normalizeEmail(String(credentials?.email ?? ""))
       const password = String(credentials?.password ?? "")
 
-      if (!email || !password) {
+      if (!email || !password || email.length > 254 || password.length > 128) {
         return null
       }
+
+      // Three limits, all kept in the database so they hold across serverless instances:
+      // per address+email (stops guessing one account), per address (stops spraying), per email (stops a botnet).
+      const ip = clientIp(request)
+      const gate = await throttleAll([
+        [`login:${ip}:${email}`, 8, 15 * 60_000],
+        [`login:ip:${ip}`, 40, 15 * 60_000],
+        [`login:email:${email}`, 60, 60 * 60_000],
+      ])
+      if (!gate.ok) return null
 
       try {
         const user = await prisma.user.findFirst({
@@ -77,7 +109,8 @@ const providers = [
           },
         })
 
-        if (!user || !user.passwordHash || !verifyPassword(password, user.passwordHash)) {
+        const valid = await verifyPasswordAsync(password, user?.passwordHash ?? DUMMY_HASH)
+        if (!user || !user.passwordHash || !valid) {
           return null
         }
 
@@ -89,9 +122,6 @@ const providers = [
         }
       } catch (error) {
         console.error("[auth] Credentials DB lookup failed:", error)
-        if (isDatabaseUnavailableError(error)) {
-          throw new DatabaseUnavailableError()
-        }
         return null
       }
     },
@@ -101,7 +131,6 @@ const providers = [
         GitHub({
           clientId: githubClientId,
           clientSecret: githubClientSecret,
-          allowDangerousEmailAccountLinking: true,
         }),
       ]
     : []),
@@ -110,11 +139,10 @@ const providers = [
         Google({
           clientId: googleClientId,
           clientSecret: googleClientSecret,
-          allowDangerousEmailAccountLinking: true,
+          // Sign-in only: no offline access, so Google never hands us a refresh token to keep.
           authorization: {
             params: {
-              prompt: "select_account consent",
-              access_type: "offline",
+              prompt: "select_account",
             },
           },
         }),
@@ -150,9 +178,6 @@ async function ensureDbUserForOAuth(input: {
   provider?: string;
   providerAccountId?: string | number | null;
   githubUsername?: string | null;
-  accessToken?: string | null;
-  refreshToken?: string | null;
-  expiresAt?: number | null;
 }) {
   const provider = input.provider;
   const providerAccountId = input.providerAccountId == null ? null : String(input.providerAccountId);
@@ -179,10 +204,15 @@ async function ensureDbUserForOAuth(input: {
     }
 
     if (Object.keys(updates).length > 0) {
-      await prisma.user.update({
-        where: { id: userId },
-        data: updates,
-      });
+      try {
+        await prisma.user.update({ where: { id: userId }, data: updates });
+      } catch {
+        // The email or GitHub username already belongs to another row. Keep the rest of the profile fresh and the sign-in working.
+        const rest = { ...updates };
+        delete rest.email;
+        delete rest.githubUsername;
+        if (Object.keys(rest).length > 0) await prisma.user.update({ where: { id: userId }, data: rest });
+      }
     }
 
     if (provider && providerAccountId) {
@@ -193,21 +223,10 @@ async function ensureDbUserForOAuth(input: {
             providerAccountId,
           },
         },
-        update: {
-          userId,
-          access_token: input.accessToken ?? null,
-          refresh_token: input.refreshToken ?? null,
-          expires_at: input.expiresAt ?? null,
-        },
-        create: {
-          userId,
-          type: "oauth",
-          provider,
-          providerAccountId,
-          access_token: input.accessToken ?? null,
-          refresh_token: input.refreshToken ?? null,
-          expires_at: input.expiresAt ?? null,
-        },
+        // Provider tokens are not kept here. GitHub's lives encrypted in GitHubConnection; nothing else needs one.
+        // Clearing them on update also wipes any plain-text copy saved by an earlier version.
+        update: { userId, access_token: null, refresh_token: null, expires_at: null },
+        create: { userId, type: "oauth", provider, providerAccountId },
       });
     }
 
@@ -231,31 +250,40 @@ async function ensureDbUserForOAuth(input: {
   }
 
   const existingUser = normalizedEmail
-    ? await prisma.user.findFirst({ where: { email: { equals: normalizedEmail, mode: "insensitive" } } })
+    ? await prisma.user.findFirst({
+        where: { email: { equals: normalizedEmail, mode: "insensitive" } },
+        select: { id: true, passwordHash: true },
+      })
     : null;
 
   if (existingUser) {
+    // Sign-up sends no confirmation mail, so a password on this address was never proven to belong to its owner.
+    // The provider has now proven it, so that password goes. Otherwise whoever registered the address first keeps a way in.
+    if (existingUser.passwordHash && provider !== "credentials") {
+      const linked = await prisma.account.count({ where: { userId: existingUser.id, provider: { not: "credentials" } } });
+      if (linked === 0) {
+        await prisma.user.update({ where: { id: existingUser.id }, data: { passwordHash: null } });
+        // Anyone already signed in with that password is signed out too; the sign-in in progress starts after this.
+        await revokeSessions(existingUser.id);
+        console.warn("[auth] Removed an unverified password while linking a provider account.");
+      }
+    }
     return reconcileUser(existingUser.id);
   }
 
-  if (githubUsername) {
-    const existingByGithub = await prisma.user.findFirst({
-      where: { githubUsername: { equals: githubUsername, mode: "insensitive" } },
-    });
-    if (existingByGithub) {
-      return reconcileUser(existingByGithub.id);
-    }
-  }
+  // There is deliberately no "same GitHub username" link here. Usernames are released and re-registered,
+  // so matching on one would hand the old owner's account to whoever claims the name next.
 
-  const createdUser = await prisma.user.create({
-    data: {
-      email: normalizedEmail ?? undefined,
-      name: input.name ?? normalizedEmail?.split("@")[0] ?? (provider ? `${provider}-user` : "New user"),
-      image: input.image ?? null,
-      githubUsername,
-      lastSeen: new Date(),
-    },
-  });
+  const newUserData = {
+    email: normalizedEmail ?? undefined,
+    name: input.name ?? normalizedEmail?.split("@")[0] ?? (provider ? `${provider}-user` : "New user"),
+    image: input.image ?? null,
+    lastSeen: new Date(),
+  };
+  // A GitHub username still held by an old row must not stop the new owner from signing in.
+  const createdUser = await prisma.user.create({ data: { ...newUserData, githubUsername } }).catch(() =>
+    prisma.user.create({ data: { ...newUserData, githubUsername: null } }),
+  );
 
   if (provider && providerAccountId) {
     await prisma.account.upsert({
@@ -265,21 +293,8 @@ async function ensureDbUserForOAuth(input: {
           providerAccountId,
         },
       },
-      update: {
-        userId: createdUser.id,
-        access_token: input.accessToken ?? null,
-        refresh_token: input.refreshToken ?? null,
-        expires_at: input.expiresAt ?? null,
-      },
-      create: {
-        userId: createdUser.id,
-        type: "oauth",
-        provider,
-        providerAccountId,
-        access_token: input.accessToken ?? null,
-        refresh_token: input.refreshToken ?? null,
-        expires_at: input.expiresAt ?? null,
-      },
+      update: { userId: createdUser.id, access_token: null, refresh_token: null, expires_at: null },
+      create: { userId: createdUser.id, type: "oauth", provider, providerAccountId },
     });
   }
 
@@ -381,7 +396,7 @@ const nextAuth = NextAuth({
   pages: {
     newUser: "/hunt",
   },
-  session: { strategy: "jwt" },
+  session: { strategy: "jwt", maxAge: 14 * 24 * 60 * 60 },
   cookies: {
     sessionToken: {
       name: `${process.env.NODE_ENV === "production" ? "__Secure-" : ""}next-auth.session-token`,
@@ -403,9 +418,6 @@ const nextAuth = NextAuth({
           provider: account?.provider,
           providerAccountId: account?.providerAccountId ?? user?.id,
           githubUsername: account?.provider === "github" ? (profile && typeof profile === "object" && "login" in profile ? String((profile as { login?: string }).login ?? "") : null) : null,
-          accessToken: account?.access_token ?? null,
-          refreshToken: account?.refresh_token ?? null,
-          expiresAt: account?.expires_at ?? null,
         });
 
         if (resolvedUserId) token.sub = resolvedUserId;
@@ -413,6 +425,8 @@ const nextAuth = NextAuth({
         token.sub = String(user.id)
       }
 
+      // When this session began. "Sign out everywhere" voids every session that began before it (see security.ts).
+      if (user || account) token.loginAt = Date.now()
       if (user?.email) token.email = normalizeEmail(user.email) ?? user.email
       if (account?.provider) token.provider = account.provider
       if (profile && typeof profile === "object" && "login" in profile) {
@@ -420,7 +434,10 @@ const nextAuth = NextAuth({
       }
       return token
     },
-    async signIn({ user, profile }) {
+    async signIn({ user, profile, account }) {
+      if (account?.provider === "google" && (profile as { email_verified?: boolean } | undefined)?.email_verified !== true) {
+        return false;
+      }
       const email = normalizeEmail(user?.email ?? profile?.email ?? null);
       if (!email) {
         return true;
@@ -484,6 +501,7 @@ const nextAuth = NextAuth({
         typedUser.hasGithub = false;
         typedUser.github = null;
       }
+      (session as { loginAt?: number }).loginAt = typeof token.loginAt === "number" ? token.loginAt : undefined;
       return session;
     },
   },
@@ -516,9 +534,6 @@ const nextAuth = NextAuth({
           provider: account?.provider,
           providerAccountId: account?.providerAccountId ?? profile?.id ?? user?.id,
           githubUsername: account?.provider === "github" ? (githubProfile?.login ?? null) : null,
-          accessToken: githubAccount?.access_token ?? account?.access_token ?? null,
-          refreshToken: githubAccount?.refresh_token ?? account?.refresh_token ?? null,
-          expiresAt: githubAccount?.expires_at ?? account?.expires_at ?? null,
         });
 
         if (resolvedUserId && providerImage) {
@@ -577,6 +592,15 @@ export async function auth() {
       return null;
     }
 
+    // Signed out everywhere (after a password reset, say). The lookup is cached for a few seconds, and a database
+    // hiccup must not sign everybody out, so a failed lookup lets the session through.
+    try {
+      const startedAt = (session as { loginAt?: number } | null)?.loginAt;
+      if (isSessionRevoked(startedAt, await sessionsRevokedAt(userId))) return null;
+    } catch (error) {
+      console.error("[auth] Could not check for revoked sessions:", error instanceof Error ? error.message : error);
+    }
+
     return session;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -588,15 +612,4 @@ export async function auth() {
 
     return null;
   }
-}
-
-class DatabaseUnavailableError extends CredentialsSignin {
-  code = "database-unavailable"
-}
-
-function isDatabaseUnavailableError(error: unknown) {
-  if (typeof error !== "object" || error === null) return false
-
-  const code = "code" in error ? String(error.code) : ""
-  return ["P1001", "P1002", "P1008", "P1017", "P2024"].includes(code)
 }

@@ -136,185 +136,197 @@ function ActivityList({ items, now }: { items: AdminActivity[]; now: number }) {
   );
 }
 
+type UserDetail = NonNullable<ReturnType<typeof useUserDetail>["detail"]>
+
+function UserIdentity({ user, error }: { user: AdminUser | null; error: string | null }) {
+  if (user) {
+    return (
+      <>
+        <p className="osa-truncate text-[16px] font-medium leading-snug">{user.name || "Unnamed account"}</p>
+        <p className="osa-truncate osa-muted text-[13px]">{user.email}</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {user.blocked ? <Chip tone="bad" icon={Ban}>Blocked</Chip> : <Chip tone="good" icon={ShieldCheck}>In good standing</Chip>}
+          {user.paid ? <Chip tone="lime" icon={BadgeCheck}>Paid</Chip> : null}
+          {!user.onboarded ? <Chip tone="mute">Setting up</Chip> : null}
+        </div>
+      </>
+    )
+  }
+  if (error) return <p className="text-[13px] text-[color:var(--osa-bad-text)]">{error}</p>
+  return (
+    <div className="grid gap-2">
+      <Skeleton w="50%" h={16} />
+      <Skeleton w="70%" h={12} />
+    </div>
+  )
+}
+
+function UserSheetHeader({ user, error }: { user: AdminUser | null; error: string | null }) {
+  return (
+    <header className="flex items-start gap-3 border-b border-[color:var(--osa-line)] p-4 sm:p-5">
+      {user ? <Avatar name={user.name || user.email} size={44} /> : <Skeleton w={44} h={44} radius={999} />}
+      <div className="min-w-0 flex-1">
+        <UserIdentity user={user} error={error} />
+      </div>
+      <DrawerClose label="Close account" />
+    </header>
+  )
+}
+
+function UserFacts({ user, now }: { user: AdminUser; now: number }) {
+  return (
+    <dl className="grid grid-cols-2 gap-2 p-4 sm:p-5">
+      <Fact icon={Calendar} label="Joined">{shortDate(user.joinedAt)}</Fact>
+      <Fact icon={Clock} label="Last seen"><time dateTime={user.lastSeen} title={dateTime(user.lastSeen)}>{ago(user.lastSeen, now)}</time></Fact>
+      <Fact icon={History} label="Actions"><span className="osa-num">{num(user.actions)}</span></Fact>
+      <Fact icon={FolderGit2} label="GitHub">
+        {user.githubUsername ? <span className="osa-mono osa-truncate block">{user.githubUsername}</span> : <span className="osa-faint">Not linked</span>}
+      </Fact>
+    </dl>
+  )
+}
+
+function GithubSection({ detail, error, username, now }: { detail: UserDetail | null; error: string | null; username: string | null; now: number }) {
+  let content: React.ReactNode
+  if (detail) content = <GithubBlock github={detail.github} username={username} />
+  else if (error) content = <p className="osa-muted text-[13px]">{error}</p>
+  else content = <div className="grid gap-2" aria-hidden><Skeleton w="45%" h={14} /><Skeleton h={48} /></div>
+  return <Section title="GitHub" hint={detail ? `Live, ${ago(detail.updatedAt, now)}` : undefined}>{content}</Section>
+}
+
+function ActivitySection({ detail, error, now }: { detail: UserDetail | null; error: string | null; now: number }) {
+  let content: React.ReactNode
+  if (detail) content = <ActivityList items={detail.activity} now={now} />
+  else if (error) content = <p className="osa-muted text-[13px]">{error}</p>
+  else content = <div className="grid gap-2" aria-hidden><Skeleton h={14} /><Skeleton h={14} /><Skeleton h={14} /></div>
+  return <Section title="Activity" hint="This account only, newest first">{content}</Section>
+}
+
+function UserSheetDetails({ user, detail, error, now }: { user: AdminUser | null; detail: UserDetail | null; error: string | null; now: number }) {
+  if (!user) return null
+  return (
+    <div role="region" aria-label="Account details" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      {user.blocked && user.blockReason ? (
+        <div className="px-4 pt-4 sm:px-5">
+          <Notice tone="bad" title="This account is blocked">Reason: {user.blockReason}</Notice>
+        </div>
+      ) : null}
+      <UserFacts user={user} now={now} />
+      <GithubSection detail={detail} error={error} username={user.githubUsername} now={now} />
+      <ActivitySection detail={detail} error={error} now={now} />
+    </div>
+  )
+}
+
+function UserSheetFooter({ user, onAskBlock }: { user: AdminUser | null; onAskBlock: (action: "block" | "unblock") => void }) {
+  if (!user) return null
+  return (
+    <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--osa-line)] p-4 sm:px-5">
+      <p className="osa-faint max-w-[30ch] text-[12px]">{user.blocked ? "Unblocking lets them use OSHunt again." : "Blocking signs them out of OSHunt features until you unblock."}</p>
+      {user.blocked ? (
+        <Button variant="primary" onClick={() => onAskBlock("unblock")}>Unblock</Button>
+      ) : (
+        <Button variant="danger" onClick={() => onAskBlock("block")}><Ban />Block account</Button>
+      )}
+    </footer>
+  )
+}
+
+function BlockReasonOptions({ reason, onReason }: { reason: string; onReason: (reason: string) => void }) {
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Common reasons">
+      {BLOCK_REASON_PRESETS.map((preset) => (
+        <Button key={preset} size="sm" variant={reason === preset ? "primary" : "default"} aria-pressed={reason === preset} onClick={() => onReason(preset)}>
+          {preset}
+        </Button>
+      ))}
+    </div>
+  )
+}
+
+function BlockConfirmation({ askBlock, title, reason, setReason, busy, problem, onOpenChange, onConfirm }: {
+  askBlock: "block" | "unblock" | null
+  title: string
+  reason: string
+  setReason: (reason: string) => void
+  busy: boolean
+  problem: string | null
+  onOpenChange: (open: boolean) => void
+  onConfirm: () => void
+}) {
+  const blocking = askBlock === "block"
+  return (
+    <Confirm
+      open={askBlock !== null}
+      onOpenChange={onOpenChange}
+      title={blocking ? `Block ${title}?` : `Unblock ${title}?`}
+      description={blocking ? "They lose access until you unblock them. This is written to their activity so you can see it later." : "They get their access back straight away. This is written to their activity."}
+      confirmLabel={blocking ? "Block account" : "Unblock"}
+      tone={blocking ? "danger" : "primary"}
+      busy={busy}
+      onConfirm={onConfirm}
+    >
+      <div className="grid gap-3">
+        <Field label={`Reason ${blocking ? "(optional)" : "(optional note)"}`}>
+          {(field) => <Input {...field} value={reason} maxLength={BLOCK_REASON_MAX} onChange={(event) => setReason(event.target.value)} placeholder="Why? Only you will see this" autoComplete="off" />}
+        </Field>
+        {blocking ? <BlockReasonOptions reason={reason} onReason={setReason} /> : null}
+        {problem ? <Notice tone="bad" title="Not saved">{problem}</Notice> : null}
+      </div>
+    </Confirm>
+  )
+}
+
 export function UserSheet({ userId, listUser, side, now, onClose, onBlock }: UserSheetProps) {
   // The console renders this with key={userId}, so a different account starts with a clean slate.
-  const { detail, error, reload } = useUserDetail(userId);
-  const [askBlock, setAskBlock] = React.useState<"block" | "unblock" | null>(null);
-  const [reason, setReason] = React.useState("");
-  const [busy, setBusy] = React.useState(false);
-  const [problem, setProblem] = React.useState<string | null>(null);
+  const { detail, error, reload } = useUserDetail(userId)
+  const [askBlock, setAskBlock] = React.useState<"block" | "unblock" | null>(null)
+  const [reason, setReason] = React.useState("")
+  const [busy, setBusy] = React.useState(false)
+  const [problem, setProblem] = React.useState<string | null>(null)
 
-  const user: AdminUser | null = listUser ?? (detail && detail.user.id === userId ? detail.user : null);
+  const user: AdminUser | null = listUser ?? (detail && detail.user.id === userId ? detail.user : null)
 
   const submit = async () => {
-    if (!user || !askBlock) return;
-    setBusy(true);
-    setProblem(null);
+    if (!user || !askBlock) return
+    setBusy(true)
+    setProblem(null)
     try {
-      await onBlock(user.id, askBlock === "block", reason);
-      setAskBlock(null);
-      setReason("");
-      reload(); // pulls the audit row the server just wrote
+      await onBlock(user.id, askBlock === "block", reason)
+      setAskBlock(null)
+      setReason("")
+      reload() // pulls the audit row the server just wrote
     } catch (e) {
-      setProblem(e instanceof AdminApiError ? e.message : "Could not update that account.");
+      setProblem(e instanceof AdminApiError ? e.message : "Could not update that account.")
     } finally {
-      setBusy(false);
+      setBusy(false)
     }
-  };
+  }
 
-  const title = user ? user.name || user.email : "Account";
+  const title = user ? user.name || user.email : "Account"
+  const closeConfirmation = (open: boolean) => {
+    if (open) return
+    setAskBlock(null)
+    setProblem(null)
+  }
 
   return (
     <>
       <Drawer open={userId !== null} onOpenChange={(open) => !open && onClose()} side={side} title={title} description="Account details, GitHub data, this account's own activity, and the block switch.">
-        <header className="flex items-start gap-3 border-b border-[color:var(--osa-line)] p-4 sm:p-5">
-          {user ? <Avatar name={user.name || user.email} size={44} /> : <Skeleton w={44} h={44} radius={999} />}
-          <div className="min-w-0 flex-1">
-            {user ? (
-              <>
-                <p className="osa-truncate text-[16px] font-medium leading-snug">{user.name || "Unnamed account"}</p>
-                <p className="osa-truncate osa-muted text-[13px]">{user.email}</p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {user.blocked ? (
-                    <Chip tone="bad" icon={Ban}>
-                      Blocked
-                    </Chip>
-                  ) : (
-                    <Chip tone="good" icon={ShieldCheck}>
-                      In good standing
-                    </Chip>
-                  )}
-                  {user.paid ? (
-                    <Chip tone="lime" icon={BadgeCheck}>
-                      Paid
-                    </Chip>
-                  ) : null}
-                  {!user.onboarded ? <Chip tone="mute">Setting up</Chip> : null}
-                </div>
-              </>
-            ) : error ? (
-              <p className="text-[13px] text-[color:var(--osa-bad-text)]">{error}</p>
-            ) : (
-              <div className="grid gap-2">
-                <Skeleton w="50%" h={16} />
-                <Skeleton w="70%" h={12} />
-              </div>
-            )}
-          </div>
-          <DrawerClose label="Close account" />
-        </header>
-
-        {/* Focusable so the keyboard can scroll it even when the account has nothing to tab to in here. */}
-        <div role="region" aria-label="Account details" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          {user ? (
-            <>
-              {user.blocked && user.blockReason ? (
-                <div className="px-4 pt-4 sm:px-5">
-                  <Notice tone="bad" title="This account is blocked">
-                    Reason: {user.blockReason}
-                  </Notice>
-                </div>
-              ) : null}
-
-              <dl className="grid grid-cols-2 gap-2 p-4 sm:p-5">
-                <Fact icon={Calendar} label="Joined">
-                  {shortDate(user.joinedAt)}
-                </Fact>
-                <Fact icon={Clock} label="Last seen">
-                  <time dateTime={user.lastSeen} title={dateTime(user.lastSeen)}>
-                    {ago(user.lastSeen, now)}
-                  </time>
-                </Fact>
-                <Fact icon={History} label="Actions">
-                  <span className="osa-num">{num(user.actions)}</span>
-                </Fact>
-                <Fact icon={FolderGit2} label="GitHub">
-                  {user.githubUsername ? <span className="osa-mono osa-truncate block">{user.githubUsername}</span> : <span className="osa-faint">Not linked</span>}
-                </Fact>
-              </dl>
-
-              <Section title="GitHub" hint={detail ? `Live, ${ago(detail.updatedAt, now)}` : undefined}>
-                {detail ? (
-                  <GithubBlock github={detail.github} username={user.githubUsername} />
-                ) : error ? (
-                  <p className="osa-muted text-[13px]">{error}</p>
-                ) : (
-                  <div className="grid gap-2" aria-hidden>
-                    <Skeleton w="45%" h={14} />
-                    <Skeleton h={48} />
-                  </div>
-                )}
-              </Section>
-
-              <Section title="Activity" hint="This account only, newest first">
-                {detail ? (
-                  <ActivityList items={detail.activity} now={now} />
-                ) : error ? (
-                  <p className="osa-muted text-[13px]">{error}</p>
-                ) : (
-                  <div className="grid gap-2" aria-hidden>
-                    <Skeleton h={14} />
-                    <Skeleton h={14} />
-                    <Skeleton h={14} />
-                  </div>
-                )}
-              </Section>
-            </>
-          ) : null}
-        </div>
-
-        {user ? (
-          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--osa-line)] p-4 sm:px-5">
-            <p className="osa-faint max-w-[30ch] text-[12px]">{user.blocked ? "Unblocking lets them use OSHunt again." : "Blocking signs them out of OSHunt features until you unblock."}</p>
-            {user.blocked ? (
-              <Button variant="primary" onClick={() => setAskBlock("unblock")}>
-                Unblock
-              </Button>
-            ) : (
-              <Button variant="danger" onClick={() => setAskBlock("block")}>
-                <Ban />
-                Block account
-              </Button>
-            )}
-          </footer>
-        ) : null}
+        <UserSheetHeader user={user} error={error} />
+        <UserSheetDetails user={user} detail={detail} error={error} now={now} />
+        <UserSheetFooter user={user} onAskBlock={setAskBlock} />
       </Drawer>
-
-      <Confirm
-        open={askBlock !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setAskBlock(null);
-            setProblem(null);
-          }
-        }}
-        title={askBlock === "block" ? `Block ${title}?` : `Unblock ${title}?`}
-        description={askBlock === "block" ? "They lose access until you unblock them. This is written to their activity so you can see it later." : "They get their access back straight away. This is written to their activity."}
-        confirmLabel={askBlock === "block" ? "Block account" : "Unblock"}
-        tone={askBlock === "block" ? "danger" : "primary"}
+      <BlockConfirmation
+        askBlock={askBlock}
+        title={title}
+        reason={reason}
+        setReason={setReason}
         busy={busy}
+        problem={problem}
+        onOpenChange={closeConfirmation}
         onConfirm={() => void submit()}
-      >
-        <div className="grid gap-3">
-          <Field label={`Reason ${askBlock === "block" ? "(optional)" : "(optional note)"}`}>
-            {(field) => <Input {...field} value={reason} maxLength={BLOCK_REASON_MAX} onChange={(e) => setReason(e.target.value)} placeholder="Why? Only you will see this" autoComplete="off" />}
-          </Field>
-          {askBlock === "block" ? (
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Common reasons">
-              {BLOCK_REASON_PRESETS.map((p) => (
-                <Button key={p} size="sm" variant={reason === p ? "primary" : "default"} aria-pressed={reason === p} onClick={() => setReason(p)}>
-                  {p}
-                </Button>
-              ))}
-            </div>
-          ) : null}
-          {problem ? (
-            <Notice tone="bad" title="Not saved">
-              {problem}
-            </Notice>
-          ) : null}
-        </div>
-      </Confirm>
+      />
     </>
-  );
+  )
 }

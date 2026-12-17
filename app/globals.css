@@ -178,7 +178,7 @@ html, body, #__next {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(168,255,62,0.25) transparent;
+  scrollbar-color: #3a3a3a transparent !important;
 }
 
 /* ensure form controls and text elements inherit the site font */
@@ -196,16 +196,47 @@ code, pre, kbd, samp { font-family: var(--font-mono); }
 }
 
 *::-webkit-scrollbar-thumb {
-  background: rgba(168,255,62,0.25);
+  background: #3a3a3a !important;
   border-radius: 2px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(168,255,62,0.5);
+  background: #505050 !important;
 }
 
 *::-webkit-scrollbar-corner {
   background: transparent;
+}
+
+/* shadcn-style scrollbar override */
+html,
+body,
+* {
+  scrollbar-width: thin !important;
+  scrollbar-color: #8a8a8a transparent !important;
+}
+
+*::-webkit-scrollbar {
+  width: 10px !important;
+  height: 10px !important;
+}
+
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent !important;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #8a8a8a !important;
+  border: 3px solid transparent !important;
+  border-radius: 9999px !important;
+  background-clip: padding-box !important;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #a3a3a3 !important;
+  border: 3px solid transparent !important;
+  background-clip: padding-box !important;
 }
 
 /* Hunt Page Dropdown Styles */

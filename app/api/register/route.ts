@@ -1,10 +1,19 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/components/lib/prisma";
-import { hashPassword } from "@/components/lib/auth";
+import { hashPasswordAsync } from "@/components/lib/auth";
 import { getDisplayInitials } from "@/components/lib/profile";
+import { passwordProblem } from "@/components/lib/password-policy";
+import { HttpError, clientIp, fail, isSameOrigin, readJson, throttleAll, tooMany } from "@/components/lib/security";
+
+export const runtime = "nodejs";
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const escapeXml = (value: string) =>
+  value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 function createInitialsAvatar(name: string) {
-  const initials = getDisplayInitials(name, "", 2);
+  const initials = escapeXml(getDisplayInitials(name, "", 2));
   const svg = `
     <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="${initials}">
       <defs>
@@ -24,29 +33,33 @@ function createInitialsAvatar(name: string) {
 
 export async function POST(req: Request) {
   try {
-    const data = await req.json();
-    const name = typeof data?.name === "string" ? data.name.trim() : "";
-    const email = typeof data?.email === "string" ? data.email.trim().toLowerCase() : "";
-    const password = typeof data?.password === "string" ? data.password : "";
+    if (!isSameOrigin(req)) return fail("Invalid request.", 403);
 
-    if (!name || !email || !password) {
-      return NextResponse.json({ error: "Name, email, and password are required." }, { status: 400 });
-    }
+    // Sign-ups are the cheapest way to fill the database and to squat other people's email addresses.
+    const ip = clientIp(req);
+    const gate = await throttleAll([
+      [`register:ip:${ip}`, 5, 60 * 60_000],
+      [`register:day:${ip}`, 15, 24 * 60 * 60_000],
+    ]);
+    if (!gate.ok) return tooMany(gate.retryAfter, "Too many sign-ups from this network. Try again later.");
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return NextResponse.json({ error: "Enter a valid email address." }, { status: 400 });
-    }
+    const data = await readJson(req, 4 * 1024);
+    // Control characters out of the name: it ends up in emails and in the avatar.
+    const name = typeof data.name === "string" ? data.name.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim() : "";
+    const email = typeof data.email === "string" ? data.email.trim().toLowerCase() : "";
+    const password = typeof data.password === "string" ? data.password : "";
 
-    if (password.length < 8) {
-      return NextResponse.json({ error: "Password must be at least 8 characters long." }, { status: 400 });
-    }
+    if (!name || !email || !password) return fail("Name, email, and password are required.", 400);
+    if (name.length > 80) return fail("Use a name of 80 characters or fewer.", 400);
+    if (email.length > 254 || !EMAIL.test(email)) return fail("Enter a valid email address.", 400);
+    // The same rules the sign-up form shows (components/lib/password-policy.ts), so a direct call cannot get past them.
+    const passwordIssue = passwordProblem(password);
+    if (passwordIssue) return fail(passwordIssue, 400);
 
-    const existing = await prisma.user.findUnique({ where: { email } });
-    if (existing) {
-      return NextResponse.json({ error: "An account with that email already exists." }, { status: 409 });
-    }
+    const existing = await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true } });
+    if (existing) return fail("An account with that email already exists.", 409);
 
-    const passwordHash = hashPassword(password);
+    const passwordHash = await hashPasswordAsync(password);
     const user = await prisma.user.create({
       data: {
         name,
@@ -57,30 +70,13 @@ export async function POST(req: Request) {
       },
     });
 
-    return NextResponse.json({
-      success: true,
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-      },
-    });
+    return NextResponse.json({ success: true, user: { id: user.id, name: user.name, email: user.email } });
   } catch (error) {
+    if (error instanceof HttpError) return fail(error.message, error.status, error.headers);
+    // Two sign-ups for one address at the same moment: the unique index decides.
+    if ((error as { code?: string } | null)?.code === "P2002") return fail("An account with that email already exists.", 409);
     console.error("Register error:", error);
-
-    const prismaErrorCode =
-      typeof error === "object" && error !== null && "code" in error
-        ? String((error as { code?: unknown }).code)
-        : "";
-
-    if (["P1001", "P1002", "P1008", "P1017", "P2024"].includes(prismaErrorCode)) {
-      return NextResponse.json(
-        { error: "Database temporarily unavailable. Please try again later." },
-        { status: 503 },
-      );
-    }
-
-    return NextResponse.json({ error: "Unable to create account right now." }, { status: 500 });
+    return fail("Unable to create account right now.", 500);
   }
 }
 

@@ -3,7 +3,7 @@
 import type { RefObject } from "react";
 import { ArrowUpDown, Download, Ellipsis, RefreshCw, Search, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsList, TabsTrigger } from "@/components/admin/ui/tabs";
 import {
   DropdownMenu,
   DropdownMenuContent,

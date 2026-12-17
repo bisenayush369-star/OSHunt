@@ -182,228 +182,235 @@ function RangeSwitch({ range, onRange }: { range: RangeKey; onRange: (range: Ran
   return <Segmented variant="range" label="Time range" value={range} onChange={onRange} options={RANGE_OPTIONS} />;
 }
 
+type OverviewStats = NonNullable<OverviewProps["sync"]["stats"]>
+type OverviewBilling = OverviewStats["billing"]
+type OverviewUsage = OverviewStats["usage"]
+
+function OverviewHeader({ stats, range, onRange }: {
+  stats: OverviewProps["sync"]["stats"]
+  range: RangeKey
+  onRange: (range: RangeKey) => void
+}) {
+  const totals = stats?.totals
+  const shown = stats?.range ?? range
+  const long = RANGE_META[shown].long
+  return (
+    <div className="osa-pagehead">
+      <div className="min-w-0">
+        <h1>Overview</h1>
+        {totals ? (
+          <p className="osa-sub">
+            {num(totals.users)} {totals.users === 1 ? "user" : "users"} in total. {num(totals.signups)} joined and {num(totals.active)} {totals.active === 1 ? "was" : "were"} active in the last {long}.
+          </p>
+        ) : (
+          <div className="osa-sub" aria-hidden>
+            <Skeleton w={300} h={16} />
+          </div>
+        )}
+      </div>
+      <RangeSwitch range={range} onRange={onRange} />
+    </div>
+  )
+}
+
+function OverviewAttention({ llm, onNavigate }: { llm: OverviewProps["sync"]["llm"]; onNavigate: Navigate }) {
+  const { act, watch } = llmAttention(llm)
+  if (act.length > 0) {
+    return (
+      <Notice
+        tone="bad"
+        title={act.length === 1 ? "1 LLM API needs you" : `${act.length} LLM APIs need you`}
+        action={<Button size="sm" variant="danger" onClick={() => onNavigate("llm", { provider: act[0]!.name })}>Open <ArrowRight /></Button>}
+      >
+        <ul className="grid gap-0.5">
+          {act.slice(0, 3).map((item) => (
+            <li key={item.name}>
+              <button type="button" className="osa-link" onClick={() => onNavigate("llm", { provider: item.name })}>{item.label}</button>
+              <span className="osa-muted">: {item.issues[0]?.fix ?? item.summary}</span>
+            </li>
+          ))}
+        </ul>
+      </Notice>
+    )
+  }
+  if (watch.length > 0) {
+    return (
+      <Notice
+        tone="warn"
+        title={watch.length === 1 ? "1 LLM API is worth a look" : `${watch.length} LLM APIs are worth a look`}
+        action={<Button size="sm" onClick={() => onNavigate("llm", { provider: watch[0]!.name })}>Open <ArrowRight /></Button>}
+      >
+        {watch.slice(0, 4).map((item) => item.label).join(", ")}
+      </Notice>
+    )
+  }
+  return null
+}
+
+function OverviewLoadError({ error, onRetry }: { error: string; onRetry: () => void }) {
+  return (
+    <Notice tone="bad" title="Could not load the numbers" action={<Button size="sm" onClick={onRetry}>Try again</Button>}>
+      {error}
+    </Notice>
+  )
+}
+
+function OverviewRangeWarning({ range, long, visible, onRetry }: { range: RangeKey; long: string; visible: boolean; onRetry: () => void }) {
+  if (!visible) return null
+  return (
+    <Notice tone="warn" title={`Could not load ${RANGE_META[range].long}`} action={<Button size="sm" onClick={onRetry}>Try again</Button>}>
+      Showing the last {long} until it loads.
+    </Notice>
+  )
+}
+
+function BillingKpi({ billing, long, onNavigate }: { billing: OverviewBilling; long: string; onNavigate: Navigate }) {
+  const paid = billing && billing.available ? billing : null
+  if (!paid) {
+    return <Tile hue="paid" label="Paid users" icon={Crown} off="Not connected" title={billing && !billing.available ? billing.reason : undefined} meta={<span className="osa-tile-note">The Subscription table could not be read</span>} />
+  }
+  return (
+    <Tile
+      hue="paid" label="Paid users" icon={Crown} value={big(paid.totals.paid)} spark={paid.series}
+      onClick={() => onNavigate("accounts", { filter: "paid" })} title="Open the paid accounts"
+      meta={<><Delta current={paid.totals.paid} previous={paid.totals.paid - paid.totals.netNew} vs={`${long} ago`} /><span className="osa-tile-note">{pct(paid.totals.conversionPct, 1)} of accounts</span></>}
+    />
+  )
+}
+
+function UsageMetricKpi({ usage, kind, onNavigate, long }: {
+  usage: OverviewUsage
+  kind: "github" | "llm"
+  onNavigate: Navigate
+  long: string
+}) {
+  const isGithub = kind === "github"
+  const hue = isGithub ? "github" : "llm"
+  const label = isGithub ? "GitHub API calls" : "LLM API calls"
+  const icon = isGithub ? FolderGit2 : Sparkles
+  if (!usage || !usage.available) {
+    return <Tile hue={hue} label={label} icon={icon} off="Not connected" title={usage && !usage.available ? usage.reason : undefined} meta={<span className="osa-tile-note">The usage table could not be read</span>} />
+  }
+  const current = isGithub ? usage.totals.github : usage.totals.llm
+  const previous = isGithub ? usage.previous.github : usage.previous.llm
+  const series = usage.buckets.map((bucket) => isGithub ? bucket.github : bucket.llm)
+  return (
+    <Tile
+      hue={hue} label={label} icon={icon} value={big(current)} spark={series}
+      onClick={isGithub ? undefined : () => onNavigate("llm")} title={isGithub ? undefined : "Open the LLM page"}
+      meta={<Delta current={current} previous={previous} vs={`prior ${long}`} />}
+    />
+  )
+}
+
+function OverviewKpis({ stats, billing, usage, long, onNavigate }: {
+  stats: OverviewProps["sync"]["stats"]
+  billing: OverviewBilling
+  usage: OverviewUsage
+  long: string
+  onNavigate: Navigate
+}) {
+  const totals = stats?.totals
+  const previous = stats?.previous
+  if (!stats || !totals || !previous) return <TileSkeletons />
+  return (
+    <section aria-labelledby="kpi-title" className="osa-kpis">
+      <h2 id="kpi-title" className="sr-only">Key numbers</h2>
+      <Tile
+        hero label="Total users" icon={Users} value={big(totals.users)} spark={stats.buckets.map((bucket) => bucket.users)}
+        onClick={() => onNavigate("accounts", { filter: "all" })} title="Open the account list"
+        meta={<><Delta current={totals.users} previous={totals.users - totals.signups} vs={`${long} ago`} /><span className="osa-tile-note">{signupsNote(totals.signups, long)}</span></>}
+      />
+      <BillingKpi billing={billing} long={long} onNavigate={onNavigate} />
+      <UsageMetricKpi usage={usage} kind="github" onNavigate={onNavigate} long={long} />
+      <UsageMetricKpi usage={usage} kind="llm" onNavigate={onNavigate} long={long} />
+    </section>
+  )
+}
+
+function OverviewMoreNumbers({ stats, long, onNavigate }: { stats: OverviewStats | null; long: string; onNavigate: Navigate }) {
+  if (!stats || !stats.totals || !stats.previous) return null
+  const { totals, previous } = stats
+  return (
+    <Panel className="overflow-hidden">
+      <ul aria-label="More numbers" className="grid grid-cols-2 gap-px bg-[color:var(--osa-line)] lg:grid-cols-4">
+        <li><Mini label="Active" value={num(totals.active)} title={`Accounts with at least one action in the last ${long}`}><Delta current={totals.active} previous={previous.active} vs={`prior ${long}`} /></Mini></li>
+        <li><Mini label="Actions" value={num(totals.activity)} title={`Everything accounts did in the last ${long}`}><Delta current={totals.activity} previous={previous.activity} vs={`prior ${long}`} /></Mini></li>
+        <li><Mini label="Onboarded" value={num(totals.onboarded)}><span className="osa-muted">{pct(totals.users > 0 ? (totals.onboarded / totals.users) * 100 : 0)} of accounts</span></Mini></li>
+        <li>
+          <Mini label="Blocked" value={num(totals.blocked)} onClick={() => onNavigate("accounts", { filter: "blocked" })} title="Open the blocked accounts">
+            {totals.blocked > 0 ? <Chip tone="serious" icon={Ban}>View list</Chip> : <span className="osa-faint">Nobody blocked</span>}
+          </Mini>
+        </li>
+      </ul>
+    </Panel>
+  )
+}
+
+function OverviewCharts({ stats, llm, usage, billing, shown, showPlans, stale, errors, providerLabels, onNavigate }: {
+  stats: OverviewProps["sync"]["stats"]
+  llm: OverviewProps["sync"]["llm"]
+  usage: OverviewUsage
+  billing: OverviewBilling
+  shown: RangeKey
+  showPlans: boolean
+  stale: boolean
+  errors: OverviewProps["sync"]["errors"]
+  providerLabels?: ReadonlyMap<string, string>
+  onNavigate: Navigate
+}) {
+  return (
+    <div className="osa-bento">
+      <GrowthChart className={showPlans ? "osa-cfull osa-c8" : "osa-cfull"} stats={stats} stale={stale} />
+      <UsageChart className="osa-cfull osa-c8" usage={usage} range={shown} stale={stale} onOpenLlm={() => onNavigate("llm")} providerLabels={providerLabels} />
+      {showPlans ? <PlansCard className="osa-c4" billing={billing} /> : null}
+      <LlmGlance className={showPlans ? "osa-c4" : "osa-cfull osa-c4"} llm={llm} error={errors.llm} onNavigate={onNavigate} />
+    </div>
+  )
+}
+
+function OverviewDashboard({ range, sync, onNavigate, providerLabels }: {
+  range: RangeKey
+  sync: OverviewProps["sync"]
+  onNavigate: Navigate
+  providerLabels?: ReadonlyMap<string, string>
+}) {
+  const stats = sync.stats
+  const billing = stats?.billing
+  const usage = stats?.usage
+  const shown = stats?.range ?? range
+  const long = RANGE_META[shown].long
+  const showPlans = billing === undefined || billing.available
+  return (
+    <>
+      <OverviewRangeWarning range={range} long={long} visible={stats !== null && sync.errors.stats !== null} onRetry={() => void sync.syncNow()} />
+      <OverviewKpis stats={stats} billing={billing} usage={usage} long={long} onNavigate={onNavigate} />
+      <OverviewMoreNumbers stats={stats} long={long} onNavigate={onNavigate} />
+      <OverviewCharts stats={stats} llm={sync.llm} usage={usage} billing={billing} shown={shown} showPlans={showPlans} stale={sync.stale} errors={sync.errors} providerLabels={providerLabels} onNavigate={onNavigate} />
+    </>
+  )
+}
+
 export function Overview({ range, onRange, sync, onNavigate }: OverviewProps) {
-  const { stats, llm, errors } = sync;
-  const { act, watch } = llmAttention(llm);
+  const { stats, llm, errors } = sync
   // The router logs a call as GEMINI; the table and every other screen say Gemini. Show the readable name.
   const providerLabels = React.useMemo(
     () => (llm && llm.available ? new Map(llm.providers.map((prov) => [prov.name.toUpperCase(), prov.label] as const)) : undefined),
     [llm],
-  );
-  const firstLoadFailed = stats === null && errors.stats !== null;
-  const rangeFailed = stats !== null && errors.stats !== null;
-  const shown = stats?.range ?? range;
-  const long = RANGE_META[shown].long;
-  const t = stats?.totals;
-  const p = stats?.previous;
-  const billing = stats?.billing;
-  const usage = stats?.usage;
-  const paid = billing && billing.available ? billing : null;
-  const github = usage && usage.available ? usage : null;
-  // Without a readable Subscription table there is nothing to show about plans, so the growth chart takes the full width.
-  const showPlans = billing === undefined || billing.available;
+  )
+  const firstLoadFailed = stats === null && errors.stats !== null
 
   return (
     <div className="osa-stack" aria-busy={sync.stale || undefined}>
-      <div className="osa-pagehead">
-        <div className="min-w-0">
-          <h1>Overview</h1>
-          {t ? (
-            <p className="osa-sub">
-              {num(t.users)} {t.users === 1 ? "user" : "users"} in total. {num(t.signups)} joined and {num(t.active)} {t.active === 1 ? "was" : "were"} active in the last {long}.
-            </p>
-          ) : (
-            <div className="osa-sub" aria-hidden>
-              <Skeleton w={300} h={16} />
-            </div>
-          )}
-        </div>
-        <RangeSwitch range={range} onRange={onRange} />
-      </div>
-
-      {act.length > 0 ? (
-        <Notice
-          tone="bad"
-          title={act.length === 1 ? "1 LLM API needs you" : `${act.length} LLM APIs need you`}
-          action={
-            <Button size="sm" variant="danger" onClick={() => onNavigate("llm", { provider: act[0]!.name })}>
-              Open
-              <ArrowRight />
-            </Button>
-          }
-        >
-          <ul className="grid gap-0.5">
-            {act.slice(0, 3).map((a) => (
-              <li key={a.name}>
-                <button type="button" className="osa-link" onClick={() => onNavigate("llm", { provider: a.name })}>
-                  {a.label}
-                </button>
-                <span className="osa-muted">: {a.issues[0]?.fix ?? a.summary}</span>
-              </li>
-            ))}
-          </ul>
-        </Notice>
-      ) : watch.length > 0 ? (
-        <Notice
-          tone="warn"
-          title={watch.length === 1 ? "1 LLM API is worth a look" : `${watch.length} LLM APIs are worth a look`}
-          action={
-            <Button size="sm" onClick={() => onNavigate("llm", { provider: watch[0]!.name })}>
-              Open
-              <ArrowRight />
-            </Button>
-          }
-        >
-          {watch
-            .slice(0, 4)
-            .map((a) => a.label)
-            .join(", ")}
-        </Notice>
-      ) : null}
-
+      <OverviewHeader stats={stats} range={range} onRange={onRange} />
+      <OverviewAttention llm={llm} onNavigate={onNavigate} />
       {firstLoadFailed ? (
-        <Notice
-          tone="bad"
-          title="Could not load the numbers"
-          action={
-            <Button size="sm" onClick={() => void sync.syncNow()}>
-              Try again
-            </Button>
-          }
-        >
-          {errors.stats}
-        </Notice>
+        <OverviewLoadError error={errors.stats!} onRetry={() => void sync.syncNow()} />
       ) : (
-        <>
-          {rangeFailed ? (
-            <Notice
-              tone="warn"
-              title={`Could not load ${RANGE_META[range].long}`}
-              action={
-                <Button size="sm" onClick={() => void sync.syncNow()}>
-                  Try again
-                </Button>
-              }
-            >
-              Showing the last {long} until it loads.
-            </Notice>
-          ) : null}
-
-          <section aria-labelledby="kpi-title" className="osa-kpis">
-            <h2 id="kpi-title" className="sr-only">
-              Key numbers
-            </h2>
-            {stats && t && p ? (
-              <>
-                <Tile
-                  hero
-                  label="Total users"
-                  icon={Users}
-                  value={big(t.users)}
-                  spark={stats.buckets.map((b) => b.users)}
-                  onClick={() => onNavigate("accounts", { filter: "all" })}
-                  title="Open the account list"
-                  meta={
-                    <>
-                      <Delta current={t.users} previous={t.users - t.signups} vs={`${long} ago`} />
-                      <span className="osa-tile-note">{signupsNote(t.signups, long)}</span>
-                    </>
-                  }
-                />
-                {paid ? (
-                  <Tile
-                    hue="paid"
-                    label="Paid users"
-                    icon={Crown}
-                    value={big(paid.totals.paid)}
-                    spark={paid.series}
-                    onClick={() => onNavigate("accounts", { filter: "paid" })}
-                    title="Open the paid accounts"
-                    meta={
-                      <>
-                        <Delta current={paid.totals.paid} previous={paid.totals.paid - paid.totals.netNew} vs={`${long} ago`} />
-                        <span className="osa-tile-note">{pct(paid.totals.conversionPct, 1)} of accounts</span>
-                      </>
-                    }
-                  />
-                ) : (
-                  <Tile hue="paid" label="Paid users" icon={Crown} off="Not connected" title={billing && !billing.available ? billing.reason : undefined} meta={<span className="osa-tile-note">The Subscription table could not be read</span>} />
-                )}
-                {github ? (
-                  <Tile
-                    hue="github"
-                    label="GitHub API calls"
-                    icon={FolderGit2}
-                    value={big(github.totals.github)}
-                    spark={github.buckets.map((b) => b.github)}
-                    meta={<Delta current={github.totals.github} previous={github.previous.github} vs={`prior ${long}`} />}
-                  />
-                ) : (
-                  <Tile hue="github" label="GitHub API calls" icon={FolderGit2} off="Not connected" title={usage && !usage.available ? usage.reason : undefined} meta={<span className="osa-tile-note">The usage table could not be read</span>} />
-                )}
-                {github ? (
-                  <Tile
-                    hue="llm"
-                    label="LLM API calls"
-                    icon={Sparkles}
-                    value={big(github.totals.llm)}
-                    spark={github.buckets.map((b) => b.llm)}
-                    onClick={() => onNavigate("llm")}
-                    title="Open the LLM page"
-                    meta={<Delta current={github.totals.llm} previous={github.previous.llm} vs={`prior ${long}`} />}
-                  />
-                ) : (
-                  <Tile hue="llm" label="LLM API calls" icon={Sparkles} off="Not connected" title={usage && !usage.available ? usage.reason : undefined} meta={<span className="osa-tile-note">The usage table could not be read</span>} />
-                )}
-              </>
-            ) : (
-              <TileSkeletons />
-            )}
-          </section>
-
-          {t && p ? (
-            <Panel className="overflow-hidden">
-              <ul aria-label="More numbers" className="grid grid-cols-2 gap-px bg-[color:var(--osa-line)] lg:grid-cols-4">
-                <li>
-                  <Mini label="Active" value={num(t.active)} title={`Accounts with at least one action in the last ${long}`}>
-                    <Delta current={t.active} previous={p.active} vs={`prior ${long}`} />
-                  </Mini>
-                </li>
-                <li>
-                  <Mini label="Actions" value={num(t.activity)} title={`Everything accounts did in the last ${long}`}>
-                    <Delta current={t.activity} previous={p.activity} vs={`prior ${long}`} />
-                  </Mini>
-                </li>
-                <li>
-                  <Mini label="Onboarded" value={num(t.onboarded)}>
-                    <span className="osa-muted">{pct(t.users > 0 ? (t.onboarded / t.users) * 100 : 0)} of accounts</span>
-                  </Mini>
-                </li>
-                <li>
-                  <Mini label="Blocked" value={num(t.blocked)} onClick={() => onNavigate("accounts", { filter: "blocked" })} title="Open the blocked accounts">
-                    {t.blocked > 0 ? (
-                      <Chip tone="serious" icon={Ban}>
-                        View list
-                      </Chip>
-                    ) : (
-                      <span className="osa-faint">Nobody blocked</span>
-                    )}
-                  </Mini>
-                </li>
-              </ul>
-            </Panel>
-          ) : null}
-
-          <div className="osa-bento">
-            <GrowthChart className={showPlans ? "osa-cfull osa-c8" : "osa-cfull"} stats={stats} stale={sync.stale} />
-            <UsageChart className="osa-cfull osa-c8" usage={usage} range={shown} stale={sync.stale} onOpenLlm={() => onNavigate("llm")} providerLabels={providerLabels} />
-            {showPlans ? <PlansCard className="osa-c4" billing={billing} /> : null}
-            <LlmGlance className={showPlans ? "osa-c4" : "osa-cfull osa-c4"} llm={llm} error={errors.llm} onNavigate={onNavigate} />
-          </div>
-        </>
+        <OverviewDashboard range={range} sync={sync} onNavigate={onNavigate} providerLabels={providerLabels} />
       )}
     </div>
-  );
+  )
 }
 
 function signupsNote(signups: number, long: string): string {

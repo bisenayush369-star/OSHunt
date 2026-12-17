@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { FolderGit2, Search, SearchX, Star } from "lucide-react";
 import { formatCount } from "@/components/lib/discovery/utils";
@@ -59,181 +59,303 @@ function splitOnMatch(name: string, typed: string): [string, string, string] | n
   return null;
 }
 
+function getSuggestionItems({ enabled, suggest, typed, trusted, committed }: {
+  enabled: boolean;
+  suggest: SearchSuggestConfig | undefined;
+  typed: string;
+  trusted: boolean;
+  committed: string;
+}) {
+  if (!enabled || !suggest || !typed) return [];
+  if (trusted) return suggest.repos.slice(0, MAX_SUGGESTIONS);
+  if (!committed) return [];
+  return suggest.repos.filter((repo) => matchesQuery(repo, typed)).slice(0, MAX_SUGGESTIONS);
+}
+
+function SearchSuggestionItem({ repo, index, listId, typed, active, onChoose, onHover }: {
+  repo: Repo;
+  index: number;
+  listId: string;
+  typed: string;
+  active: boolean;
+  onChoose: (repo: Repo) => void;
+  onHover: (index: number) => void;
+}) {
+  const parts = splitOnMatch(repo.fullName, typed);
+
+  return (
+    <li
+      id={`${listId}-opt-${index}`}
+      role="option"
+      aria-selected={active}
+      className={`search-suggest-item${active ? " active" : ""}`}
+      // Keep focus in the input while clicking, so the panel doesn't close first.
+      onMouseDown={(event) => event.preventDefault()}
+      onMouseMove={() => onHover(index)}
+      onClick={() => onChoose(repo)}
+    >
+      {repo.ownerAvatar ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={repo.ownerAvatar} alt="" className="search-suggest-avatar" loading="lazy" />
+      ) : (
+        <span className="search-suggest-avatar fallback">
+          <FolderGit2 size={12} strokeWidth={1.75} aria-hidden="true" />
+        </span>
+      )}
+      <span className="search-suggest-name" title={repo.fullName}>
+        {parts ? (
+          <>
+            {parts[0]}
+            <mark>{parts[1]}</mark>
+            {parts[2]}
+          </>
+        ) : (
+          repo.fullName
+        )}
+      </span>
+      <span className="search-suggest-stars">
+        <Star size={11} strokeWidth={2} aria-hidden="true" />
+        {formatCount(repo.stars)}
+      </span>
+    </li>
+  );
+}
+
+function SearchSuggestionPanel({ listId, items, typed, active, trusted, scopeLabel, onChoose, onHover }: {
+  listId: string;
+  items: Repo[];
+  typed: string;
+  active: number;
+  trusted: boolean;
+  scopeLabel: string | undefined;
+  onChoose: (repo: Repo) => void;
+  onHover: (index: number) => void;
+}) {
+  if (items.length > 0) {
+    return (
+      <ul id={listId} role="listbox" aria-label="Repository suggestions" className="search-suggest-list">
+        {items.map((repo, index) => (
+          <SearchSuggestionItem
+            key={repo.id}
+            repo={repo}
+            index={index}
+            listId={listId}
+            typed={typed}
+            active={index === active}
+            onChoose={onChoose}
+            onHover={onHover}
+          />
+        ))}
+      </ul>
+    );
+  }
+
+  if (trusted) {
+    return (
+      <div className="search-suggest-status" role="status">
+        <SearchX size={14} strokeWidth={1.75} aria-hidden="true" />
+        <span>
+          No matches for &ldquo;{typed}&rdquo;
+          {scopeLabel ? ` in ${scopeLabel}` : ""}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="search-suggest-status" role="status">
+      <span className="search-suggest-spinner" aria-hidden="true" />
+      <span>Searching…</span>
+    </div>
+  );
+}
+
+function searchViewState(value: string, suggest: SearchSuggestConfig | undefined, confirmed: boolean) {
+  const typed = value.trim();
+  const committed = (suggest?.committedQuery ?? "").trim();
+  const enabled = Boolean(suggest) && !suggest?.disabled;
+  const settled = typed === committed && !suggest?.loading;
+  const trusted = settled && confirmed;
+  const items = getSuggestionItems({ enabled, suggest, typed, trusted, committed });
+  const itemsKey = items.map((repo) => repo.id).join(",");
+  const showPanel = enabled && typed.length > 0;
+  return { typed, committed, enabled, settled, trusted, items, itemsKey, showPanel };
+}
+
+function searchInputAccessibility({ enabled, showPanel, hasItems, listId, active }: {
+  enabled: boolean;
+  showPanel: boolean;
+  hasItems: boolean;
+  listId: string;
+  active: number;
+}) {
+  return {
+    role: enabled ? "combobox" : undefined,
+    "aria-expanded": enabled ? showPanel && hasItems : undefined,
+    "aria-controls": enabled && showPanel && hasItems ? listId : undefined,
+    "aria-autocomplete": enabled ? "list" : undefined,
+    "aria-activedescendant": showPanel && hasItems && active >= 0 ? `${listId}-opt-${active}` : undefined,
+  };
+}
+
+function SearchInput({ value, onChange, onFocus, onBlur, onKeyDown, listId, enabled, showPanel, hasItems, active }: {
+  value: string;
+  onChange: (value: string) => void;
+  onFocus: () => void;
+  onBlur: () => void;
+  onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
+  listId: string;
+  enabled: boolean;
+  showPanel: boolean;
+  hasItems: boolean;
+  active: number;
+}) {
+  const accessibility = searchInputAccessibility({ enabled, showPanel, hasItems, listId, active });
+  return (
+    <input
+      type="text"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      onFocus={onFocus}
+      onBlur={onBlur}
+      onKeyDown={onKeyDown}
+      placeholder="Search name, topic, description…"
+      aria-label="Search repositories"
+      autoComplete="off"
+      className="search-input"
+      {...accessibility}
+    />
+  );
+}
+
+function SearchSuggestionDropdown({ visible, listId, items, typed, active, trusted, scopeLabel, onChoose, onHover }: {
+  visible: boolean;
+  listId: string;
+  items: Repo[];
+  typed: string;
+  active: number;
+  trusted: boolean;
+  scopeLabel: string | undefined;
+  onChoose: (repo: Repo) => void;
+  onHover: (index: number) => void;
+}) {
+  if (!visible) return null;
+  return (
+    <div className="search-suggest">
+      <SearchSuggestionPanel
+        listId={listId}
+        items={items}
+        typed={typed}
+        active={active}
+        trusted={trusted}
+        scopeLabel={scopeLabel}
+        onChoose={onChoose}
+        onHover={onHover}
+      />
+    </div>
+  );
+}
+
 export function SearchBar({ value, onChange, suggest }: SearchBarProps) {
   const listId = useId();
   const blurTimer = useRef<number | undefined>(undefined);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const [confirmed, setConfirmed] = useState(false);
-
-  const typed = value.trim();
-  const committed = (suggest?.committedQuery ?? "").trim();
-  const enabled = Boolean(suggest) && !suggest?.disabled;
-
-  // "Settled" = the loaded repos are the answer for exactly what's typed.
-  const settled = typed === committed && !suggest?.loading;
-  useEffect(() => {
-    const t = window.setTimeout(() => setConfirmed(settled), settled ? SETTLE_MS : 0);
-    return () => window.clearTimeout(t);
-  }, [settled]);
-  useEffect(() => () => window.clearTimeout(blurTimer.current), []);
-  const trusted = settled && confirmed;
-
-  // Trusted: the real results for this query. Not yet: keep showing the
-  // previous search's results (so the list doesn't flicker between keystrokes),
-  // but only the ones that still match what's typed — and never the category's
-  // default listing, which isn't a search result at all.
-  let items: Repo[] = [];
-  if (enabled && suggest && typed) {
-    items = trusted
-      ? suggest.repos.slice(0, MAX_SUGGESTIONS)
-      : committed
-        ? suggest.repos.filter((r) => matchesQuery(r, typed)).slice(0, MAX_SUGGESTIONS)
-        : [];
-  }
-
-  // Reset the keyboard highlight whenever the list itself changes.
-  const itemsKey = items.map((r) => r.id).join(",");
+  const view = searchViewState(value, suggest, confirmed);
+  const { typed, enabled, settled, trusted, items, itemsKey } = view;
+  const showPanel = view.showPanel && open;
+  const hasItems = items.length > 0;
   const [seenKey, setSeenKey] = useState(itemsKey);
   if (seenKey !== itemsKey) {
     setSeenKey(itemsKey);
     setActive(-1);
   }
+  useEffect(() => {
+    const timer = window.setTimeout(() => setConfirmed(settled), settled ? SETTLE_MS : 0);
+    return () => window.clearTimeout(timer);
+  }, [settled]);
+  useEffect(() => () => window.clearTimeout(blurTimer.current), []);
 
-  const showPanel = enabled && open && typed.length > 0;
-  const hasItems = items.length > 0;
-
-  function choose(repo: Repo) {
+  const choose = useCallback((repo: Repo) => {
     suggest?.onSelect(repo);
     setOpen(false);
     setActive(-1);
-  }
+  }, [suggest, setActive]);
 
-  function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+  const handleKeyDown = useCallback((event: KeyboardEvent<HTMLInputElement>) => {
     if (!enabled) return;
-
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       if (!typed) return;
-      e.preventDefault();
+      event.preventDefault();
       if (!showPanel) {
         setOpen(true);
         return;
       }
       if (!hasItems) return;
       const last = items.length - 1;
-      setActive((i) => (e.key === "ArrowDown" ? (i >= last ? 0 : i + 1) : i <= 0 ? last : i - 1));
-    } else if (e.key === "Enter") {
+      setActive((index) => (event.key === "ArrowDown" ? (index >= last ? 0 : index + 1) : index <= 0 ? last : index - 1));
+    } else if (event.key === "Enter") {
       if (!showPanel) return;
       if (active >= 0 && items[active]) {
-        e.preventDefault();
+        event.preventDefault();
         choose(items[active]);
       } else {
         setOpen(false);
       }
-    } else if (e.key === "Escape" && showPanel) {
-      e.preventDefault();
+    } else if (event.key === "Escape" && showPanel) {
+      event.preventDefault();
       setOpen(false);
       setActive(-1);
     }
-  }
+  }, [enabled, typed, showPanel, hasItems, items, active, choose]);
+
+  const handleChange = useCallback((nextValue: string) => {
+    onChange(nextValue);
+    setOpen(true);
+    setActive(-1);
+  }, [onChange, setActive]);
+  const handleFocus = useCallback(() => {
+    window.clearTimeout(blurTimer.current);
+    setOpen(true);
+  }, []);
+  const handleBlur = useCallback(() => {
+    // Small delay as a safety net so a click on a suggestion still lands.
+    blurTimer.current = window.setTimeout(() => {
+      setOpen(false);
+      setActive(-1);
+    }, 120);
+  }, [setActive]);
+  const handleSuggestionHover = useCallback((index: number) => {
+    setActive((current) => (current === index ? current : index));
+  }, []);
 
   return (
     <div className="search-wrap">
       <Search size={14} strokeWidth={2} className="search-icon" aria-hidden="true" />
-      <input
-        type="text"
+      <SearchInput
         value={value}
-        onChange={(e) => {
-          onChange(e.target.value);
-          setOpen(true);
-          setActive(-1);
-        }}
-        onFocus={() => {
-          window.clearTimeout(blurTimer.current);
-          setOpen(true);
-        }}
-        onBlur={() => {
-          // Small delay as a safety net so a click on a suggestion still lands.
-          blurTimer.current = window.setTimeout(() => {
-            setOpen(false);
-            setActive(-1);
-          }, 120);
-        }}
+        onChange={handleChange}
+        onFocus={handleFocus}
+        onBlur={handleBlur}
         onKeyDown={handleKeyDown}
-        placeholder="Search name, topic, description…"
-        aria-label="Search repositories"
-        autoComplete="off"
-        className="search-input"
-        role={enabled ? "combobox" : undefined}
-        aria-expanded={enabled ? showPanel && hasItems : undefined}
-        aria-controls={enabled && showPanel && hasItems ? listId : undefined}
-        aria-autocomplete={enabled ? "list" : undefined}
-        aria-activedescendant={showPanel && hasItems && active >= 0 ? `${listId}-opt-${active}` : undefined}
+        listId={listId}
+        enabled={enabled}
+        showPanel={showPanel}
+        hasItems={hasItems}
+        active={active}
       />
-
-      {showPanel && (
-        <div className="search-suggest">
-          {hasItems ? (
-            <ul id={listId} role="listbox" aria-label="Repository suggestions" className="search-suggest-list">
-              {items.map((repo, i) => {
-                const parts = splitOnMatch(repo.fullName, typed);
-                return (
-                  <li
-                    key={repo.id}
-                    id={`${listId}-opt-${i}`}
-                    role="option"
-                    aria-selected={i === active}
-                    className={`search-suggest-item${i === active ? " active" : ""}`}
-                    // Keep focus in the input while clicking, so the panel doesn't close first.
-                    onMouseDown={(e) => e.preventDefault()}
-                    onMouseMove={() => {
-                      if (active !== i) setActive(i);
-                    }}
-                    onClick={() => choose(repo)}
-                  >
-                    {repo.ownerAvatar ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={repo.ownerAvatar} alt="" className="search-suggest-avatar" loading="lazy" />
-                    ) : (
-                      <span className="search-suggest-avatar fallback">
-                        <FolderGit2 size={12} strokeWidth={1.75} aria-hidden="true" />
-                      </span>
-                    )}
-                    <span className="search-suggest-name" title={repo.fullName}>
-                      {parts ? (
-                        <>
-                          {parts[0]}
-                          <mark>{parts[1]}</mark>
-                          {parts[2]}
-                        </>
-                      ) : (
-                        repo.fullName
-                      )}
-                    </span>
-                    <span className="search-suggest-stars">
-                      <Star size={11} strokeWidth={2} aria-hidden="true" />
-                      {formatCount(repo.stars)}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : trusted ? (
-            <div className="search-suggest-status" role="status">
-              <SearchX size={14} strokeWidth={1.75} aria-hidden="true" />
-              <span>
-                No matches for &ldquo;{typed}&rdquo;
-                {suggest?.scopeLabel ? ` in ${suggest.scopeLabel}` : ""}
-              </span>
-            </div>
-          ) : (
-            <div className="search-suggest-status" role="status">
-              <span className="search-suggest-spinner" aria-hidden="true" />
-              <span>Searching…</span>
-            </div>
-          )}
-        </div>
-      )}
+      <SearchSuggestionDropdown
+        visible={showPanel}
+        listId={listId}
+        items={items}
+        typed={typed}
+        active={active}
+        trusted={trusted}
+        scopeLabel={suggest?.scopeLabel}
+        onChoose={choose}
+        onHover={handleSuggestionHover}
+      />
     </div>
   );
 }

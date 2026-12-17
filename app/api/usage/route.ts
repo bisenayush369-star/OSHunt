@@ -21,7 +21,7 @@ export async function GET() {
     }
 
     const summary = await getUsageSummary(session.user.id);
-    return NextResponse.json(summary);
+    return NextResponse.json(summary, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Failed to fetch usage summary", error);
     return NextResponse.json({ error: "Unable to load usage summary" }, { status: 500 });

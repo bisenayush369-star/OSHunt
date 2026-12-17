@@ -1,7 +1,6 @@
 "use client"
 
-import { Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
-import Image from "next/image"
+import { Suspense, useEffect, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from "react"
 import Link from "next/link"
 import { getCsrfToken, signIn, useSession } from "next-auth/react"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -13,9 +12,12 @@ import { Label } from "@/components/ui/label"
 import { AuthAlert } from "@/components/auth/auth-alert"
 import { AuthProviderButtons } from "@/components/auth/provider-buttons"
 import { cn } from "@/components/lib/utils"
+import { PASSWORD_HINT, PASSWORD_MAX, passwordProblem } from "@/components/lib/password-policy"
+import "@/components/site/site.css"
+import { BrandLockup } from "@/components/site/mark"
 
 // Layout reference: framer.com/login. One small centered column (288px), logo above, flat dark background.
-// Palette: accent #a8ff3e · bg #111111 · field #1a1a1a · border #262626 · text #ededed · label #a3a3a3 · muted #8a8a8a
+// Palette: accent #a8ff3e · bg #090909 · field #1a1a1a · border #262626 · text #ededed · label #a3a3a3 · muted #8a8a8a
 
 // Manual email/password sign-in is enabled alongside OAuth.
 const PASSWORD_LOGIN = true
@@ -23,15 +25,19 @@ const PASSWORD_LOGIN = true
 const HOLD_MS = 2500
 
 const ERROR_MESSAGES: Record<string, string> = {
-  Configuration: "Sign-in isn't configured here. Add the OAuth keys to .env.local and restart.",
+  Configuration: "Sign-in is unavailable right now. Please try again in a few minutes.",
   OAuthAccountNotLinked: "That email is linked to a different sign-in method. Use the one you signed up with.",
   AccessDenied: "Access was denied during sign-in. Try again.",
   OAuthSignin: "We couldn't start sign-in. Try again.",
   OAuthCallback: "We couldn't complete sign-in. Try again.",
   CredentialsSignin: "Incorrect email or password.",
-  DatabaseUnavailable: "Database unavailable. Please try again later.",
   Default: "Something went wrong signing you in. Try again.",
 }
+
+// A plain ERROR_MESSAGES[code] answers ?error=constructor or ?error=__proto__ with a built-in object, and rendering that
+// crashes the page. Only the keys above count.
+const messageFor = (code: string | null | undefined) =>
+  code && Object.prototype.hasOwnProperty.call(ERROR_MESSAGES, code) ? ERROR_MESSAGES[code] : ERROR_MESSAGES.Default
 
 const PROVIDERS = [
   { id: "github", label: "GitHub", icon: "/github.svg" },
@@ -58,8 +64,14 @@ function safeCallbackUrl(raw: string | null, depth = 0): string {
   } catch {
     /* keep raw */
   }
-  // Same-site paths only (blocks //evil.com and /\evil.com)
-  if (!url.startsWith("/") || url.startsWith("//") || url.startsWith("/\\")) return "/"
+  // Same-site paths only. Browsers delete tabs and line breaks inside a URL, so "/<tab>/evil.com" becomes "//evil.com", and a
+  // backslash counts as a slash: refuse control characters and backslashes outright, then confirm by parsing.
+  if (!url.startsWith("/") || url.startsWith("//") || /[\u0000-\u001f\u007f\\]/.test(url)) return "/"
+  try {
+    if (new URL(url, "http://localhost").origin !== "http://localhost") return "/"
+  } catch {
+    return "/"
+  }
   try {
     const parsed = new URL(url, "http://localhost")
     const nested = readQueryParam(parsed.searchParams, "callbackUrl")
@@ -154,13 +166,13 @@ const codeClass = "text-center text-[16px] font-medium tabular-nums tracking-[0.
 const buttonBase = cn(
   control,
   "cursor-pointer gap-2 border px-4 text-[14px] font-medium shadow-none transition-[background-color,border-color,transform] duration-150",
-  "active:scale-[0.985] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#111111]",
+  "active:scale-[0.985] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090909]",
   "disabled:cursor-not-allowed disabled:opacity-50"
 )
 // White = the main action (like framer's "Continue with Google"). Dark = everything else.
 const whiteButton = cn(
   buttonBase,
-  "border-transparent bg-white text-[#111111] hover:bg-[#e6e6e6] focus-visible:border-transparent focus-visible:ring-white/60"
+  "border-transparent bg-white text-[#090909] hover:bg-[#e6e6e6] focus-visible:border-transparent focus-visible:ring-white/60"
 )
 const darkButton = cn(
   buttonBase,
@@ -206,22 +218,14 @@ const BrandMark = () => (
   <Link
     href="/"
     aria-label="OSHunt home"
-    className="relative mx-auto mb-9 flex size-10 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a8ff3e]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#111111]"
+    className="relative mx-auto mb-9 flex h-10 w-fit items-center justify-center rounded-sm px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a8ff3e]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090909]"
   >
     <span aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 -z-10 size-[300px] -translate-x-1/2 -translate-y-1/2">
       <span className="block size-full motion-safe:animate-[logo-ping-scale_1.8s_cubic-bezier(0.16,1,0.3,1)_0.4s_1_both]">
         <span className="block size-full rounded-full border border-[#a8ff3e]/50 opacity-0 motion-safe:animate-[logo-ping-fade_1.8s_linear_0.4s_1_both]" />
       </span>
     </span>
-    <Image
-      src="/white.png"
-      alt="OSHunt logo"
-      width={36}
-      height={36}
-      priority
-      className="drop-shadow-[0_0_14px_rgba(168,255,62,0.3)]"
-      style={{ display: "block", width: "36px", height: "36px", objectFit: "contain" }}
-    />
+    <BrandLockup />
   </Link>
 )
 
@@ -295,253 +299,32 @@ const Reveal = ({ children, onOpened }: { children: ReactNode; onOpened?: () => 
   </m.div>
 )
 
-function LoginForm() {
-  const params = useSearchParams()
-  const router = useRouter()
-  useSession()
-  const callbackUrl = safeCallbackUrl(readQueryParam(params, "callbackUrl"))
-  const errorCode = params.get("error")
-  const authCode = params.get("code")
-  const [formError, setFormError] = useState<string | null>(null)
-  const [busy, setBusy] = useState<Busy>(null)
-  const [resetMode, setResetMode] = useState(false)
-  const [resetStep, setResetStep] = useState<"request" | "verify">("request")
-  const [resetEmail, setResetEmail] = useState("")
-  const [resetCode, setResetCode] = useState("")
-  const [resetPassword, setResetPassword] = useState("")
-  const [resetStatus, setResetStatus] = useState<string | null>(null)
-  const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
-  const [showPassword, setShowPassword] = useState(false)
-  const [showResetPassword, setShowResetPassword] = useState(false)
-  const [openedReset, setOpenedReset] = useState(false)
-  const [capsLock, setCapsLock] = useState(false)
-  const csrfRef = useRef<string | null>(null)
-  const [opened, setOpened] = useState<ProviderId | null>(null)
-  const holdTimer = useRef<number | null>(null)
-  const error = formError ?? (errorCode ? (ERROR_MESSAGES[errorCode] ?? ERROR_MESSAGES.Default) : null)
+type SignInPanelProps = {
+  callbackUrl: string
+  error: string | null
+  resetStatus: string | null
+  busy: Busy
+  opened: ProviderId | null
+  oauth: (provider: ProviderId) => void
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void
+  email: string
+  setEmail: Dispatch<SetStateAction<string>>
+  password: string
+  setPassword: Dispatch<SetStateAction<string>>
+  showPassword: boolean
+  setShowPassword: Dispatch<SetStateAction<boolean>>
+  openedReset: boolean
+  capsLock: boolean
+  setCapsLock: Dispatch<SetStateAction<boolean>>
+  toggleReset: () => void
+}
 
-  // Autofocus on desktop only, so the keyboard doesn't jump up on phones.
-  useEffect(() => {
-    if (PASSWORD_LOGIN && window.matchMedia("(pointer: fine)").matches) document.getElementById("email")?.focus()
-  }, [])
-
-  // Fetch next-auth's CSRF token up front, so a Google/GitHub click can open its new tab straight away.
-  useEffect(() => {
-    let active = true
-    getCsrfToken()
-      .then((token) => {
-        if (active && token) csrfRef.current = token
-      })
-      .catch(() => {})
-    return () => {
-      active = false
-    }
-  }, [])
-
-  // The "Opened in a new tab" label on a provider button is only a short confirmation.
-  useEffect(() => {
-    if (!opened) return undefined
-    const timer = window.setTimeout(() => setOpened(null), 4000)
-    return () => window.clearTimeout(timer)
-  }, [opened])
-
-  // If the page goes away during the hold, don't open a tab afterwards.
-  useEffect(() => {
-    return () => {
-      if (holdTimer.current !== null) window.clearTimeout(holdTimer.current)
-    }
-  }, [])
-
-  // Same-tab sign-in, kept as the fallback for when the new tab can't be opened.
-  async function oauthInThisTab(provider: ProviderId) {
-    setFormError(null)
-    setBusy(provider)
-    try {
-      await signIn(provider, { callbackUrl, redirect: true })
-    } catch {
-      setFormError(ERROR_MESSAGES.Default)
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  // After the hold, Google/GitHub open in a new tab, and that tab carries the sign-in through to callbackUrl:
-  // the page they were heading for, or "/" when they came straight to the login page.
-  function launchProvider(provider: ProviderId) {
-    const token = csrfRef.current
-    if (token && openProviderInNewTab(provider, token, callbackUrl)) {
-      setBusy(null)
-      setOpened(provider)
-      return
-    }
-    void oauthInThisTab(provider)
-  }
-
-  // Click: the button plays its "locking on" animation for HOLD_MS first, so it can actually be seen, then the tab opens.
-  function oauth(provider: ProviderId) {
-    if (busy) return
-    setFormError(null)
-    setOpened(null)
-    setBusy(provider)
-    holdTimer.current = window.setTimeout(() => {
-      holdTimer.current = null
-      launchProvider(provider)
-    }, HOLD_MS)
-  }
-
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    if (busy) return
-
-    const normalizedEmail = email.trim().toLowerCase()
-    const emailIsValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
-
-    if (!normalizedEmail || !emailIsValid) {
-      setFormError("Please enter a valid email address.")
-      return
-    }
-
-    if (!password) {
-      setFormError("Please enter your password.")
-      return
-    }
-
-    setFormError(null)
-    setBusy("credentials")
-    try {
-      const res = await signIn("credentials", {
-        email: normalizedEmail,
-        password,
-        callbackUrl,
-        redirect: false,
-      })
-      if (res?.error) {
-        setFormError(ERROR_MESSAGES[res.error] ?? ERROR_MESSAGES.Default)
-      } else {
-        router.replace(callbackUrl || "/")
-        router.refresh()
-      }
-    } catch {
-      setFormError(ERROR_MESSAGES.Default)
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  async function handleSendResetCode() {
-    const targetEmail = (resetEmail || email).trim().toLowerCase()
-    if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
-      setFormError("Enter the email you use to sign in.")
-      return
-    }
-
-    setFormError(null)
-    setBusy("credentials")
-    try {
-      const res = await fetch("/api/auth/forgot-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: targetEmail }),
-      })
-
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string }
-        setFormError(data.error ?? "Unable to send the reset code right now.")
-        return
-      }
-
-      const data = (await res.json().catch(() => ({}))) as { message?: string }
-
-      setResetStep("verify")
-      setEmail(targetEmail)
-      setResetStatus(data.message ?? "A verification code was sent to your inbox.")
-    } catch {
-      setFormError("Unable to send the reset code right now.")
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  async function handleResetPassword() {
-    const targetEmail = (resetEmail || email).trim().toLowerCase()
-    const normalizedCode = resetCode.trim()
-
-    if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
-      setFormError("Enter the email you use to sign in.")
-      return
-    }
-
-    if (!normalizedCode || normalizedCode.length !== 6) {
-      setFormError("Enter the 6-digit verification code that was emailed to you.")
-      return
-    }
-
-    if (!resetPassword || resetPassword.length < 8) {
-      setFormError("Choose a new password with at least 8 characters.")
-      return
-    }
-
-    setFormError(null)
-    setBusy("credentials")
-    try {
-      const res = await fetch("/api/auth/reset-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: targetEmail,
-          code: normalizedCode,
-          newPassword: resetPassword,
-        }),
-      })
-
-      if (!res.ok) {
-        const data = (await res.json().catch(() => ({}))) as { error?: string }
-        setFormError(data.error ?? "Unable to reset your password right now.")
-        return
-      }
-
-      const data = (await res.json().catch(() => ({}))) as { message?: string }
-
-      setResetStatus(data.message ?? "Password updated. You can sign in with your new password.")
-      setResetMode(false)
-      setResetStep("request")
-      setResetEmail("")
-      setResetCode("")
-      setResetPassword("")
-      setEmail(targetEmail)
-      setPassword("")
-    } catch {
-      setFormError("Unable to reset your password right now.")
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  // "Forgot password?" opens the reset view, "Back to sign in" closes it. Same reset of state as before.
-  function toggleReset() {
-    setResetMode((prev) => !prev)
-    setResetStep("request")
-    setResetStatus(null)
-    setFormError(null)
-    setResetEmail(email)
-    setResetCode("")
-    setResetPassword("")
-    setShowResetPassword(false)
-    setOpenedReset(true)
-  }
-
-  // Enter key in the reset form does the same thing as its button.
-  function onResetSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    if (busy) return
-    if (resetStep === "verify") void handleResetPassword()
-    else void handleSendResetCode()
-  }
-
+function SignInPanel({
+  callbackUrl, error, resetStatus, busy, opened, oauth, onSubmit,
+  email, setEmail, password, setPassword, showPassword, setShowPassword,
+  openedReset, capsLock, setCapsLock, toggleReset,
+}: SignInPanelProps) {
   return (
-    <AnimatePresence mode="wait">
-      {!resetMode ? (
         <m.div key="signin" variants={group} initial="enter" animate="center" exit="exit" className="flex flex-col">
           <m.div variants={rise}>
             <Heading title="Welcome back" subtitle="Pick up your hunt." />
@@ -654,7 +437,32 @@ function LoginForm() {
             .
           </m.p>
         </m.div>
-      ) : (
+  )
+}
+
+type ResetPasswordPanelProps = {
+  formError: string | null
+  resetStatus: string | null
+  resetStep: "request" | "verify"
+  resetEmail: string
+  setResetEmail: Dispatch<SetStateAction<string>>
+  resetCode: string
+  setResetCode: Dispatch<SetStateAction<string>>
+  resetPassword: string
+  setResetPassword: Dispatch<SetStateAction<string>>
+  showResetPassword: boolean
+  setShowResetPassword: Dispatch<SetStateAction<boolean>>
+  busy: Busy
+  onResetSubmit: (event: FormEvent<HTMLFormElement>) => void
+  toggleReset: () => void
+}
+
+function ResetPasswordPanel({
+  formError, resetStatus, resetStep, resetEmail, setResetEmail,
+  resetCode, setResetCode, resetPassword, setResetPassword,
+  showResetPassword, setShowResetPassword, busy, onResetSubmit, toggleReset,
+}: ResetPasswordPanelProps) {
+  return (
         <m.form
           key="reset"
           variants={group}
@@ -683,7 +491,7 @@ function LoginForm() {
                 id="reset-email"
                 name="email"
                 type="email"
-                value={resetEmail || email}
+                value={resetEmail}
                 onChange={(e) => setResetEmail(e.target.value)}
                 placeholder="you@example.com"
                 autoComplete="email"
@@ -731,6 +539,7 @@ function LoginForm() {
                         onChange={(e) => setResetPassword(e.target.value)}
                         placeholder="Set a new password"
                         autoComplete="new-password"
+                        maxLength={PASSWORD_MAX}
                         disabled={busy !== null}
                         aria-describedby={formError ? "reset-password-hint auth-error" : "reset-password-hint"}
                         className={cn(inputClass, "pr-10 [@media(pointer:coarse)]:pr-11")}
@@ -738,7 +547,7 @@ function LoginForm() {
                       <VisibilityToggle shown={showResetPassword} onToggle={() => setShowResetPassword((s) => !s)} />
                     </div>
                     <p id="reset-password-hint" className="text-[12px] text-[#8a8a8a]">
-                      At least 8 characters.
+                      {PASSWORD_HINT}
                     </p>
                   </div>
                 </Reveal>
@@ -781,6 +590,293 @@ function LoginForm() {
             .
           </m.p>
         </m.form>
+  )
+}
+
+function LoginForm() {
+  const params = useSearchParams()
+  const router = useRouter()
+  useSession()
+  const callbackUrl = safeCallbackUrl(readQueryParam(params, "callbackUrl"))
+  const errorCode = params.get("error")
+  const [formError, setFormError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<Busy>(null)
+  const [resetMode, setResetMode] = useState(false)
+  const [resetStep, setResetStep] = useState<"request" | "verify">("request")
+  const [resetEmail, setResetEmail] = useState("")
+  const [resetCode, setResetCode] = useState("")
+  const [resetPassword, setResetPassword] = useState("")
+  // The sign-up page sends people here with ?created=1 when their account exists but the automatic sign-in did not go through.
+  const [resetStatus, setResetStatus] = useState<string | null>(() =>
+    params.get("created") === "1" ? "Your account is ready. Sign in to continue." : null
+  )
+  const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
+  const [showPassword, setShowPassword] = useState(false)
+  const [showResetPassword, setShowResetPassword] = useState(false)
+  const [openedReset, setOpenedReset] = useState(false)
+  const [capsLock, setCapsLock] = useState(false)
+  const csrfRef = useRef<string | null>(null)
+  const [opened, setOpened] = useState<ProviderId | null>(null)
+  const holdTimer = useRef<number | null>(null)
+  const error = formError ?? (errorCode ? messageFor(errorCode) : null)
+
+  // Autofocus on desktop only, so the keyboard doesn't jump up on phones.
+  useEffect(() => {
+    if (PASSWORD_LOGIN && window.matchMedia("(pointer: fine)").matches) document.getElementById("email")?.focus()
+  }, [])
+
+  // Fetch next-auth's CSRF token up front, so a Google/GitHub click can open its new tab straight away.
+  useEffect(() => {
+    let active = true
+    getCsrfToken()
+      .then((token) => {
+        if (active && token) csrfRef.current = token
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [])
+
+  // The "Opened in a new tab" label on a provider button is only a short confirmation.
+  useEffect(() => {
+    if (!opened) return undefined
+    const timer = window.setTimeout(() => setOpened(null), 4000)
+    return () => window.clearTimeout(timer)
+  }, [opened])
+
+  // If the page goes away during the hold, don't open a tab afterwards.
+  useEffect(() => {
+    return () => {
+      if (holdTimer.current !== null) window.clearTimeout(holdTimer.current)
+    }
+  }, [])
+
+  // Same-tab sign-in, kept as the fallback for when the new tab can't be opened.
+  async function oauthInThisTab(provider: ProviderId) {
+    setFormError(null)
+    setBusy(provider)
+    try {
+      await signIn(provider, { callbackUrl, redirect: true })
+    } catch {
+      setFormError(ERROR_MESSAGES.Default)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  // After the hold, Google/GitHub open in a new tab, and that tab carries the sign-in through to callbackUrl:
+  // the page they were heading for, or "/" when they came straight to the login page.
+  function launchProvider(provider: ProviderId) {
+    const token = csrfRef.current
+    if (token && openProviderInNewTab(provider, token, callbackUrl)) {
+      setBusy(null)
+      setOpened(provider)
+      return
+    }
+    void oauthInThisTab(provider)
+  }
+
+  // Click: the button plays its "locking on" animation for HOLD_MS first, so it can actually be seen, then the tab opens.
+  function oauth(provider: ProviderId) {
+    if (busy) return
+    setFormError(null)
+    setOpened(null)
+    setBusy(provider)
+    holdTimer.current = window.setTimeout(() => {
+      holdTimer.current = null
+      launchProvider(provider)
+    }, HOLD_MS)
+  }
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (busy) return
+
+    const normalizedEmail = email.trim().toLowerCase()
+    const emailIsValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)
+
+    if (!normalizedEmail || !emailIsValid) {
+      setFormError("Please enter a valid email address.")
+      return
+    }
+
+    if (!password) {
+      setFormError("Please enter your password.")
+      return
+    }
+
+    setFormError(null)
+    setBusy("credentials")
+    try {
+      const res = await signIn("credentials", {
+        email: normalizedEmail,
+        password,
+        callbackUrl,
+        redirect: false,
+      })
+      if (res?.error) {
+        setFormError(messageFor(res.error))
+      } else {
+        router.replace(callbackUrl || "/")
+        router.refresh()
+      }
+    } catch {
+      setFormError(ERROR_MESSAGES.Default)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function handleSendResetCode() {
+    const targetEmail = resetEmail.trim().toLowerCase()
+    if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+      setFormError("Enter the email you use to sign in.")
+      return
+    }
+
+    setFormError(null)
+    setBusy("credentials")
+    try {
+      const res = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: targetEmail }),
+      })
+
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string }
+        setFormError(data.error ?? "Unable to send the reset code right now.")
+        return
+      }
+      const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string }
+
+      setResetStep("verify")
+      setEmail(targetEmail)
+      setResetStatus(data.message ?? "A verification code was sent to your inbox.")
+    } catch {
+      setFormError("Unable to send the reset code right now.")
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function handleResetPassword() {
+    const targetEmail = resetEmail.trim().toLowerCase()
+    const normalizedCode = resetCode.trim()
+
+    if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+      setFormError("Enter the email you use to sign in.")
+      return
+    }
+
+    if (!normalizedCode || normalizedCode.length !== 6) {
+      setFormError("Enter the 6-digit verification code that was emailed to you.")
+      return
+    }
+
+    const passwordIssue = passwordProblem(resetPassword)
+    if (passwordIssue) {
+      setFormError(passwordIssue)
+      return
+    }
+
+    setFormError(null)
+    setBusy("credentials")
+    try {
+      const res = await fetch("/api/auth/reset-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: targetEmail,
+          code: normalizedCode,
+          newPassword: resetPassword,
+        }),
+      })
+
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string }
+        setFormError(data.error ?? "Unable to reset your password right now.")
+        return
+      }
+      const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string }
+
+      setResetStatus(data.message ?? "Password updated. You can sign in with your new password.")
+      setResetMode(false)
+      setResetStep("request")
+      setResetEmail("")
+      setResetCode("")
+      setResetPassword("")
+      setEmail(targetEmail)
+      setPassword("")
+    } catch {
+      setFormError("Unable to reset your password right now.")
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  // "Forgot password?" opens the reset view, "Back to sign in" closes it. Same reset of state as before.
+  function toggleReset() {
+    setResetMode((prev) => !prev)
+    setResetStep("request")
+    setResetStatus(null)
+    setFormError(null)
+    setResetEmail(email)
+    setResetCode("")
+    setResetPassword("")
+    setShowResetPassword(false)
+    setOpenedReset(true)
+  }
+
+  // Enter key in the reset form does the same thing as its button.
+  function onResetSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (busy) return
+    if (resetStep === "verify") void handleResetPassword()
+    else void handleSendResetCode()
+  }
+
+  return (
+    <AnimatePresence mode="wait">
+      {!resetMode ? (
+        <SignInPanel
+          callbackUrl={callbackUrl}
+          error={error}
+          resetStatus={resetStatus}
+          busy={busy}
+          opened={opened}
+          oauth={oauth}
+          onSubmit={onSubmit}
+          email={email}
+          setEmail={setEmail}
+          password={password}
+          setPassword={setPassword}
+          showPassword={showPassword}
+          setShowPassword={setShowPassword}
+          openedReset={openedReset}
+          capsLock={capsLock}
+          setCapsLock={setCapsLock}
+          toggleReset={toggleReset}
+        />
+      ) : (
+        <ResetPasswordPanel
+          formError={formError}
+          resetStatus={resetStatus}
+          resetStep={resetStep}
+          resetEmail={resetEmail}
+          setResetEmail={setResetEmail}
+          resetCode={resetCode}
+          setResetCode={setResetCode}
+          resetPassword={resetPassword}
+          setResetPassword={setResetPassword}
+          showResetPassword={showResetPassword}
+          setShowResetPassword={setShowResetPassword}
+          busy={busy}
+          onResetSubmit={onResetSubmit}
+          toggleReset={toggleReset}
+        />
       )}
     </AnimatePresence>
   )
@@ -790,10 +886,10 @@ export default function LoginPage() {
   return (
     <div
       className={cn(
-        "font-sans",
+        "os-mono",
         "relative isolate flex min-h-dvh flex-col items-center justify-center overflow-x-clip px-4 pb-[calc(2.5rem+env(safe-area-inset-bottom))] pt-[calc(2.5rem+env(safe-area-inset-top))] text-white antialiased"
       )}
-      style={{ backgroundColor: "#111111", colorScheme: "dark" }}
+      style={{ backgroundColor: "#090909", colorScheme: "dark" }}
     >
       <MotionConfig reducedMotion="user">
         <LazyMotion features={domAnimation}>

@@ -1,11 +1,13 @@
 "use client"
 
 import Link from "next/link"
+import useSWR from "swr"
 import { Dialog as DialogPrimitive } from "radix-ui"
 import { AnimatePresence, LazyMotion, MotionConfig, domAnimation, m, useReducedMotion } from "framer-motion"
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
@@ -13,10 +15,13 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type Dispatch,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type Ref,
+  type RefObject,
+  type SetStateAction,
 } from "react"
 import {
   Accessibility,
@@ -37,7 +42,6 @@ import {
   Copy,
   Eye,
   FlaskConical,
-  Focus,
   FolderGit2,
   Gauge,
   GitFork,
@@ -70,6 +74,7 @@ import {
   SmilePlus,
   SpellCheck,
   Star,
+  Telescope,
   UserCheck,
   UserRound,
   Users,
@@ -211,7 +216,6 @@ function levelOfLabels(labels: readonly { name: string }[] | undefined): Difficu
 /** The tabs under "Issues in this repo": the four levels, then everything that carries none of those labels. */
 type RepoTab = Difficulty | "other"
 const REPO_TABS: readonly RepoTab[] = [...DIFFICULTIES, "other"]
-const tabOf = (issue: Issue): RepoTab => levelOfLabels(issue.labels) ?? "other"
 
 /** The bounty an issue states, worked out once per issue (the sort and every row ask for it). */
 const bountyCache = new WeakMap<Issue, Bounty | null>()
@@ -279,8 +283,9 @@ function toggleSort(current: SortBy[], key: SortBy): SortBy[] {
     return rest.length > 0 ? rest : DEFAULT_SORT
   }
   if (current.length === 1 && current[0] === "newest") return [key]
-  const clash = SORT_CONFLICTS.find((pair) => pair.includes(key))
-  return [...current.filter((k) => !clash?.includes(k)), key].slice(-MAX_SORTS)
+  const clash = SORT_CONFLICTS.find((pair) => pair[0] === key || pair[1] === key)
+  const conflicting = new Set(clash ?? [])
+  return [...current.filter((k) => !conflicting.has(k)), key].slice(-MAX_SORTS)
 }
 
 /** "?sort=most-reactions,best-odds" becomes a list of sorts. Unknown names and clashing pairs are dropped. */
@@ -290,7 +295,8 @@ function readSorts(raw: string | null): SortBy[] {
   for (const part of (raw ?? "").slice(0, 200).split(",")) {
     const key = SORT_OPTIONS.find((o) => o.value === part.trim())?.value
     if (!key || outSet.has(key)) continue
-    if (SORT_CONFLICTS.some((pair) => pair.includes(key) && out.some((k) => pair.includes(k)))) continue
+    const conflict = SORT_CONFLICTS.find((pair) => pair[0] === key || pair[1] === key)
+    if (conflict && conflict.some((sort) => outSet.has(sort))) continue
     out.push(key); outSet.add(key)
   }
   return out.length > 0 ? out.slice(0, MAX_SORTS) : DEFAULT_SORT
@@ -1206,55 +1212,63 @@ function toPart<T>(r: GhResult<T | null>): Part<T> {
   return { status: "ok", data: d }
 }
 
-/** Loads the repo-level drawer sections in parallel. Keyed by repo, so switching rows never shows stale data. */
+const GH_QUERY_OPTIONS = {
+  revalidateOnFocus: false,
+  revalidateOnReconnect: false,
+  shouldRetryOnError: false,
+} as const
+
+/** One repo drawer section. A null key keeps the SWR request idle. */
+function useRepoPart<T>(
+  key: string | null,
+  path: string,
+  parse: (raw: unknown) => T | null,
+  tolerateMissing = false,
+): Part<T> {
+  const { data } = useSWR<GhResult<T | null>>(
+    key,
+    () => ghGet(path, parse, tolerateMissing),
+    GH_QUERY_OPTIONS,
+  )
+  return data ? toPart(data) : LOADING
+}
+
+/** Loads the repo-level drawer sections in parallel. SWR owns request lifecycle and per-key results. */
 function useRepoDetails(repo: string | null) {
   const safeRepo = repo && /^[\w.-]+\/[\w.-]+$/.test(repo) ? repo : null
   const [nonce, setNonce] = useState(0)
-  const key = safeRepo ? `${safeRepo}#${nonce}` : ""
-  const [store, setStore] = useState<{ key: string; value: RepoDetails }>({ key: "", value: LOADING_DETAILS })
+  const base = safeRepo ? `/repos/${safeRepo}` : ""
+  const key = safeRepo ? `${safeRepo}#${nonce}` : null
+  const open = safeRepo ? encodeURIComponent(`repo:${safeRepo} is:issue is:open`) : null
 
-  useEffect(() => {
-    if (!safeRepo) return
-    let cancelled = false
-    const apply = (patch: Partial<RepoDetails>) => {
-      if (cancelled) return
-      setStore((prev) => ({ key, value: { ...(prev.key === key ? prev.value : LOADING_DETAILS), ...patch } }))
-    }
-    const base = `/repos/${safeRepo}`
-    void ghGet(base, parseRepo).then((r) => apply({ repo: toPart(r) }))
-    void ghGet(`${base}/languages`, parseLanguages).then((r) => apply({ languages: toPart(r) }))
-    void ghGet(`${base}/community/profile`, parseCommunity, true).then((r) => apply({ community: toPart(r) }))
-    // One search for every level: pull requests are left out by `is:issue`, and the level tabs are sorted out from each issue's own labels.
-    const open = encodeURIComponent(`repo:${safeRepo} is:issue is:open`)
-    void ghGet(`/search/issues?q=${open}&sort=created&order=desc&per_page=100`, parseRepoIssues, true).then((r) => apply({ issues: toPart(r) }))
-    return () => {
-      cancelled = true
-    }
-  }, [key, safeRepo])
+  const repoPart = useRepoPart(key ? `${key}:repo` : null, base, parseRepo)
+  const languagesPart = useRepoPart(key ? `${key}:languages` : null, `${base}/languages`, parseLanguages)
+  const communityPart = useRepoPart(key ? `${key}:community` : null, `${base}/community/profile`, parseCommunity, true)
+  const issuesPart = useRepoPart(
+    key && open ? `${key}:issues` : null,
+    open ? `/search/issues?q=${open}&sort=created&order=desc&per_page=100` : "",
+    parseRepoIssues,
+    true,
+  )
 
-  const details: RepoDetails = store.key === key ? store.value : LOADING_DETAILS
+  const details: RepoDetails = safeRepo
+    ? { repo: repoPart, languages: languagesPart, community: communityPart, issues: issuesPart }
+    : LOADING_DETAILS
   const reload = useCallback(() => setNonce((n) => n + 1), [])
   return { details, reload }
 }
 
-/** One on-demand request for a drill-down view. Pass `null` to stay idle. `parse` must be a module-level function. */
+/** One on-demand query for a drill-down view. Pass `null` to stay idle. `parse` must be a module-level function. */
 function useGhPart<T>(path: string | null, parse: (raw: unknown) => T | null, tolerateMissing = false) {
   const [nonce, setNonce] = useState(0)
-  const key = path ? `${path}#${nonce}` : ""
-  const [store, setStore] = useState<{ key: string; part: Part<T> }>({ key: "", part: LOADING })
+  const key = path ? `${path}#${nonce}:${tolerateMissing ? 1 : 0}` : null
+  const { data } = useSWR<GhResult<T | null>>(
+    key,
+    () => ghGet(path!, parse, tolerateMissing),
+    GH_QUERY_OPTIONS,
+  )
 
-  useEffect(() => {
-    if (!path) return
-    let cancelled = false
-    void ghGet(path, parse, tolerateMissing).then((r) => {
-      if (!cancelled) setStore({ key, part: toPart(r) })
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [key, path, parse, tolerateMissing])
-
-  const part: Part<T> = path ? (store.key === key ? store.part : LOADING) : EMPTY
+  const part: Part<T> = path ? (data ? toPart(data) : LOADING) : EMPTY
   const reload = useCallback(() => setNonce((n) => n + 1), [])
   return { part, reload }
 }
@@ -1268,8 +1282,23 @@ const HUNT_CSS = `
 .oshunt-footer { display: none !important; }
 /* JetBrains Mono is the site's only typeface. The body rule is for the menus and the drawer, which render outside .hunt-root. */
 body { font-family: var(--os-mono, "JetBrains Mono", ui-monospace, monospace); }
+/* Looks like 80% browser zoom at 100% on desktop. Heights and widths tied to the window are divided by the zoom so full-screen layouts still fill it. */
+:root { --hz: 1; }
+/* CSS zoom does not change media queries, so every breakpoint in this file is the usual one times 0.8 (sm 512, md 614, lg 819, xl 1024): at 80% the layout then switches at the same window widths as real 80% browser zoom. */
+@media (min-width: 512px) { html { zoom: 0.8 !important; } :root { --hz: 0.8; } }
 .hunt-root { font-family: var(--os-mono, "JetBrains Mono", ui-monospace, monospace); }
 .hunt-root p, .hunt-dialog p, .hunt-sheet p { text-wrap: pretty; }
+
+.hunt-sheet a[href*="/gitlense"] > svg:first-child { display: none; }
+.hunt-sheet a[href*="/gitlense"]::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m10.065 12.493-6.18 1.318a.934.934 0 0 1-1.108-.702l-.537-2.15a1.07 1.07 0 0 1 .691-1.262l13.542-4.9a1.07 1.07 0 0 1 1.32.78l.537 2.15a.934.934 0 0 1-.702 1.108l-6.18 1.318'/%3E%3Cpath d='m13.56 11.747 4.332-.944'/%3E%3Cpath d='m16 21-3.105-6.9'/%3E%3Cpath d='M8 21l3.105-6.9'/%3E%3Cpath d='M12 3v4'/%3E%3Ccircle cx='12' cy='9' r='2'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m10.065 12.493-6.18 1.318a.934.934 0 0 1-1.108-.702l-.537-2.15a1.07 1.07 0 0 1 .691-1.262l13.542-4.9a1.07 1.07 0 0 1 1.32.78l.537 2.15a.934.934 0 0 1-.702 1.108l-6.18 1.318'/%3E%3Cpath d='m13.56 11.747 4.332-.944'/%3E%3Cpath d='m16 21-3.105-6.9'/%3E%3Cpath d='M8 21l3.105-6.9'/%3E%3Cpath d='M12 3v4'/%3E%3Ccircle cx='12' cy='9' r='2'/%3E%3C/svg%3E") center / contain no-repeat;
+}
 
 .hunt-scroll { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.14) transparent; }
 .hunt-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -1278,6 +1307,21 @@ body { font-family: var(--os-mono, "JetBrains Mono", ui-monospace, monospace); }
 .hunt-scroll::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,.24); border: 2px solid transparent; background-clip: padding-box; }
 .hunt-hide-scrollbar { scrollbar-width: none; }
 .hunt-hide-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Repository facts and issue drawer breathing room */
+.hunt-root [aria-label="Repository"] { }
+.hunt-root .hunt-detail-facts { }
+.hunt-root section.hunt-rise { padding-top: 1.75rem; padding-bottom: 1.75rem; }
+.hunt-root section.hunt-rise > div:first-of-type { margin-bottom: 1rem; }
+.hunt-root dl.divide-y > div { min-height: 52px; padding: 0.875rem 1rem; }
+.hunt-root dl.divide-y dd { gap: 0.5rem 0.625rem; }
+.hunt-root section.hunt-rise .grid.grid-cols-2 { gap: 0.75rem; }
+.hunt-root section.hunt-rise .grid.grid-cols-2 > * { min-height: 78px; padding: 0.875rem 1rem; }
+.hunt-root section.hunt-rise ul.flex.flex-wrap { gap: 0.5rem; }
+.hunt-root section.hunt-rise ul.flex.flex-wrap > li { line-height: 1.5; }
+.hunt-root section.hunt-rise > div.rounded-xl > div { padding-top: 1rem; padding-bottom: 1rem; }
+.hunt-root section.hunt-rise > div.rounded-xl > div:nth-child(n+2) { margin-top: 0; }
+.hunt-root .rounded-lg.border.border-white\/\[0\.08\] { }
 
 @keyframes hunt-rise { from { opacity: 0; transform: translate3d(0, 14px, 0); } to { opacity: 1; transform: none; } }
 @keyframes hunt-fade { from { opacity: 0; } to { opacity: 1; } }
@@ -1342,7 +1386,7 @@ body { font-family: var(--os-mono, "JetBrains Mono", ui-monospace, monospace); }
 .hunt-scope::before { content: ""; position: absolute; inset: 0; border-radius: 9999px; background: conic-gradient(from 0deg, transparent 0deg, transparent 300deg, rgba(255,255,255,.05) 335deg, rgba(255,255,255,.2) 359deg, rgba(255,255,255,.5) 360deg); animation: hunt-sweep 7s linear infinite; }
 .hunt-blip { position: absolute; left: var(--x); top: var(--y); width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 9999px; background: #a8ff3e; opacity: .8; }
 
-/* Drawers and sheets. Widths are forced because shadcn versions disagree on the default (w-3/4, sm:max-w-sm).
+/* Drawers and sheets. Widths are forced because shadcn versions disagree on the default (w-3/4, min-[512px]:max-w-sm).
    Layering and the open/close motion are set here too, so they behave the same whatever the project's shadcn version
    or its navbar do: the panel and its backdrop sit above any sticky header (the avatar used to cover the close button). */
 .hunt-filters-drawer { width: min(100vw, 420px) !important; max-width: none !important; }
@@ -1365,8 +1409,8 @@ body:has(.hunt-sheet) [data-slot="sheet-overlay"][data-state="closed"] { animati
 .hunt-dialog { position: fixed; z-index: 1001; inset: 0; }
 .hunt-dialog[data-state="open"] { animation: hunt-in-bottom .5s cubic-bezier(.22,1,.36,1) both; }
 .hunt-dialog[data-state="closed"] { animation: hunt-out-bottom .22s ease-in both; }
-@media (min-width: 640px) {
-  .hunt-dialog { inset: 0; margin: auto; height: min(88dvh, 740px); width: min(94vw, 860px); }
+@media (min-width: 512px) {
+  .hunt-dialog { inset: 0; margin: auto; height: min(calc(88dvh / var(--hz)), 740px); width: min(calc(94vw / var(--hz)), 860px); }
   .hunt-dialog[data-state="open"] { animation-name: hunt-pop-in; }
   .hunt-dialog[data-state="closed"] { animation-name: hunt-pop-out; }
 }
@@ -1449,7 +1493,7 @@ const OUTLINE_BTN =
 
 /** Small bordered actions on a row (40px touch target on phones, 32px from lg). */
 const ACTION_BTN =
-  "inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.02] px-3 text-[12.5px] font-medium text-neutral-300 transition-[background-color,border-color,color,transform] duration-150 hover:border-white/20 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.97] lg:h-8"
+  "inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.02] px-3 text-[12.5px] font-medium text-neutral-300 transition-[background-color,border-color,color,transform] duration-150 hover:border-white/20 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.97] min-[819px]:h-8"
 
 /** The close button every drawer and dialog shares: a visible 40px target in the same corner each time. */
 const CLOSE_BTN =
@@ -1562,7 +1606,7 @@ const stackOf = (issue: Issue) => stackKey(issue.matchedLanguage || issue.langua
 
 /** The pill the stack chips and the level tabs share. The highlight behind the active one glides from pill to pill. */
 const PILL =
-  "relative inline-flex h-10 shrink-0 cursor-pointer items-center rounded-full border px-3.5 text-[13px] font-medium outline-none transition-[border-color,color] duration-200 focus-visible:ring-2 focus-visible:ring-white/50 disabled:cursor-not-allowed disabled:opacity-40 lg:h-8"
+  "relative inline-flex h-10 shrink-0 cursor-pointer items-center rounded-full border px-3.5 text-[13px] font-medium outline-none transition-[border-color,color] duration-200 focus-visible:ring-2 focus-visible:ring-white/50 disabled:cursor-not-allowed disabled:opacity-40 min-[819px]:h-8"
 const PILL_ON = "border-transparent text-white"
 const PILL_OFF = "border-white/[0.09] bg-white/[0.02] text-neutral-300 hover:border-white/20 hover:text-white"
 const PILL_HIGHLIGHT = "absolute inset-0 rounded-full border border-white/25 bg-white/[0.1]"
@@ -1590,7 +1634,7 @@ function StackSwitch({ picks, counts, value, onChange }: { picks: string[]; coun
   const total = picks.reduce((sum, p) => sum + (counts[stackKey(p)] ?? 0), 0)
   const items: { key: string | null; label: string; n: number }[] = [{ key: null, label: "All stacks", n: total }, ...picks.map((p) => ({ key: p, label: p, n: counts[stackKey(p)] ?? 0 }))]
   return (
-    <div ref={rowRef} role="group" aria-label="Show issues for one stack" className="hunt-hide-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 py-0.5 sm:mx-0 sm:px-0">
+    <div ref={rowRef} role="group" aria-label="Show issues for one stack" className="hunt-hide-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 py-0.5 min-[512px]:mx-0 min-[512px]:px-0">
       {items.map((it) => {
         const active = it.key === value
         return (
@@ -1853,8 +1897,8 @@ function PickerBody({ picks, onChange }: { picks: string[]; onChange: (next: str
 
   return (
     <>
-      <div className="flex shrink-0 items-start gap-3 px-4 pb-3 pt-4 sm:px-5 sm:pt-5">
-        <span aria-hidden="true" className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03]">
+      <div className="flex shrink-0 items-start gap-3 px-4 pb-3 pt-4 min-[512px]:px-5 min-[512px]:pt-5">
+        <span aria-hidden="true" className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#090909] ring-1 ring-white/10">
           <HuntMark className="h-7 w-7" />
         </span>
         <div className="min-w-0 flex-1">
@@ -1870,7 +1914,7 @@ function PickerBody({ picks, onChange }: { picks: string[]; onChange: (next: str
         </DialogPrimitive.Close>
       </div>
 
-      <div className="shrink-0 space-y-2.5 border-b border-white/[0.07] px-4 pb-3 sm:px-5">
+      <div className="shrink-0 space-y-2.5 border-b border-white/[0.07] px-4 pb-3 min-[512px]:px-5">
         <div className="relative">
           <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" strokeWidth={2} />
           <input
@@ -1895,7 +1939,7 @@ function PickerBody({ picks, onChange }: { picks: string[]; onChange: (next: str
             placeholder="Search: react, py, postgres, k8s..."
             aria-label="Search languages, frameworks and tools"
             // 16px on phones: iOS Safari zooms the page when a smaller field is focused.
-            className="h-11 w-full rounded-lg border border-white/10 bg-white/[0.03] pl-10 pr-11 text-base text-neutral-100 outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-neutral-400 hover:border-white/20 focus:border-white/45 focus:ring-2 focus:ring-white/10 sm:text-[14px]"
+            className="h-11 w-full rounded-lg border border-white/10 bg-white/[0.03] pl-10 pr-11 text-base text-neutral-100 outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-neutral-400 hover:border-white/20 focus:border-white/45 focus:ring-2 focus:ring-white/10 min-[512px]:text-[14px]"
           />
           {query && (
             <button
@@ -1909,7 +1953,7 @@ function PickerBody({ picks, onChange }: { picks: string[]; onChange: (next: str
           )}
         </div>
 
-        <div role="group" aria-label="Category" className="hunt-hide-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:-mx-5 sm:px-5">
+        <div role="group" aria-label="Category" className="hunt-hide-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 min-[512px]:-mx-5 min-[512px]:px-5">
           {["all", ...PICKER_CATEGORIES].map((c) => {
             const active = !q && category === c
             return (
@@ -1934,7 +1978,7 @@ function PickerBody({ picks, onChange }: { picks: string[]; onChange: (next: str
         </div>
       </div>
 
-      <div ref={listRef} onKeyDown={onGridKeyDown} className="hunt-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-5">
+      <div ref={listRef} onKeyDown={onGridKeyDown} className="hunt-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 min-[512px]:px-5">
         <p role="status" className="sr-only">
           {q ? `${results.length} ${results.length === 1 ? "match" : "matches"}` : ""}
         </p>
@@ -1953,7 +1997,7 @@ function PickerBody({ picks, onChange }: { picks: string[]; onChange: (next: str
                 {s.title}
                 <span className="tabular-nums">{s.options.length}</span>
               </h3>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 min-[512px]:grid-cols-3 min-[614px]:grid-cols-4">
                 {s.options.map((o) => (
                   <StackTile key={o.value} option={o} selected={isPicked(o)} atLimit={atLimit} onToggle={() => toggle(o)} />
                 ))}
@@ -1963,7 +2007,7 @@ function PickerBody({ picks, onChange }: { picks: string[]; onChange: (next: str
         )}
       </div>
 
-      <div className="shrink-0 border-t border-white/[0.07] bg-[#0b0b0b] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:rounded-b-2xl sm:px-5 sm:pb-4">
+      <div className="shrink-0 border-t border-white/[0.07] bg-[#0b0b0b] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 min-[512px]:rounded-b-2xl min-[512px]:px-5 min-[512px]:pb-4">
         <div className="flex items-end gap-3">
           <div className="min-w-0 flex-1">
             <p className="mb-1.5 flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.14em] text-neutral-400">
@@ -2011,7 +2055,7 @@ function StackPicker({ open, onOpenChange, picks, onChange }: { open: boolean; o
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="hunt-overlay" />
         <DialogPrimitive.Content
-          className="hunt-dialog hunt-root flex flex-col overflow-hidden bg-[#0b0b0b] text-neutral-200 outline-none sm:rounded-2xl sm:border sm:border-white/10 sm:shadow-[0_30px_80px_rgba(0,0,0,0.7)]"
+          className="hunt-dialog hunt-root flex flex-col overflow-hidden bg-[#0b0b0b] text-neutral-200 outline-none min-[512px]:rounded-2xl min-[512px]:border min-[512px]:border-white/10 min-[512px]:shadow-[0_30px_80px_rgba(0,0,0,0.7)]"
           style={{ colorScheme: "dark" }}
           onOpenAutoFocus={(e) => {
             // Typing straight away is right on a desktop; on a phone the keyboard would cover half the list.
@@ -2103,7 +2147,7 @@ function FiltersPanel(props: FiltersPanelProps) {
         {variant === "sidebar" && (
           <div className="mb-7">
             <div className="mb-4 flex items-center gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03]">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#090909] ring-1 ring-white/10">
                 <HuntMark className="h-7 w-7" />
               </span>
               <div className="min-w-0">
@@ -2343,183 +2387,114 @@ function AssignedBadge({ assignees }: { assignees: string[] }) {
   )
 }
 
-/**
- * The claiming comment, laid out like GitHub's own comment box. Above it, what is already known about the issue
- * (is it taken? is the repo alive?) so the person decides before posting. The text is drafted from the issue only
- * and claims no experience; the note under the box says so.
- */
-function ProposalPanel({
-  issue,
-  proposal,
-  copied,
-  onChange,
-  onCopy,
-  onRegenerate,
-  onLearn,
-  onComments,
-}: {
-  issue: Issue
-  proposal: Proposal
-  copied: boolean
-  onChange: (v: string) => void
-  onCopy: () => void
-  onRegenerate: () => void
-  /** Opens the claiming guide in the details panel. The button is handed over so focus can come back to it. */
-  onLearn: (trigger: HTMLElement) => void
-  /** Opens the issue's comments in the details panel. */
-  onComments: (trigger: HTMLElement) => void
+/** The explanatory sentence follows the state of the draft, not the text in the editor. */
+function proposalNote(proposal: Proposal) {
+  const { source, waiting, why, edited } = proposal
+  if (waiting) return "This template is ready to use. An AI draft replaces it unless you edit the text first."
+  if (source === "ai") return "Drafted from the issue text only. It claims no experience, so add your own before posting."
+  if (why === "timeout") return "The AI was slow, so this is a plain template that claims no experience. Regenerate to try again."
+  if (why === "rejected") return "The AI draft wasn't safe to paste, so this is a plain template that claims no experience."
+  if (why === "unavailable") return "The AI draft wasn't available, so this is a plain template that claims no experience."
+  if (edited) return "You edited the text, so the AI draft was not used. Regenerate to try again."
+  return "A plain template that claims no experience."
+}
+
+function ProposalPanelHeading({ proposal, number, onRegenerate }: {
+  proposal: Proposal; number: number | null; onRegenerate: () => void
 }) {
-  const { text, source, waiting, why, edited } = proposal
-  // The comment box grows with its content (up to a cap) so nothing is hidden behind a tiny scroll area.
+  const { source, waiting } = proposal
+  const title = waiting ? "A plain template is in the box. An AI draft is on its way." : source === "template" ? "The AI draft wasn't used, so this is a plain template." : "Drafted from this issue's text"
+  const label = waiting ? "Improving with AI" : source === "ai" ? "AI draft" : "Template"
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] bg-white/[0.025] py-1.5 pl-3 pr-1.5">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] font-medium text-neutral-200">
+        <span className="inline-flex items-center gap-2 whitespace-nowrap">
+          <PenLine className="h-3.5 w-3.5 shrink-0 text-neutral-400" strokeWidth={2} />
+          <span>Claim comment{number !== null && <span className="font-mono text-neutral-400"> #{number}</span>}</span>
+        </span>
+        <span title={title} className="inline-flex shrink-0 items-center gap-1.5 rounded border border-white/10 px-1.5 py-px text-[11px] font-normal text-neutral-400">
+          {waiting && <RotateCcw aria-hidden="true" className="h-3 w-3 animate-spin motion-reduce:[animation-duration:3s]" strokeWidth={2.25} />}
+          {label}
+        </span>
+      </span>
+      <button type="button" onClick={onRegenerate} disabled={waiting} className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium text-neutral-300 transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 disabled:pointer-events-none disabled:opacity-50 min-[819px]:h-7">
+        <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />Regenerate
+      </button>
+    </div>
+  )
+}
+
+function ProposalPreflight({ issue, assignees, maintainer, onLearn, onComments }: {
+  issue: Issue; assignees: string[]; maintainer: boolean; onLearn: (trigger: HTMLElement) => void; onComments: (trigger: HTMLElement) => void
+}) {
+  return (
+    <ul aria-label="Before you comment" className="flex flex-wrap gap-1.5 border-b border-white/[0.06] px-3 py-2.5">
+      <li className={CHIP_SOFT}>
+        <Dot tone={assignees.length ? "warn" : "good"} />
+        {assignees.length ? `Assigned to ${assignees[0]}${assignees.length > 1 ? ` +${assignees.length - 1}` : ""}` : "Unassigned, open to claim"}
+      </li>
+      {issue.isActiveRepo !== undefined && <li className={CHIP_SOFT}><Dot tone={issue.isActiveRepo ? "good" : "bad"} />{issue.isActiveRepo ? "Repo is active" : "Repo looks inactive"}</li>}
+      <li>
+        <button type="button" onClick={(e) => onComments(e.currentTarget)} aria-haspopup="dialog" title="Read the comments before you claim it" className={cn(CHIP_SOFT, "relative cursor-pointer outline-none transition-colors after:absolute after:-inset-2 after:content-[''] hover:border-white/30 hover:text-white focus-visible:ring-2 focus-visible:ring-white/50")}>
+          <Dot tone="muted" />{issue.comments} {issue.comments === 1 ? "comment" : "comments"}<ChevronRight aria-hidden="true" className="h-3 w-3" strokeWidth={2.25} />
+        </button>
+      </li>
+      {maintainer && <li className={CHIP_SOFT}><Dot tone="good" />Opened by a maintainer</li>}
+      <li className="ml-auto">
+        <button type="button" onClick={(e) => onLearn(e.currentTarget)} aria-label="What these mean: how to claim an issue" className={cn(CHIP_SOFT, "relative cursor-pointer border-dashed outline-none transition-colors after:absolute after:-inset-2 after:content-[''] hover:border-white/30 hover:text-white focus-visible:ring-2 focus-visible:ring-white/50")}>
+          <InfoIcon aria-hidden="true" className="h-3 w-3" strokeWidth={2.25} />What these mean
+        </button>
+      </li>
+    </ul>
+  )
+}
+
+function ProposalCopyActions({ copied, onCopy, issue }: { copied: boolean; onCopy: () => void; issue: Issue }) {
+  return (
+    <div className="flex items-center gap-2">
+      <button type="button" onClick={onCopy} className={cn(ACTION_BTN, copied && "border-white/25 bg-white/[0.09] text-white")}>
+        {copied ? <><Check className="h-3.5 w-3.5" strokeWidth={2.25} /> Copied</> : <><Copy className="h-3.5 w-3.5" strokeWidth={2} /> Copy</>}
+      </button>
+      <a href={issue.html_url} target="_blank" rel="noopener noreferrer" onClick={onCopy} className={cn(ACTION_BTN, "border-transparent bg-[#a8ff3e] font-semibold text-neutral-950 hover:border-transparent hover:bg-[#bcff6a] hover:text-neutral-950")}>
+        Copy and open issue <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={2.25} /><span className="sr-only"> (opens in a new tab)</span>
+      </a>
+    </div>
+  )
+}
+
+function ProposalNote({ proposal, assigneeCount }: { proposal: Proposal; assigneeCount: number }) {
+  return <><p className="mt-2.5 px-1 text-[12px] leading-snug text-neutral-400">{proposalNote(proposal)}{assigneeCount > 0 && !proposal.waiting && " Someone is assigned, so the draft asks if they are still on it."}</p><span role="status" className="sr-only">{proposal.waiting ? "Improving the draft with AI" : proposal.source === "ai" ? "AI draft ready" : ""}</span></>
+}
+
+/** The claiming comment, laid out like GitHub's own comment box. */
+function ProposalPanel({ issue, proposal, copied, onChange, onCopy, onRegenerate, onLearn, onComments }: {
+  issue: Issue; proposal: Proposal; copied: boolean; onChange: (v: string) => void; onCopy: () => void; onRegenerate: () => void;
+  onLearn: (trigger: HTMLElement) => void; onComments: (trigger: HTMLElement) => void
+}) {
+  const { text } = proposal
   const areaRef = useRef<HTMLTextAreaElement | null>(null)
   useLayoutEffect(() => {
     const el = areaRef.current
     if (!el) return
-    const fit = () => {
-      el.style.height = "auto"
-      el.style.height = `${Math.min(el.scrollHeight + 2, 360)}px`
-    }
+    const fit = () => { el.style.height = "auto"; el.style.height = `${Math.min(el.scrollHeight + 2, 360)}px` }
     fit()
     window.addEventListener("resize", fit)
     return () => window.removeEventListener("resize", fit)
   }, [text])
-
   const { assignees, maintainer } = claimSignals(issue)
   const number = issueNumber(issue.html_url)
-  const commentWord = issue.comments === 1 ? "comment" : "comments"
-  const note = waiting
-    ? "This template is ready to use. An AI draft replaces it unless you edit the text first."
-    : source === "ai"
-      ? "Drafted from the issue text only. It claims no experience, so add your own before posting."
-      : why === "timeout"
-        ? "The AI was slow, so this is a plain template that claims no experience. Regenerate to try again."
-        : why === "rejected"
-          ? "The AI draft wasn't safe to paste, so this is a plain template that claims no experience."
-          : why === "unavailable"
-            ? "The AI draft wasn't available, so this is a plain template that claims no experience."
-            : edited
-              ? "You edited the text, so the AI draft was not used. Regenerate to try again."
-              : "A plain template that claims no experience."
-
   return (
-    <div id={`proposal-${issue.id}`} className="scroll-mb-28 scroll-mt-24 border-t border-white/[0.05] bg-white/[0.015] px-4 py-4 sm:px-5 md:pl-[4.75rem]">
+    <div id={`proposal-${issue.id}`} className="scroll-mb-28 scroll-mt-24 border-t border-white/[0.05] bg-white/[0.015] px-4 py-4 min-[512px]:px-5 min-[614px]:pl-[4.75rem]">
       <div className="overflow-hidden rounded-xl border border-white/10 bg-[#0a0a0a] transition-[border-color,box-shadow] duration-150 focus-within:border-white/40 focus-within:ring-2 focus-within:ring-white/10">
-        <div className="flex items-center justify-between gap-3 border-b border-white/[0.07] bg-white/[0.025] py-1.5 pl-3 pr-1.5">
-          {/* On a very narrow phone the status badge drops under the title instead of cutting the title short. */}
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] font-medium text-neutral-200">
-            <span className="inline-flex items-center gap-2 whitespace-nowrap">
-              <PenLine className="h-3.5 w-3.5 shrink-0 text-neutral-400" strokeWidth={2} />
-              <span>
-                Claim comment{number !== null && <span className="font-mono text-neutral-400"> #{number}</span>}
-              </span>
-            </span>
-            <span
-              title={waiting ? "A plain template is in the box. An AI draft is on its way." : source === "template" ? "The AI draft wasn't used, so this is a plain template." : "Drafted from this issue's text"}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded border border-white/10 px-1.5 py-px text-[11px] font-normal text-neutral-400"
-            >
-              {waiting && <RotateCcw aria-hidden="true" className="h-3 w-3 animate-spin motion-reduce:[animation-duration:3s]" strokeWidth={2.25} />}
-              {waiting ? "Improving with AI" : source === "ai" ? "AI draft" : "Template"}
-            </span>
-          </span>
-          <button
-            type="button"
-            onClick={onRegenerate}
-            disabled={waiting}
-            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium text-neutral-300 transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 disabled:pointer-events-none disabled:opacity-50 lg:h-7"
-          >
-            <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-            Regenerate
-          </button>
-        </div>
-
-        <ul aria-label="Before you comment" className="flex flex-wrap gap-1.5 border-b border-white/[0.06] px-3 py-2.5">
-          <li className={CHIP_SOFT}>
-            <Dot tone={assignees.length ? "warn" : "good"} />
-            {assignees.length ? `Assigned to ${assignees[0]}${assignees.length > 1 ? ` +${assignees.length - 1}` : ""}` : "Unassigned, open to claim"}
-          </li>
-          {issue.isActiveRepo !== undefined && (
-            <li className={CHIP_SOFT}>
-              <Dot tone={issue.isActiveRepo ? "good" : "bad"} />
-              {issue.isActiveRepo ? "Repo is active" : "Repo looks inactive"}
-            </li>
-          )}
-          <li>
-            <button
-              type="button"
-              onClick={(e) => onComments(e.currentTarget)}
-              aria-haspopup="dialog"
-              title="Read the comments before you claim it"
-              className={cn(CHIP_SOFT, "relative cursor-pointer outline-none transition-colors after:absolute after:-inset-2 after:content-[''] hover:border-white/30 hover:text-white focus-visible:ring-2 focus-visible:ring-white/50")}
-            >
-              <Dot tone="muted" />
-              {issue.comments} {commentWord}
-              <ChevronRight aria-hidden="true" className="h-3 w-3" strokeWidth={2.25} />
-            </button>
-          </li>
-          {maintainer && (
-            <li className={CHIP_SOFT}>
-              <Dot tone="good" />
-              Opened by a maintainer
-            </li>
-          )}
-          <li className="ml-auto">
-            <button
-              type="button"
-              onClick={(e) => onLearn(e.currentTarget)}
-              aria-label="What these mean: how to claim an issue"
-              className={cn(CHIP_SOFT, "relative cursor-pointer border-dashed outline-none transition-colors after:absolute after:-inset-2 after:content-[''] hover:border-white/30 hover:text-white focus-visible:ring-2 focus-visible:ring-white/50")}
-            >
-              <InfoIcon aria-hidden="true" className="h-3 w-3" strokeWidth={2.25} />
-              What these mean
-            </button>
-          </li>
-        </ul>
-
-        <textarea
-          ref={areaRef}
-          value={text}
-          onChange={(e) => onChange(e.target.value)}
-          aria-label={`Claiming comment for ${issue.title}`}
-          rows={4}
-          // 16px on phones: iOS Safari zooms the page when a smaller field is focused.
-          className="block min-h-[104px] w-full resize-none overflow-y-auto bg-transparent px-3.5 py-3 font-mono text-base leading-relaxed text-neutral-200 outline-none sm:text-[13px]"
-        />
-
+        <ProposalPanelHeading proposal={proposal} number={number} onRegenerate={onRegenerate} />
+        <ProposalPreflight issue={issue} assignees={assignees} maintainer={maintainer} onLearn={onLearn} onComments={onComments} />
+        <textarea ref={areaRef} value={text} onChange={(e) => onChange(e.target.value)} aria-label={`Claiming comment for ${issue.title}`} rows={4} className="block min-h-[104px] w-full resize-none overflow-y-auto bg-transparent px-3.5 py-3 font-mono text-base leading-relaxed text-neutral-200 outline-none min-[512px]:text-[13px]" />
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-white/[0.07] bg-white/[0.025] px-3 py-2">
           <span className="text-[12px] tabular-nums text-neutral-400">{text.length} characters</span>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={onCopy} className={cn(ACTION_BTN, copied && "border-white/25 bg-white/[0.09] text-white")}>
-              {copied ? (
-                <>
-                  <Check className="h-3.5 w-3.5" strokeWidth={2.25} /> Copied
-                </>
-              ) : (
-                <>
-                  <Copy className="h-3.5 w-3.5" strokeWidth={2} /> Copy
-                </>
-              )}
-            </button>
-            {/* Copy and navigation happen on the same click, so the new tab is never blocked as a popup. */}
-            <a
-              href={issue.html_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={onCopy}
-              className={cn(ACTION_BTN, "border-transparent bg-[#a8ff3e] font-semibold text-neutral-950 hover:border-transparent hover:bg-[#bcff6a] hover:text-neutral-950")}
-            >
-              Copy and open issue <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={2.25} />
-              <span className="sr-only"> (opens in a new tab)</span>
-            </a>
-          </div>
+          <ProposalCopyActions copied={copied} onCopy={onCopy} issue={issue} />
         </div>
       </div>
-      <p className="mt-2.5 px-1 text-[12px] leading-snug text-neutral-400">
-        {note}
-        {assignees.length > 0 && !waiting && " Someone is assigned, so the draft asks if they are still on it."}
-      </p>
-      <span role="status" className="sr-only">
-        {waiting ? "Improving the draft with AI" : source === "ai" ? "AI draft ready" : ""}
-      </span>
+      <ProposalNote proposal={proposal} assigneeCount={assignees.length} />
     </div>
   )
 }
@@ -2574,7 +2549,7 @@ function IssueRow({
           else el.removeAttribute("inert")
         }}
         className={cn(
-          "group/row relative flex flex-wrap items-start gap-x-3.5 gap-y-3 px-4 py-4 transition-colors duration-150 sm:px-5 md:flex-nowrap md:items-center md:gap-x-4",
+          "group/row relative flex flex-wrap items-start gap-x-3.5 gap-y-3 px-4 py-4 transition-colors duration-150 min-[512px]:px-5 min-[614px]:flex-nowrap min-[614px]:items-center min-[614px]:gap-x-4",
           locked ? "pointer-events-none select-none opacity-60 blur-[3px]" : "hover:bg-white/[0.03]"
         )}
         aria-hidden={locked || undefined}
@@ -2583,13 +2558,13 @@ function IssueRow({
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 left-0 w-0.5 origin-center scale-y-0 bg-white/70 transition-transform duration-200 ease-out group-hover/row:scale-y-100"
         />
-        <span aria-hidden="true" className="hidden w-5 shrink-0 text-right font-mono text-[11px] tabular-nums text-[#8a8a8a] lg:block">
+        <span aria-hidden="true" className="hidden w-5 shrink-0 text-right font-mono text-[11px] tabular-nums text-[#8a8a8a] min-[819px]:block">
           {String(index + 1).padStart(2, "0")}
         </span>
 
         <RepoAvatar owner={owner.replace(/\/$/, "")} option={rowLangOpt} />
 
-        <div className="min-w-0 flex-1 basis-[calc(100%-50px)] md:basis-0">
+        <div className="min-w-0 flex-1 basis-[calc(100%-50px)] min-[614px]:basis-0">
           <p className="mb-1.5 flex min-w-0 items-start gap-2 text-[15px] font-medium leading-snug tracking-tight text-neutral-100">
             {/* Above the stretched button so the tooltip shows; a click on it still opens the details. */}
             <KindBadge
@@ -2659,7 +2634,7 @@ function IssueRow({
           </div>
         </div>
 
-        <div className="relative z-[1] flex w-full items-center gap-2 pl-[50px] md:ml-auto md:w-auto md:shrink-0 md:gap-1.5 md:pl-0">
+        <div className="relative z-[1] flex w-full items-center gap-2 pl-[50px] min-[614px]:ml-auto min-[614px]:w-auto min-[614px]:shrink-0 min-[614px]:gap-1.5 min-[614px]:pl-0">
           <button
             type="button"
             onClick={onToggleProposal}
@@ -2677,7 +2652,7 @@ function IssueRow({
             onClick={onCopyRepo}
             title="Copy repo link"
             aria-label={copied ? "Repo link copied" : "Copy repo link"}
-            className={cn(ACTION_BTN, "ml-auto w-10 px-0 md:ml-0 lg:w-8", copied && "border-white/25 bg-white/[0.09] text-white")}
+            className={cn(ACTION_BTN, "ml-auto w-10 px-0 min-[614px]:ml-0 min-[819px]:w-8", copied && "border-white/25 bg-white/[0.09] text-white")}
           >
             {copied ? <Check className="h-3.5 w-3.5" strokeWidth={2.25} /> : <Copy className="h-3.5 w-3.5" strokeWidth={2} />}
           </button>
@@ -2707,18 +2682,18 @@ function SkeletonRow({ i }: { i: number }) {
   return (
     <li
       aria-hidden="true"
-      className="flex items-start gap-3.5 px-4 py-4 sm:px-5 md:items-center md:gap-4"
+      className="flex items-start gap-3.5 px-4 py-4 min-[512px]:px-5 min-[614px]:items-center min-[614px]:gap-4"
       style={{ opacity: Math.max(0.3, 1 - i * 0.1) }}
     >
-      <Skeleton className="hidden h-3 w-5 lg:block" />
+      <Skeleton className="hidden h-3 w-5 min-[819px]:block" />
       <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
       <div className="min-w-0 flex-1 space-y-2.5">
         <Skeleton className="h-4" style={{ width: `${56 + ((i * 17) % 32)}%` }} />
         <Skeleton className="h-3 w-[38%]" />
       </div>
-      <div className="hidden items-center gap-1.5 md:flex">
-        <Skeleton className="h-10 w-[104px] rounded-lg lg:h-8" />
-        <Skeleton className="h-10 w-10 rounded-lg lg:h-8 lg:w-8" />
+      <div className="hidden items-center gap-1.5 min-[614px]:flex">
+        <Skeleton className="h-10 w-[104px] rounded-lg min-[819px]:h-8" />
+        <Skeleton className="h-10 w-10 rounded-lg min-[819px]:h-8 min-[819px]:w-8" />
         <Skeleton className="h-8 w-8 rounded-lg" />
       </div>
     </li>
@@ -2852,7 +2827,7 @@ function TemplateCard({ t, index, leaving, onRun }: { t: Template; index: number
           className="absolute inset-x-0 top-0 h-px opacity-60 transition-opacity duration-300 group-hover:opacity-100"
           style={{ backgroundImage: `linear-gradient(90deg, ${stops.join(", ")}${stops.length === 1 ? ", transparent" : ""})` }}
         />
-        <CardContent className="relative z-10 flex h-full flex-col p-4 sm:p-5">
+        <CardContent className="relative z-10 flex h-full flex-col p-4 min-[512px]:p-5">
           <div className="mb-4 flex items-center justify-between gap-3">
             <span aria-hidden="true" className="flex -space-x-2">
               {picks.slice(0, 3).map((p, i) => (
@@ -2907,12 +2882,12 @@ function StartingPoints({ onRun }: { onRun: (t: Template) => void }) {
   // The icon turns half a turn when the cards start to leave and the other half when new ones arrive.
   const turn = (deck?.run ?? 0) * 360 + (deck?.leaving ? 180 : 0)
   return (
-    <section aria-labelledby="hunt-starts" className="mt-14 sm:mt-16">
+    <section aria-labelledby="hunt-starts" className="mt-14 min-[512px]:mt-16">
       <SectionTitle
         as="h3"
         aside={
           <div className="flex items-center gap-3">
-            <span className="hidden text-[12px] text-neutral-400 md:inline">One click runs the search · {TEMPLATES.length} combinations</span>
+            <span className="hidden text-[12px] text-neutral-400 min-[614px]:inline">One click runs the search · {TEMPLATES.length} combinations</span>
             <button type="button" onClick={shuffleDeck} disabled={!deck} className={cn(ACTION_BTN, "gap-2 disabled:opacity-60")}>
               <Shuffle
                 aria-hidden="true"
@@ -2928,7 +2903,7 @@ function StartingPoints({ onRun }: { onRun: (t: Template) => void }) {
       >
         <span id="hunt-starts">Starting points</span>
       </SectionTitle>
-      <ul key={deck?.run ?? -1} className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+      <ul key={deck?.run ?? -1} className="grid grid-cols-1 gap-3 min-[512px]:grid-cols-2 min-[512px]:gap-4 min-[1024px]:grid-cols-4">
         {deck
           ? deck.cards.map((t, i) => <TemplateCard key={t.key} t={t} index={i} leaving={deck.leaving} onRun={onRun} />)
           : Array.from({ length: DECK_SIZE }, (_, i) => <li key={i} aria-hidden="true" className="hunt-skel h-[176px] rounded-xl border border-white/[0.06]" />)}
@@ -2941,10 +2916,10 @@ function StartingPoints({ onRun }: { onRun: (t: Template) => void }) {
 }
 
 const HOW_STEPS = [
-  { icon: Layers, title: "Pick your stacks", text: "A language finds repos written in it. A framework or tool finds issues that mention it. Every stack is its own GitHub search and the results are dealt out in turn, so a busy stack can't crowd out the others. An issue belongs to one stack, so two languages never mean one repo that uses both. Use the stack chips above the results to look at one stack at a time." },
-  { icon: Gauge, title: "Choose how hard", text: "Difficulty is a real GitHub label on the issue, so nothing is guessed. Easy, Medium, Hard and Extreme each look for a set of common label names, such as good first issue, intermediate, advanced and expert. Change it any time in the filters." },
-  { icon: ShieldCheck, title: "Every repo is checked", text: "Hunt reads each repo's latest merged pull request. Active means one was merged in the last six months." },
-  { icon: PenLine, title: "Claim it with confidence", text: "Open an issue to see who is on it, what else the repo has open at each level and whether someone already asked, then draft a short, honest comment. Your filters, sort and the open issue are kept in the address bar, so Back and shared links work." },
+  { icon: Layers, title: "Pick your stacks", text: "Add a language or a framework. Each stack is searched on its own, so one busy stack can't crowd out the others. Use the chips above the results to view one at a time." },
+  { icon: Gauge, title: "Choose how hard", text: "Difficulty comes from the issue's real GitHub labels, like good first issue or advanced. Change it any time in the filters." },
+  { icon: ShieldCheck, title: "Every repo is checked", text: "Active means a pull request was merged in the last 6 months." },
+  { icon: PenLine, title: "Claim it with confidence", text: "Open an issue to see who's on it and whether someone already asked, then draft a short comment. Your filters stay in the link, so sharing works." },
 ] as const
 
 /** What a search does, step by step. The chips are live: the first row is your own stack, the second marks your own level. */
@@ -2995,13 +2970,13 @@ function HowItWorks({ picks, difficulty }: { picks: string[]; difficulty: Diffic
     </>,
   ]
   return (
-    <section aria-labelledby="hunt-how" className="mt-14 sm:mt-16">
+    <section aria-labelledby="hunt-how" className="mt-14 min-[512px]:mt-16">
       <SectionTitle as="h3">
         <span id="hunt-how">How a search works</span>
       </SectionTitle>
-      <ol className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.06] md:grid-cols-2 xl:grid-cols-4">
+      <ol className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.06] min-[614px]:grid-cols-2 min-[1024px]:grid-cols-4">
         {HOW_STEPS.map((s, i) => (
-          <li key={s.title} className="flex flex-col gap-3.5 bg-[#0b0b0b] p-4 transition-colors duration-300 hover:bg-[#0e0e0e] sm:p-5">
+          <li key={s.title} className="flex flex-col gap-3.5 bg-[#0b0b0b] p-4 transition-colors duration-300 hover:bg-[#0e0e0e] min-[512px]:p-5">
             <div className="flex items-center justify-between gap-3">
               <IconTile className="h-9 w-9">
                 <s.icon className="h-4 w-4" strokeWidth={2} />
@@ -3041,7 +3016,7 @@ function HeroSearch({
 }) {
   return (
     <div className="hunt-rise mt-7" style={cssVars({ "--d": "150ms" })}>
-      <div className="flex flex-col gap-2 rounded-xl border border-white/[0.12] bg-[#0d0d0d] p-2 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-2 rounded-xl border border-white/[0.12] bg-[#0d0d0d] p-2 min-[512px]:flex-row min-[512px]:items-center">
         <button
           type="button"
           onClick={onOpenPicker}
@@ -3079,7 +3054,7 @@ function HeroSearch({
           <span className="sr-only"> (label: {DIFF[difficulty].rule})</span>
         </span>
         <FiltersButton count={filterCount} className="h-9 px-3 text-[12.5px]" />
-        <span className="hidden lg:inline">Change it, or add paid bounties, in the sidebar.</span>
+        <span className="hidden min-[819px]:inline">Change it, or add paid bounties, in the sidebar.</span>
       </div>
     </div>
   )
@@ -3106,14 +3081,14 @@ function Landing({
   return (
     <div className="relative">
       <div aria-hidden="true" className="hunt-dots pointer-events-none absolute inset-x-0 top-0 h-[480px]" />
-      <div className="relative mx-auto w-full max-w-5xl px-4 pb-16 pt-8 sm:px-6 sm:pt-12 lg:pt-16">
-        <section aria-labelledby="hunt-hero" className="grid items-center gap-10 md:grid-cols-[minmax(0,1fr)_200px] lg:grid-cols-[minmax(0,1fr)_260px]">
+      <div className="relative mx-auto w-full max-w-[1280px] px-4 pb-16 pt-8 min-[512px]:px-6 min-[512px]:pt-12 min-[819px]:pt-16">
+        <section aria-labelledby="hunt-hero" className="grid items-center gap-10 min-[614px]:grid-cols-[minmax(0,1fr)_200px] min-[819px]:grid-cols-[minmax(0,1fr)_260px]">
           <div className="min-w-0">
-            <h2 id="hunt-hero" className="hunt-blur text-balance text-[30px] font-semibold leading-[1.1] tracking-tight text-white sm:text-[42px]">
+            <h2 id="hunt-hero" className="hunt-blur text-balance text-[30px] font-semibold leading-[1.1] tracking-tight text-white min-[512px]:text-[42px]">
               What do you want to hunt today?
             </h2>
-            <p className="hunt-rise mt-3.5 max-w-xl text-[15px] leading-relaxed text-neutral-400 sm:text-[16px]" style={cssVars({ "--d": "90ms" })}>
-              Pick your stack and a difficulty. Hunt searches GitHub for open issues that fit, then checks each repo is still being maintained.
+            <p className="hunt-rise mt-3.5 max-w-xl text-[15px] leading-relaxed text-neutral-400 min-[512px]:text-[16px]" style={cssVars({ "--d": "90ms" })}>
+              Pick a stack and a difficulty. Hunt finds open GitHub issues that fit, from active repos.
             </p>
             <HeroSearch picks={picks} difficulty={difficulty} filterCount={filterCount} onOpenPicker={onOpenPicker} onSearch={onSearch} />
             {notice && (
@@ -3124,7 +3099,7 @@ function Landing({
             )}
           </div>
 
-          <div aria-hidden="true" className="hunt-fade mx-auto hidden w-full md:block">
+          <div aria-hidden="true" className="hunt-fade mx-auto hidden w-full min-[614px]:block">
             <div className="hunt-scope">
               <span className="hunt-blip" style={cssVars({ "--x": "66%", "--y": "30%" })} />
               <span className="hunt-blip" style={cssVars({ "--x": "34%", "--y": "40%" })} />
@@ -3156,8 +3131,8 @@ function StatePanel({
   children?: ReactNode
 }) {
   return (
-    <div role={role} className="hunt-rise mx-auto w-full max-w-lg px-4 py-12 sm:py-20">
-      <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0d0d0d] px-6 pb-7 pt-9 text-center sm:px-9">
+    <div role={role} className="hunt-rise mx-auto w-full max-w-lg px-4 py-12 min-[512px]:py-20">
+      <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0d0d0d] px-6 pb-7 pt-9 text-center min-[512px]:px-9">
         <div aria-hidden="true" className="hunt-dots pointer-events-none absolute inset-x-0 top-0 h-40 opacity-70" />
         <span
           className={cn(
@@ -3263,20 +3238,68 @@ function Stage({ state, title, hint, aside, last, children }: { state: StageStat
 const LOG_LINE = "hunt-rise flex min-w-0 items-center justify-between gap-3 font-mono text-[12px] leading-5"
 const HEALTH_LINES = 6
 
-function SearchProgress({
-  progress,
-  picks,
-  target,
-  difficulty,
-  bounty,
-  onCancel,
-}: {
+interface SearchProgressModel {
   progress: ProgressState | null
-  picks: string[]
-  target: string
-  difficulty: Difficulty
-  bounty: boolean
-  onCancel: () => void
+  p: ProgressState
+  searchState: StageState
+  mergeState: StageState
+  healthState: StageState
+  finished: boolean
+  recent: ProgressState["repos"]
+  earlier: number
+  summary: string
+  step: number
+  fraction: number
+  waitingOn: string[]
+  planned: number
+  spoken: string
+}
+
+function buildSearchProgressModel(progress: ProgressState | null, picks: string[], target: string, difficulty: Difficulty, bounty: boolean): SearchProgressModel {
+  const p = progress ?? NO_PROGRESS
+  const searchState: StageState = p.queries > 0 && p.searches.length >= p.queries ? "done" : "active"
+  const mergeState: StageState = p.merge ? "done" : searchState === "done" ? "active" : "pending"
+  const healthState: StageState = p.reposTotal === null ? "pending" : p.repos.length >= p.reposTotal ? "done" : "active"
+  const recent = p.repos.slice(-HEALTH_LINES).reverse()
+  const searchShare = p.queries > 0 ? Math.min(1, p.searches.length / p.queries) : 0
+  const healthShare = p.reposTotal === null ? 0 : p.reposTotal === 0 ? 1 : Math.min(1, p.repos.length / p.reposTotal)
+  const fraction = 0.4 * searchShare + (p.merge ? 0.1 : 0) + 0.5 * healthShare
+  const answered = new Set(p.searches.map((s) => s.selection.toLowerCase()))
+  const waitingOn = searchState === "active" ? picks.filter((label) => !answered.has(label.toLowerCase())) : []
+  const step = p.merge ? 3 : searchState === "done" ? 2 : 1
+  const spoken = `Step ${step} of 3. ${healthState === "pending" ? (mergeState === "pending" ? "Searching GitHub" : "Combining results") : `Checking ${p.reposTotal} ${p.reposTotal === 1 ? "repository" : "repositories"}`}`
+  return { progress, p, searchState, mergeState, healthState, finished: healthState === "done", recent, earlier: p.repos.length - recent.length, summary: [target, DIFF[difficulty].label, bounty ? "Paid bounties" : null].filter(Boolean).join(" · "), step, fraction, waitingOn, planned: p.queries || picks.length, spoken }
+}
+
+function SearchProgressHeader({ summary, step, elapsed, onCancel }: { summary: string; step: number; elapsed: number; onCancel: () => void }) {
+  return <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3 min-[512px]:px-5"><div aria-hidden="true" className="min-w-0"><p className="text-[14px] font-medium text-neutral-100">Searching GitHub</p><p className="truncate text-[12.5px] text-neutral-400">{summary}</p></div><div className="flex shrink-0 items-center gap-2"><span aria-hidden="true" className="hidden font-mono text-[11.5px] text-neutral-400 min-[512px]:inline">Step {step} of 3</span><span aria-hidden="true" className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 font-mono text-[12px] tabular-nums text-neutral-300">{formatElapsed(elapsed)}</span><button type="button" onClick={onCancel} className={cn(ACTION_BTN, "gap-1.5")}><X aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.25} />Cancel<span className="sr-only"> search</span></button></div></div>
+}
+
+function SearchProgressBar({ progress, fraction }: { progress: ProgressState | null; fraction: number }) {
+  return <div aria-hidden="true" className="relative h-[2px] overflow-hidden bg-white/[0.06]">{progress === null ? <span className="hunt-bar absolute inset-y-0 left-0 w-1/3 bg-white/50 motion-reduce:hidden" /> : <span className="absolute inset-0 origin-left bg-white/70 transition-transform duration-500 ease-out motion-reduce:transition-none" style={{ transform: `scaleX(${Math.max(0.04, fraction)})` }} />}</div>
+}
+
+function SearchQueriesStage({ model }: { model: SearchProgressModel }) {
+  const { p, searchState, planned, waitingOn } = model
+  return <Stage state={searchState} title={planned > 1 ? `Running ${planned} searches` : "Running the search"} hint="One GitHub search for every stack, all at once." aside={p.queries > 0 ? `${Math.min(p.searches.length, p.queries)}/${p.queries}` : undefined}>
+    {(p.searches.length > 0 || waitingOn.length > 0) && <ul className="mt-2 space-y-1">{p.searches.map((s) => <li key={JSON.stringify([s.selection, s.language])} className={LOG_LINE}><span className="flex min-w-0 items-center gap-2 text-neutral-200"><TechIcon option={findLanguageOption(s.selection)} className="h-3 w-3" /><span className="truncate">{findLanguageOption(s.selection)?.label ?? s.selection}<span className="text-neutral-400"> in {s.language ? `${findLanguageOption(s.language)?.label ?? s.language} repos` : "any language"}</span></span></span><span className={cn("shrink-0 tabular-nums", s.ok ? "text-neutral-400" : "text-rose-300")}>{s.ok ? `${s.found} found · ${s.ms} ms` : "failed"}</span></li>)}{waitingOn.map((label) => <li key={`waiting-${label}`} className={LOG_LINE}><span className="flex min-w-0 items-center gap-2 text-neutral-300"><TechIcon option={findLanguageOption(label)} className="h-3 w-3" /><span className="truncate">{label}</span></span><span className="shrink-0 text-neutral-400">searching</span></li>)}</ul>}
+  </Stage>
+}
+
+function SearchMergeStage({ model }: { model: SearchProgressModel }) {
+  const { p, mergeState } = model
+  return <Stage state={mergeState} title="Sharing results across your stacks" hint="So a busy stack can't crowd out the others.">{p.merge && <p className={cn(LOG_LINE, "mt-2 justify-start text-neutral-400")}>{p.merge.found} found, {p.merge.kept} kept{p.selections.length > 1 ? `, a fair share for each of ${p.selections.length} stacks` : ""}</p>}</Stage>
+}
+
+function SearchHealthStage({ model }: { model: SearchProgressModel }) {
+  const { p, healthState, recent, earlier } = model
+  return <Stage last state={healthState} title="Checking repo health" hint="Active means a pull request was merged in the last six months." aside={p.reposTotal !== null ? (p.reposTotal === 0 ? "none" : `${Math.min(p.repos.length, p.reposTotal)}/${p.reposTotal} repos`) : undefined}>
+    {recent.length > 0 && <ul className="mt-2 space-y-1">{recent.map((r) => <li key={r.repo} className={LOG_LINE}><span className="flex min-w-0 items-center gap-2 text-neutral-200"><Dot tone={r.active ? "good" : "bad"} /><span className="truncate">{r.repo}</span></span><span className={cn("shrink-0", r.active ? "text-neutral-400" : "text-rose-300")}>{r.active ? "Active" : "Inactive"}{r.last ? ` · merged ${timeAgo(r.last)}` : ""}</span></li>)}{earlier > 0 && <li className={cn(LOG_LINE, "justify-start text-neutral-400")}>+{earlier} more checked</li>}</ul>}
+  </Stage>
+}
+
+function SearchProgress({ progress, picks, target, difficulty, bounty, onCancel }: {
+  progress: ProgressState | null; picks: string[]; target: string; difficulty: Difficulty; bounty: boolean; onCancel: () => void
 }) {
   const [elapsed, setElapsed] = useState(0)
   useEffect(() => {
@@ -3284,143 +3307,13 @@ function SearchProgress({
     const id = window.setInterval(() => setElapsed(performance.now() - start), 250)
     return () => window.clearInterval(id)
   }, [])
-
-  const p = progress ?? NO_PROGRESS
-  const searchState: StageState = p.queries > 0 && p.searches.length >= p.queries ? "done" : "active"
-  const mergeState: StageState = p.merge ? "done" : searchState === "done" ? "active" : "pending"
-  const healthState: StageState = p.reposTotal === null ? "pending" : p.repos.length >= p.reposTotal ? "done" : "active"
-  const finished = healthState === "done"
-  const recent = p.repos.slice(-HEALTH_LINES).reverse()
-  const earlier = p.repos.length - recent.length
-  const summary = [target, DIFF[difficulty].label, bounty ? "Paid bounties" : null].filter(Boolean).join(" · ")
-
-  // Three steps, and a bar that moves with the real counts: searches answered, results merged, repos checked.
-  const step = p.merge ? 3 : searchState === "done" ? 2 : 1
-  const searchShare = p.queries > 0 ? Math.min(1, p.searches.length / p.queries) : 0
-  const healthShare = p.reposTotal === null ? 0 : p.reposTotal === 0 ? 1 : Math.min(1, p.repos.length / p.reposTotal)
-  const fraction = 0.4 * searchShare + (p.merge ? 0.1 : 0) + 0.5 * healthShare
-  // Stacks the server has not answered for yet are listed from the first moment, so the card is full before the first reply.
-  const answered = new Set(p.searches.map((s) => s.selection.toLowerCase()))
-  const waitingOn = searchState === "active" ? picks.filter((label) => !answered.has(label.toLowerCase())) : []
-  const planned = p.queries || picks.length
-  const spoken = `Step ${step} of 3. ${
-    healthState === "pending" ? (mergeState === "pending" ? "Searching GitHub" : "Combining results") : `Checking ${p.reposTotal} ${p.reposTotal === 1 ? "repository" : "repositories"}`
-  }`
-
-  return (
-    <div className="hunt-fade overflow-hidden border-y border-white/[0.07] bg-[#0d0d0d] sm:rounded-xl sm:border">
-      <span role="status" className="sr-only">
-        {spoken}
-      </span>
-      <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3 sm:px-5">
-        <div aria-hidden="true" className="min-w-0">
-          <p className="text-[14px] font-medium text-neutral-100">Searching GitHub</p>
-          <p className="truncate text-[12.5px] text-neutral-400">{summary}</p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <span aria-hidden="true" className="hidden font-mono text-[11.5px] text-neutral-400 sm:inline">
-            Step {step} of 3
-          </span>
-          <span aria-hidden="true" className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 font-mono text-[12px] tabular-nums text-neutral-300">
-            {formatElapsed(elapsed)}
-          </span>
-          <button type="button" onClick={onCancel} className={cn(ACTION_BTN, "gap-1.5")}>
-            <X aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.25} />
-            Cancel<span className="sr-only"> search</span>
-          </button>
-        </div>
-      </div>
-      <div aria-hidden="true" className="relative h-[2px] overflow-hidden bg-white/[0.06]">
-        {progress === null ? (
-          <span className="hunt-bar absolute inset-y-0 left-0 w-1/3 bg-white/50 motion-reduce:hidden" />
-        ) : (
-          <span
-            className="absolute inset-0 origin-left bg-white/70 transition-transform duration-500 ease-out motion-reduce:transition-none"
-            style={{ transform: `scaleX(${Math.max(0.04, fraction)})` }}
-          />
-        )}
-      </div>
-
-      <div aria-hidden="true">
-        <ol className="px-4 pb-2 pt-4 sm:px-5">
-          <Stage
-            state={searchState}
-            title={planned > 1 ? `Running ${planned} searches` : "Running the search"}
-            hint="One GitHub search for every stack, all at once."
-            aside={p.queries > 0 ? `${Math.min(p.searches.length, p.queries)}/${p.queries}` : undefined}
-          >
-            {(p.searches.length > 0 || waitingOn.length > 0) && (
-              <ul className="mt-2 space-y-1">
-                {p.searches.map((s, i) => (
-                  <li key={`${s.selection}-${s.language ?? "any"}-${i}`} className={LOG_LINE}>
-                    <span className="flex min-w-0 items-center gap-2 text-neutral-200">
-                      <TechIcon option={findLanguageOption(s.selection)} className="h-3 w-3" />
-                      <span className="truncate">
-                        {findLanguageOption(s.selection)?.label ?? s.selection}
-                        <span className="text-neutral-400"> in {s.language ? `${findLanguageOption(s.language)?.label ?? s.language} repos` : "any language"}</span>
-                      </span>
-                    </span>
-                    <span className={cn("shrink-0 tabular-nums", s.ok ? "text-neutral-400" : "text-rose-300")}>
-                      {s.ok ? `${s.found} found · ${s.ms} ms` : "failed"}
-                    </span>
-                  </li>
-                ))}
-                {waitingOn.map((label) => (
-                  <li key={`waiting-${label}`} className={LOG_LINE}>
-                    <span className="flex min-w-0 items-center gap-2 text-neutral-300">
-                      <TechIcon option={findLanguageOption(label)} className="h-3 w-3" />
-                      <span className="truncate">{label}</span>
-                    </span>
-                    <span className="shrink-0 text-neutral-400">searching</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Stage>
-
-          <Stage state={mergeState} title="Sharing results across your stacks" hint="So a busy stack can't crowd out the others.">
-            {p.merge && (
-              <p className={cn(LOG_LINE, "mt-2 justify-start text-neutral-400")}>
-                {p.merge.found} found, {p.merge.kept} kept{p.selections.length > 1 ? `, a fair share for each of ${p.selections.length} stacks` : ""}
-              </p>
-            )}
-          </Stage>
-
-          <Stage
-            last
-            state={healthState}
-            title="Checking repo health"
-            hint="Active means a pull request was merged in the last six months."
-            aside={p.reposTotal !== null ? (p.reposTotal === 0 ? "none" : `${Math.min(p.repos.length, p.reposTotal)}/${p.reposTotal} repos`) : undefined}
-          >
-            {recent.length > 0 && (
-              <ul className="mt-2 space-y-1">
-                {recent.map((r) => (
-                  <li key={r.repo} className={LOG_LINE}>
-                    <span className="flex min-w-0 items-center gap-2 text-neutral-200">
-                      <Dot tone={r.active ? "good" : "bad"} />
-                      <span className="truncate">{r.repo}</span>
-                    </span>
-                    <span className={cn("shrink-0", r.active ? "text-neutral-400" : "text-rose-300")}>
-                      {r.active ? "Active" : "Inactive"}
-                      {r.last ? ` · merged ${timeAgo(r.last)}` : ""}
-                    </span>
-                  </li>
-                ))}
-                {earlier > 0 && <li className={cn(LOG_LINE, "justify-start text-neutral-400")}>+{earlier} more checked</li>}
-              </ul>
-            )}
-          </Stage>
-        </ol>
-
-        {elapsed > 8000 && !finished && (
-          <p className="hunt-fade border-t border-white/[0.06] px-4 py-2.5 text-[12.5px] text-neutral-400 sm:px-5">
-            Still working. GitHub can take a few seconds more for busy stacks.
-          </p>
-        )}
-      </div>
-    </div>
-  )
+  const model = buildSearchProgressModel(progress, picks, target, difficulty, bounty)
+  return <div className="hunt-fade overflow-hidden border-y border-white/[0.07] bg-[#0d0d0d] min-[512px]:rounded-xl min-[512px]:border">
+    <span role="status" className="sr-only">{model.spoken}</span>
+    <SearchProgressHeader summary={model.summary} step={model.step} elapsed={elapsed} onCancel={onCancel} />
+    <SearchProgressBar progress={progress} fraction={model.fraction} />
+    <div aria-hidden="true"><ol className="px-4 pb-2 pt-4 min-[512px]:px-5"><SearchQueriesStage model={model} /><SearchMergeStage model={model} /><SearchHealthStage model={model} /></ol>{elapsed > 8000 && !model.finished && <p className="hunt-fade border-t border-white/[0.06] px-4 py-2.5 text-[12.5px] text-neutral-400 min-[512px]:px-5">Still working. GitHub can take a few seconds more for busy stacks.</p>}</div>
+  </div>
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -3428,7 +3321,7 @@ function SearchProgress({
 // ────────────────────────────────────────────────────────────────────────────
 
 const CHIP =
-  "h-8 shrink-0 gap-1.5 whitespace-nowrap rounded-md border-white/[0.09] bg-white/[0.03] px-2 text-[12px] font-medium text-neutral-300 lg:h-7"
+  "h-8 shrink-0 gap-1.5 whitespace-nowrap rounded-md border-white/[0.09] bg-white/[0.03] px-2 text-[12px] font-medium text-neutral-300 min-[819px]:h-7"
 
 /** True while an element's content is wider than the element, so it can be given a keyboard stop only when it actually scrolls. */
 function useScrollsX() {
@@ -3470,7 +3363,7 @@ function FiltersButton({ count, className }: { count: number; className?: string
       <button
         type="button"
         className={cn(
-          "inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3.5 text-[13px] font-medium text-neutral-100 outline-none transition-[background-color,border-color,transform] duration-150 hover:border-white/20 hover:bg-white/[0.07] focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.97] lg:hidden",
+          "inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3.5 text-[13px] font-medium text-neutral-100 outline-none transition-[background-color,border-color,transform] duration-150 hover:border-white/20 hover:bg-white/[0.07] focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.97] min-[819px]:hidden",
           className
         )}
       >
@@ -3503,7 +3396,7 @@ function StackChip({ picks, onOpen }: { picks: string[]; onOpen: () => void }) {
       title={picks.join(", ")}
       className={cn(
         "group inline-flex shrink-0 cursor-pointer items-center rounded-md border px-2 text-[12px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/50",
-        "h-8 gap-1.5 border-white/[0.09] bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:bg-white/[0.07] hover:text-white lg:h-7"
+        "h-8 gap-1.5 border-white/[0.09] bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:bg-white/[0.07] hover:text-white min-[819px]:h-7"
       )}
     >
       <span aria-hidden="true" className="flex -space-x-1">
@@ -3527,6 +3420,7 @@ function StackChip({ picks, onOpen }: { picks: string[]; onOpen: () => void }) {
  */
 function SortMenu({ value, onToggle, onClear, count }: { value: SortBy[]; onToggle: (v: SortBy) => void; onClear: () => void; count: number }) {
   const picked = value.map((v) => SORT_OPTIONS.find((s) => s.value === v)).filter((s): s is SortOption => !!s)
+  const selectedSorts = new Set(value)
   const first = picked[0] ?? SORT_OPTIONS[0]
   return (
     <DropdownMenu>
@@ -3534,7 +3428,7 @@ function SortMenu({ value, onToggle, onClear, count }: { value: SortBy[]; onTogg
         <button
           type="button"
           aria-label={`Sort issues. Current: ${picked.map((p) => p.label).join(", ")}`}
-          className="group ml-auto inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] pl-3 pr-2.5 text-[12.5px] outline-none transition-[background-color,border-color] duration-150 hover:border-white/20 hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-white/50 data-[state=open]:border-white/25 data-[state=open]:bg-white/[0.07] sm:ml-0 lg:h-8"
+          className="group ml-auto inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] pl-3 pr-2.5 text-[12.5px] outline-none transition-[background-color,border-color] duration-150 hover:border-white/20 hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-white/50 data-[state=open]:border-white/25 data-[state=open]:bg-white/[0.07] min-[512px]:ml-0 min-[819px]:h-8"
         >
           <first.icon aria-hidden="true" className="h-3.5 w-3.5 text-neutral-400" strokeWidth={2} />
           <span className="hidden text-neutral-400 min-[400px]:inline">Sort</span>
@@ -3547,7 +3441,7 @@ function SortMenu({ value, onToggle, onClear, count }: { value: SortBy[]; onTogg
         align="end"
         sideOffset={8}
         collisionPadding={12}
-        className="hunt-scroll max-h-[min(80dvh,44rem)] w-[min(19.5rem,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border-white/10 bg-[#0e0e0e] p-1.5 text-neutral-200 shadow-[0_18px_44px_rgba(0,0,0,0.6)]"
+        className="hunt-scroll max-h-[min(calc(80dvh/var(--hz)),44rem)] w-[min(19.5rem,calc(100vw/var(--hz)_-_1.5rem))] overflow-y-auto rounded-xl border-white/10 bg-[#0e0e0e] p-1.5 text-neutral-200 shadow-[0_18px_44px_rgba(0,0,0,0.6)]"
       >
         {SORT_GROUPS.map((g, gi) => (
           <div key={g.label} role="presentation">
@@ -3556,7 +3450,7 @@ function SortMenu({ value, onToggle, onClear, count }: { value: SortBy[]; onTogg
               {g.label}
             </DropdownMenuLabel>
             {g.options.map((o) => {
-              const on = value.includes(o.value)
+              const on = selectedSorts.has(o.value)
               return (
                 <DropdownMenuCheckboxItem
                   key={o.value}
@@ -3636,10 +3530,10 @@ function ResultsToolbar({
       className={cn(
         "sticky top-0 z-20 border-b bg-[#090909]/85 backdrop-blur-xl transition-[border-color,box-shadow] duration-300",
         scrolled ? "border-white/[0.09] shadow-[0_10px_30px_-14px_rgba(0,0,0,0.9)]" : "border-white/[0.05]",
-        mode === "other" && "lg:hidden"
+        mode === "other" && "min-[819px]:hidden"
       )}
     >
-      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:flex-nowrap sm:px-6 lg:py-2">
+      <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 min-[512px]:flex-nowrap min-[512px]:px-6 min-[819px]:py-2">
         <FiltersButton count={filterCount} />
 
         {/* One scrolling line of chips: never wraps into a tall block, even with every filter on. */}
@@ -3649,7 +3543,7 @@ function ResultsToolbar({
           aria-label="Search summary"
           // Keyboard users can only scroll this line if it can take focus, so it becomes a tab stop only while it overflows.
           tabIndex={stripScrolls ? 0 : undefined}
-          className="hunt-hide-scrollbar order-3 flex min-w-0 basis-full items-center gap-2 overflow-x-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/50 sm:order-none sm:flex-1 sm:basis-auto"
+          className="hunt-hide-scrollbar order-3 flex min-w-0 basis-full items-center gap-2 overflow-x-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/50 min-[512px]:order-none min-[512px]:flex-1 min-[512px]:basis-auto"
         >
           {mode === "loading" && (
             <span className="font-mono text-[12.5px] text-neutral-400" aria-hidden="true">
@@ -4123,7 +4017,7 @@ function LearnView({ id, issue, repoFull, repoUrl, details, onLearn }: { id: Lea
   const L = lessonFor(id, { issue, repoFull, repoUrl, name, number: issueNumber(issue.html_url), repo: details.repo, community: details.community })
   const text = "text-[13px] leading-relaxed"
   return (
-    <div className="space-y-6 px-4 py-5 sm:px-6">
+    <div className="space-y-6 px-4 py-5 min-[512px]:px-6">
       <p className="text-[14px] leading-relaxed text-neutral-200">
         <Rich text={L.lead} />
       </p>
@@ -4237,7 +4131,7 @@ function LearnView({ id, issue, repoFull, repoUrl, details, onLearn }: { id: Lea
 
 function DetailBlock({ title, aside, delay = 0, children }: { title: string; aside?: ReactNode; delay?: number; children: ReactNode }) {
   return (
-    <section className="hunt-rise px-4 py-5 sm:px-6" style={cssVars({ "--d": `${delay}ms` })}>
+    <section className="hunt-rise px-4 py-5 min-[512px]:px-6" style={cssVars({ "--d": `${delay}ms` })}>
       <SectionTitle as="h3" aside={aside}>
         {title}
       </SectionTitle>
@@ -4383,16 +4277,38 @@ function Stat({ icon: Icon, label, value, hint, href, onLearn }: { icon: LucideI
 
 // ── This issue ───────────────────────────────────────────────────────────────
 
-function IssueBlock({
-  issue, repoFull, number, onOpenPerson, onOpenClaims, onLearn,
-}: {
-  issue: Issue
-  repoFull: string
-  number: number | null
-  onOpenPerson: (login: string) => void
-  onOpenClaims: () => void
-  onLearn: (id: LearnId) => void
-}) {
+function IssueHeading({ issue, number }: { issue: Issue; number: number | null }) {
+  return <div className="p-4 pb-3.5"><p className="text-[15.5px] font-medium leading-snug text-neutral-100"><ExtLink href={safeUrl(issue.html_url)} className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white/50">{issue.title}</ExtLink></p><p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[12px] text-neutral-400">{number !== null && <span>#{number}</span>}<time dateTime={issue.created_at}>opened {timeAgo(issue.created_at)}</time></p></div>
+}
+
+function IssueSummary({ summary, kind }: { summary: string | null; kind: IssueKind }) {
+  return <div className="border-t border-white/[0.06] px-4 py-3.5"><p className="mb-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-400">What it is about</p>{summary ? <p className="text-[13.5px] leading-relaxed text-neutral-200 [overflow-wrap:anywhere]">{summary}</p> : <p className="text-[13px] leading-relaxed text-neutral-400">No description was written. The title is all there is, so ask in the thread before you start.</p>}<p className="mt-3 flex items-center gap-2 text-[12.5px] text-neutral-400"><KindBadge kind={kind} /><span><span className="font-medium text-neutral-100">{kind.label}.</span> {kind.wants}</span></p></div>
+}
+
+function IssueBountyRow({ bounty }: { bounty: Bounty | null }) {
+  if (!bounty) return null
+  return <KV label="Bounty">{bounty.amount ? <span className="font-mono text-[#a8ff3e]">{bounty.amount}</span> : <span>Marked as a bounty</span>}<span className="font-normal text-neutral-400">{bounty.amount ? (bounty.via ? `· via ${bounty.via}` : "· as the issue states it") : "· amount not stated, check the issue"}</span></KV>
+}
+
+function IssueAuthorRow({ info, role, onOpenPerson, onLearn }: { info: IssueInfo; role: string | null; onOpenPerson: (login: string) => void; onLearn: (id: LearnId) => void }) {
+  if (!info.author) return null
+  return <KV label="Opened by" learn={() => onLearn("author")}><PersonButton login={info.author} onOpen={onOpenPerson} />{role && <span className={cn(CHIP_SOFT, "py-0.5 text-[11.5px]")}>{role}</span>}</KV>
+}
+
+function IssueAssigneeRow({ assignees, onOpenPerson, onLearn }: { assignees: string[]; onOpenPerson: (login: string) => void; onLearn: (id: LearnId) => void }) {
+  return <KV label="Assignee" learn={() => onLearn("assigned")}>{assignees.length === 0 ? <><Dot tone="good" /><span>Unassigned <span className="font-normal text-neutral-400">· open to claim</span></span></> : <><Dot tone="warn" />{assignees.slice(0, 2).map((a) => <PersonButton key={a} login={a} onOpen={onOpenPerson} />)}{assignees.length > 2 && <span className="font-normal text-neutral-400">+{assignees.length - 2}</span>}</>}</KV>
+}
+
+function IssueFactsRows({ issue, info, level, role, bounty, reactions, onOpenPerson, onLearn }: { issue: Issue; info: IssueInfo; level: Difficulty | null; role: string | null; bounty: Bounty | null; reactions: number; onOpenPerson: (login: string) => void; onLearn: (id: LearnId) => void }) {
+  return <dl className="divide-y divide-white/[0.06] border-t border-white/[0.06]"><IssueBountyRow bounty={bounty} /><IssueAuthorRow info={info} role={role} onOpenPerson={onOpenPerson} onLearn={onLearn} /><IssueAssigneeRow assignees={info.assignees} onOpenPerson={onOpenPerson} onLearn={onLearn} /><KV label="Level">{level ? <LevelBadge level={level} /> : <span className="font-normal text-neutral-400">No level label</span>}</KV><KV label="Comments"><span className="font-mono tabular-nums">{issue.comments}</span></KV><KV label="Reactions"><span className="font-mono tabular-nums">{reactions}</span></KV></dl>
+}
+
+function IssueLabelsList({ labels, repoFull, onLearn }: { labels: IssueInfo["labels"]; repoFull: string; onLearn: (id: LearnId) => void }) {
+  if (labels.length === 0) return null
+  return <div className="space-y-3 border-t border-white/[0.06] p-4"><ul className="flex flex-wrap gap-1.5" aria-label="Labels">{labels.map((l) => <li key={l.name}><ExtLink href={`https://github.com/${repoFull}/labels/${encodeURIComponent(l.name)}`} className={cn(CHIP_SOFT, "transition-colors hover:border-white/25 hover:text-white", LINK_FOCUS)}><span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ background: l.color }} />{l.name}</ExtLink></li>)}<li><button type="button" onClick={() => onLearn("labels")} className={cn(CHIP_SOFT, "relative cursor-pointer border-dashed outline-none transition-colors after:absolute after:-inset-2 after:content-[''] hover:border-white/30 hover:text-white focus-visible:ring-2 focus-visible:ring-white/50")}><InfoIcon aria-hidden="true" className="h-3 w-3" strokeWidth={2.25} />What labels mean</button></li></ul></div>
+}
+
+function IssueBlock({ issue, repoFull, number, onOpenPerson, onOpenClaims, onLearn }: { issue: Issue; repoFull: string; number: number | null; onOpenPerson: (login: string) => void; onOpenClaims: () => void; onLearn: (id: LearnId) => void }) {
   const info = issueInfoOf(issue)
   const level = levelOfLabels(issue.labels)
   const role = roleOf(info.association)
@@ -4401,119 +4317,8 @@ function IssueBlock({
   const summary = issueSummary(issue.body)
   const bounty = bountyFor(issue)
   const commentWord = issue.comments === 1 ? "comment" : "comments"
-  return (
-    <DetailBlock title="This issue" aside={<LearnButton id="issue" onLearn={onLearn} />}>
-      <div className="rounded-xl border border-white/[0.08] bg-white/[0.02]">
-        <div className="p-4 pb-3.5">
-          <p className="text-[15.5px] font-medium leading-snug text-neutral-100">
-            <ExtLink href={safeUrl(issue.html_url)} className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white/50">
-              {issue.title}
-            </ExtLink>
-          </p>
-          <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[12px] text-neutral-400">
-            {number !== null && <span>#{number}</span>}
-            <time dateTime={issue.created_at}>opened {timeAgo(issue.created_at)}</time>
-          </p>
-        </div>
-
-        <div className="border-t border-white/[0.06] px-4 py-3.5">
-          <p className="mb-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-400">What it is about</p>
-          {summary ? (
-            <p className="text-[13.5px] leading-relaxed text-neutral-200 [overflow-wrap:anywhere]">{summary}</p>
-          ) : (
-            <p className="text-[13px] leading-relaxed text-neutral-400">No description was written. The title is all there is, so ask in the thread before you start.</p>
-          )}
-          <p className="mt-3 flex items-center gap-2 text-[12.5px] text-neutral-400">
-            <KindBadge kind={kind} />
-            <span>
-              <span className="font-medium text-neutral-100">{kind.label}.</span> {kind.wants}
-            </span>
-          </p>
-        </div>
-
-        <dl className="divide-y divide-white/[0.06] border-t border-white/[0.06]">
-          {bounty && (
-            <KV label="Bounty">
-              {bounty.amount ? <span className="font-mono text-[#a8ff3e]">{bounty.amount}</span> : <span>Marked as a bounty</span>}
-              <span className="font-normal text-neutral-400">{bounty.amount ? (bounty.via ? `· via ${bounty.via}` : "· as the issue states it") : "· amount not stated, check the issue"}</span>
-            </KV>
-          )}
-          {info.author && (
-            <KV label="Opened by" learn={() => onLearn("author")}>
-              <PersonButton login={info.author} onOpen={onOpenPerson} />
-              {role && <span className={cn(CHIP_SOFT, "py-0.5 text-[11.5px]")}>{role}</span>}
-            </KV>
-          )}
-          <KV label="Assignee" learn={() => onLearn("assigned")}>
-            {info.assignees.length === 0 ? (
-              <>
-                <Dot tone="good" />
-                <span>
-                  Unassigned <span className="font-normal text-neutral-400">· open to claim</span>
-                </span>
-              </>
-            ) : (
-              <>
-                <Dot tone="warn" />
-                {info.assignees.slice(0, 2).map((a) => (
-                  <PersonButton key={a} login={a} onOpen={onOpenPerson} />
-                ))}
-                {info.assignees.length > 2 && <span className="font-normal text-neutral-400">+{info.assignees.length - 2}</span>}
-              </>
-            )}
-          </KV>
-          <KV label="Level">
-            {level ? <LevelBadge level={level} /> : <span className="font-normal text-neutral-400">No level label</span>}
-          </KV>
-          <KV label="Comments">
-            <span className="font-mono tabular-nums">{issue.comments}</span>
-          </KV>
-          <KV label="Reactions">
-            <span className="font-mono tabular-nums">{reactions}</span>
-          </KV>
-        </dl>
-
-        {info.labels.length > 0 && (
-          <div className="space-y-3 border-t border-white/[0.06] p-4">
-            {info.labels.length > 0 && (
-              <ul className="flex flex-wrap gap-1.5" aria-label="Labels">
-                {info.labels.map((l) => (
-                  <li key={l.name}>
-                    <ExtLink
-                      href={`https://github.com/${repoFull}/labels/${encodeURIComponent(l.name)}`}
-                      className={cn(CHIP_SOFT, "transition-colors hover:border-white/25 hover:text-white", LINK_FOCUS)}
-                    >
-                      <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ background: l.color }} />
-                      {l.name}
-                    </ExtLink>
-                  </li>
-                ))}
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => onLearn("labels")}
-                    className={cn(CHIP_SOFT, "relative cursor-pointer border-dashed outline-none transition-colors after:absolute after:-inset-2 after:content-[''] hover:border-white/30 hover:text-white focus-visible:ring-2 focus-visible:ring-white/50")}
-                  >
-                    <InfoIcon aria-hidden="true" className="h-3 w-3" strokeWidth={2.25} />
-                    What labels mean
-                  </button>
-                </li>
-              </ul>
-            )}
-          </div>
-        )}
-      </div>
-
-      <div className="mt-2.5">
-        <ActionRow
-          icon={MessagesSquare}
-          title="Claim check"
-          detail={issue.comments > 0 ? `Read the ${issue.comments} ${commentWord} and see linked pull requests` : "No comments yet. See if a pull request already covers it"}
-          onClick={onOpenClaims}
-        />
-      </div>
-    </DetailBlock>
-  )
+  const claimDetail = issue.comments > 0 ? `Read the ${issue.comments} ${commentWord} and see linked pull requests` : "No comments yet. See if a pull request already covers it"
+  return <DetailBlock title="This issue" aside={<LearnButton id="issue" onLearn={onLearn} />}><div className="rounded-xl border border-white/[0.08] bg-white/[0.02]"><IssueHeading issue={issue} number={number} /><IssueSummary summary={summary} kind={kind} /><IssueFactsRows issue={issue} info={info} level={level} role={role} bounty={bounty} reactions={reactions} onOpenPerson={onOpenPerson} onLearn={onLearn} /><IssueLabelsList labels={info.labels} repoFull={repoFull} onLearn={onLearn} /></div><div className="mt-2.5"><ActionRow icon={MessagesSquare} title="Claim check" detail={claimDetail} onClick={onOpenClaims} /></div></DetailBlock>
 }
 
 // ── Copy-ready first steps ───────────────────────────────────────────────────
@@ -4528,7 +4333,7 @@ function CopyRow({ label, value, copied, onCopy }: { label: string; value: strin
         type="button"
         onClick={onCopy}
         aria-label={copied ? `${label} command copied` : `Copy ${label.toLowerCase()} command`}
-        className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-neutral-300 outline-none transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 lg:h-8 lg:w-8"
+        className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-neutral-300 outline-none transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 min-[819px]:h-8 min-[819px]:w-8"
       >
         {copied ? <Check className="h-3.5 w-3.5" strokeWidth={2.25} /> : <Copy className="h-3.5 w-3.5" strokeWidth={2} />}
       </button>
@@ -4615,7 +4420,7 @@ function OverviewBlock({ repo, languages, repoUrl, onLearn }: { repo: Part<RepoI
   if (repo.status === "loading") {
     return (
       <DetailBlock title="Repository" delay={90}>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2 min-[512px]:grid-cols-3">
           {Array.from({ length: 6 }, (_, i) => (
             <Skeleton key={i} className="h-[62px] rounded-lg" />
           ))}
@@ -4628,7 +4433,7 @@ function OverviewBlock({ repo, languages, repoUrl, onLearn }: { repo: Part<RepoI
   const showSite = !!r.homepage && !/^https?:\/\/(www\.)?github\.com\//i.test(r.homepage)
   return (
     <DetailBlock title="Repository" delay={90} aside={<LearnButton id="stats" onLearn={onLearn} />}>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2 min-[512px]:grid-cols-3">
         <Stat icon={Star} label="Stars" value={compact(r.stars)} href={`${repoUrl}/stargazers`} />
         <Stat icon={GitFork} label="Forks" value={compact(r.forks)} href={`${repoUrl}/forks`} />
         <Stat icon={Eye} label="Watching" value={compact(r.watchers)} href={`${repoUrl}/watchers`} />
@@ -4701,90 +4506,42 @@ function CheckItem({ ok, label, href }: { ok: boolean; label: string; href?: str
   )
 }
 
-function HealthBlock({ issue, repo, community, onLearn }: { issue: Issue; repo: Part<RepoInfo>; community: Part<CommunityInfo>; onLearn: (id: LearnId) => void }) {
+function MaintainerHealthRow({ issue }: { issue: Issue }) {
+  if (issue.isActiveRepo === undefined) return null
   const inactive = issue.isActiveRepo === false
   const since = issue.repoLastActivityAt
+  return <KV label="Maintainers"><Dot tone={inactive ? "bad" : "good"} />{inactive ? <span>{since ? `Inactive since ${formatExactDate(since)}` : "No merged PRs in 6+ months"}</span> : <span>Active <span className="font-normal text-neutral-400">· merging PRs</span></span>}</KV>
+}
+
+function MergeHealthRows({ record, onLearn }: { record: MergeRecord | null | undefined; onLearn: (id: LearnId) => void }) {
+  return <>{record !== undefined && <KV label="Merge record" learn={() => onLearn("health")}><MergeRecordValue record={record} /></KV>}{record && record.odds !== null && record.medianHours !== null && <KV label="Time to merge"><span>{describeWait(record.medianHours)}</span><span className="font-normal text-neutral-400">· median</span></KV>}</>
+}
+
+function LastPushHealthRow({ repo }: { repo: Part<RepoInfo> }) {
+  if (repo.status === "loading") return <KV label="Last push"><Skeleton className="h-4 w-20" /></KV>
   const pushedAt = repo.status === "ok" ? repo.data.pushedAt : null
-  const pushedDays = daysSince(pushedAt)
-  const pushStale = pushedDays !== null && pushedDays > 180
+  if (!pushedAt) return null
+  return <KV label="Last push"><Dot tone={(daysSince(pushedAt) ?? 0) > 180 ? "warn" : "good"} /><span>{timeAgo(pushedAt)}</span></KV>
+}
 
-  return (
-    <DetailBlock title="Repository health" delay={130} aside={<LearnButton id="health" onLearn={onLearn} />}>
-      <dl className="divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.02]">
-        {issue.isActiveRepo !== undefined && (
-          <KV label="Maintainers">
-            <Dot tone={inactive ? "bad" : "good"} />
-            {inactive ? (
-              <span>{since ? `Inactive since ${formatExactDate(since)}` : "No merged PRs in 6+ months"}</span>
-            ) : (
-              <span>
-                Active <span className="font-normal text-neutral-400">· merging PRs</span>
-              </span>
-            )}
-          </KV>
-        )}
+function CommunityScoreRow({ community, onLearn }: { community: Part<CommunityInfo>; onLearn: (id: LearnId) => void }) {
+  if (community.status === "loading") return <KV label="Community profile"><Skeleton className="h-4 w-24" /></KV>
+  if (community.status !== "ok" || community.data.score === null) return null
+  return <KV label="Community profile" learn={() => onLearn("community")}><span role="img" aria-label={`${community.data.score} percent`} className="h-1.5 w-16 overflow-hidden rounded-full bg-white/[0.08]"><span className="block h-full rounded-full bg-neutral-200" style={{ width: `${Math.max(0, Math.min(100, community.data.score))}%` }} /></span><span className="font-mono tabular-nums">{community.data.score}%</span></KV>
+}
 
-        {issue.repoMerge !== undefined && (
-          <KV label="Merge record" learn={() => onLearn("health")}>
-            <MergeRecordValue record={issue.repoMerge} />
-          </KV>
-        )}
-        {issue.repoMerge && issue.repoMerge.odds !== null && issue.repoMerge.medianHours !== null && (
-          <KV label="Time to merge">
-            <span>{describeWait(issue.repoMerge.medianHours)}</span>
-            <span className="font-normal text-neutral-400">· median</span>
-          </KV>
-        )}
+function MergeSampleNote({ record }: { record: MergeRecord | null | undefined }) {
+  if (!record || record.sample <= 0) return null
+  return <p className="mt-3 text-[12px] leading-relaxed text-neutral-400">Counted from the repository&apos;s 40 most recent closed pull requests. Maintainers and bots are left out, which leaves {record.sample}. {record.odds === null ? "That is too few to judge." : "High means 60% or more were merged, Medium 30–59%, Low under 30%. It is this repo’s track record, not a promise about your pull request."}</p>
+}
 
-        {repo.status === "loading" ? (
-          <KV label="Last push">
-            <Skeleton className="h-4 w-20" />
-          </KV>
-        ) : (
-          pushedAt && (
-            <KV label="Last push">
-              <Dot tone={pushStale ? "warn" : "good"} />
-              <span>{timeAgo(pushedAt)}</span>
-            </KV>
-          )
-        )}
+function ContributorDocs({ community }: { community: Part<CommunityInfo> }) {
+  if (community.status !== "ok") return null
+  return <ul className="mt-3.5 grid grid-cols-1 gap-x-4 gap-y-2 min-[420px]:grid-cols-2" aria-label="Contributor docs"><CheckItem ok={community.data.contributing} label="Contributing guide" href={community.data.contributingUrl} /><CheckItem ok={community.data.conduct} label="Code of conduct" /><CheckItem ok={community.data.issueTemplate} label="Issue templates" /><CheckItem ok={community.data.prTemplate} label="PR template" /></ul>
+}
 
-        {community.status === "loading" ? (
-          <KV label="Community profile">
-            <Skeleton className="h-4 w-24" />
-          </KV>
-        ) : (
-          community.status === "ok" &&
-          community.data.score !== null && (
-            <KV label="Community profile" learn={() => onLearn("community")}>
-              <span role="img" aria-label={`${community.data.score} percent`} className="h-1.5 w-16 overflow-hidden rounded-full bg-white/[0.08]">
-                <span className="block h-full rounded-full bg-neutral-200" style={{ width: `${Math.max(0, Math.min(100, community.data.score))}%` }} />
-              </span>
-              <span className="font-mono tabular-nums">{community.data.score}%</span>
-            </KV>
-          )
-        )}
-      </dl>
-
-      {issue.repoMerge && issue.repoMerge.sample > 0 && (
-        <p className="mt-3 text-[12px] leading-relaxed text-neutral-400">
-          Counted from the repository&apos;s 40 most recent closed pull requests. Maintainers and bots are left out, which leaves {issue.repoMerge.sample}.{" "}
-          {issue.repoMerge.odds === null
-            ? "That is too few to judge."
-            : "High means 60% or more were merged, Medium 30–59%, Low under 30%. It is this repo’s track record, not a promise about your pull request."}
-        </p>
-      )}
-
-      {community.status === "ok" && (
-        <ul className="mt-3.5 grid grid-cols-1 gap-x-4 gap-y-2 min-[420px]:grid-cols-2" aria-label="Contributor docs">
-          <CheckItem ok={community.data.contributing} label="Contributing guide" href={community.data.contributingUrl} />
-          <CheckItem ok={community.data.conduct} label="Code of conduct" />
-          <CheckItem ok={community.data.issueTemplate} label="Issue templates" />
-          <CheckItem ok={community.data.prTemplate} label="PR template" />
-        </ul>
-      )}
-    </DetailBlock>
-  )
+function HealthBlock({ issue, repo, community, onLearn }: { issue: Issue; repo: Part<RepoInfo>; community: Part<CommunityInfo>; onLearn: (id: LearnId) => void }) {
+  return <DetailBlock title="Repository health" delay={130} aside={<LearnButton id="health" onLearn={onLearn} />}><dl className="divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.02]"><MaintainerHealthRow issue={issue} /><MergeHealthRows record={issue.repoMerge} onLearn={onLearn} /><LastPushHealthRow repo={repo} /><CommunityScoreRow community={community} onLearn={onLearn} /></dl><MergeSampleNote record={issue.repoMerge} /><ContributorDocs community={community} /></DetailBlock>
 }
 
 // ── Notices ──────────────────────────────────────────────────────────────────
@@ -4806,7 +4563,7 @@ function DetailsNotice({
       ? `Anonymous requests are capped at 60 an hour. The rest of the repo details will load again ${rateResetAt ? `after ${clockTime(rateResetAt)}` : "in a little while"}.`
       : "Some details didn't load. Check your connection and try again."
   return (
-    <div role="status" className="flex items-start gap-3 bg-white/[0.025] px-4 py-3.5 sm:px-6">
+    <div role="status" className="flex items-start gap-3 bg-white/[0.025] px-4 py-3.5 min-[512px]:px-6">
       <AlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
       <div className="min-w-0 flex-1">
         <p className="text-[13px] font-medium text-neutral-100">{title}</p>
@@ -4816,7 +4573,7 @@ function DetailsNotice({
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-white/10 px-2.5 text-[12px] font-medium text-neutral-200 outline-none transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 lg:h-8"
+          className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-white/10 px-2.5 text-[12px] font-medium text-neutral-200 outline-none transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 min-[819px]:h-8"
         >
           <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
           Retry
@@ -4867,7 +4624,7 @@ function PartError({ part, what, onRetry }: { part: Extract<Part<unknown>, { sta
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-white/10 px-2.5 text-[12px] font-medium text-neutral-200 outline-none transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 lg:h-8"
+          className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-white/10 px-2.5 text-[12px] font-medium text-neutral-200 outline-none transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 min-[819px]:h-8"
         >
           <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
           Retry
@@ -4879,87 +4636,48 @@ function PartError({ part, what, onRetry }: { part: Extract<Part<unknown>, { sta
 
 // ── A person ─────────────────────────────────────────────────────────────────
 
+function personRoles(issue: Issue, login: string): string[] {
+  const roles: string[] = []
+  if (issue.user?.login === login) {
+    roles.push("Opened this issue")
+    const role = roleOf(issue.author_association)
+    if (role) roles.push(role)
+  }
+  if (claimSignals(issue).assignees.includes(login)) roles.push("Assigned to it")
+  return roles
+}
+
+function PersonIdentity({ login, part, user }: { login: string; part: Part<UserInfo>; user: UserInfo | null }) {
+  return <div className="flex items-start gap-4"><Avatar login={login} size={64} className="rounded-xl" /><div className="min-w-0 flex-1"><h3 className="truncate text-[18px] font-semibold tracking-tight text-white">{user?.name ?? login}</h3><p className="mt-0.5 truncate font-mono text-[12.5px] text-neutral-400">@{login}{user?.isOrg && " · Organization"}</p>{part.status === "loading" ? <span className="mt-2.5 block space-y-1.5"><Skeleton className="h-3.5 w-11/12" /><Skeleton className="h-3.5 w-2/3" /></span> : user?.bio && <p className="mt-2.5 text-[13px] leading-relaxed text-neutral-300">{user.bio}</p>}</div></div>
+}
+
+function PersonRoleTags({ login, roles }: { login: string; roles: string[] }) {
+  if (roles.length === 0) return null
+  return <ul aria-label={`${login} on this issue`} className="flex flex-wrap gap-1.5">{roles.map((role) => <li key={role} className={CHIP_SOFT}>{role}</li>)}</ul>
+}
+
+function PersonProfileDetails({ user, profile }: { user: UserInfo | null; profile: string }) {
+  if (!user) return null
+  return <><div className="grid grid-cols-3 gap-2"><Stat icon={Users} label="Followers" value={compact(user.followers)} href={`${profile}?tab=followers`} /><Stat icon={FolderGit2} label="Repos" value={compact(user.repos)} href={`${profile}?tab=repositories`} /><Stat icon={Clock} label="Joined" value={user.since ? new Date(user.since).getFullYear() : "n/a"} /></div><PersonCompanyLocation user={user} /></>
+}
+
+function PersonCompanyLocation({ user }: { user: UserInfo }) {
+  if (!user.company && !user.location) return null
+  return <dl className="divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.02]">{user.company && <KV label="Company"><span className="truncate">{user.company}</span></KV>}{user.location && <KV label="Location"><MapPin aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-neutral-400" strokeWidth={2} /><span className="truncate">{user.location}</span></KV>}</dl>
+}
+
+function PersonRepositoryLinks({ login, profile, repoUrl }: { login: string; profile: string; repoUrl: string }) {
+  const search = (kind: "issues" | "pulls", filter: string) => `${repoUrl}/${kind}?q=${encodeURIComponent(`${filter} author:${login}`)}`
+  return <div className="space-y-2"><SectionTitle>In this repository</SectionTitle><ActionRow icon={CircleDot} title="Issues they opened" detail="How their reports tend to go" href={search("issues", "is:issue")} /><ActionRow icon={GitPullRequest} title="Pull requests they opened" detail="What they have shipped here" href={search("pulls", "is:pr")} /><ActionRow icon={UserRound} title="Open the GitHub profile" detail={`github.com/${login}`} href={profile} /></div>
+}
+
 function PersonView({ login, issue, repoUrl }: { login: string; issue: Issue; repoUrl: string }) {
   const safe = /^[\w-]{1,39}$/.test(login) ? login : null
   const { part, reload } = useGhPart(safe ? `/users/${safe}` : null, parseUser)
   const user = part.status === "ok" ? part.data : null
   const profile = `https://github.com/${encodeURIComponent(login)}`
-  const search = (kind: "issues" | "pulls", filter: string) => `${repoUrl}/${kind}?q=${encodeURIComponent(`${filter} author:${login}`)}`
-
-  const roles: string[] = []
-  if (issue.user?.login === login) {
-    roles.push("Opened this issue")
-    const r = roleOf(issue.author_association)
-    if (r) roles.push(r)
-  }
-  if (claimSignals(issue).assignees.includes(login)) roles.push("Assigned to it")
-
-  return (
-    <div className="space-y-5 px-4 py-5 sm:px-6">
-      <div className="flex items-start gap-4">
-        <Avatar login={login} size={64} className="rounded-xl" />
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate text-[18px] font-semibold tracking-tight text-white">{user?.name ?? login}</h3>
-          <p className="mt-0.5 truncate font-mono text-[12.5px] text-neutral-400">
-            @{login}
-            {user?.isOrg && " · Organization"}
-          </p>
-          {part.status === "loading" ? (
-            <span className="mt-2.5 block space-y-1.5">
-              <Skeleton className="h-3.5 w-11/12" />
-              <Skeleton className="h-3.5 w-2/3" />
-            </span>
-          ) : (
-            user?.bio && <p className="mt-2.5 text-[13px] leading-relaxed text-neutral-300">{user.bio}</p>
-          )}
-        </div>
-      </div>
-
-      {roles.length > 0 && (
-        <ul aria-label={`${login} on this issue`} className="flex flex-wrap gap-1.5">
-          {roles.map((r) => (
-            <li key={r} className={CHIP_SOFT}>
-              {r}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {part.status === "error" && <PartError part={part} what="this profile" onRetry={reload} />}
-
-      {user && (
-        <>
-          <div className="grid grid-cols-3 gap-2">
-            <Stat icon={Users} label="Followers" value={compact(user.followers)} href={`${profile}?tab=followers`} />
-            <Stat icon={FolderGit2} label="Repos" value={compact(user.repos)} href={`${profile}?tab=repositories`} />
-            <Stat icon={Clock} label="Joined" value={user.since ? new Date(user.since).getFullYear() : "n/a"} />
-          </div>
-          {(user.company || user.location) && (
-            <dl className="divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.02]">
-              {user.company && (
-                <KV label="Company">
-                  <span className="truncate">{user.company}</span>
-                </KV>
-              )}
-              {user.location && (
-                <KV label="Location">
-                  <MapPin aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-neutral-400" strokeWidth={2} />
-                  <span className="truncate">{user.location}</span>
-                </KV>
-              )}
-            </dl>
-          )}
-        </>
-      )}
-
-      <div className="space-y-2">
-        <SectionTitle>In this repository</SectionTitle>
-        <ActionRow icon={CircleDot} title="Issues they opened" detail="How their reports tend to go" href={search("issues", "is:issue")} />
-        <ActionRow icon={GitPullRequest} title="Pull requests they opened" detail="What they have shipped here" href={search("pulls", "is:pr")} />
-        <ActionRow icon={UserRound} title="Open the GitHub profile" detail={`github.com/${login}`} href={profile} />
-      </div>
-    </div>
-  )
+  const roles = personRoles(issue, login)
+  return <div className="space-y-5 px-4 py-5 min-[512px]:px-6"><PersonIdentity login={login} part={part} user={user} /><PersonRoleTags login={login} roles={roles} />{part.status === "error" && <PartError part={part} what="this profile" onRetry={reload} />}<PersonProfileDetails user={user} profile={profile} /><PersonRepositoryLinks login={login} profile={profile} repoUrl={repoUrl} /></div>
 }
 
 // ── Claim check ──────────────────────────────────────────────────────────────
@@ -4989,315 +4707,114 @@ function claimVerdict(assignees: string[], asks: CommentInfo[], prs: LinkedPr[],
   return { tone: "good", title: "No claim found", text: "Nobody is assigned and no comment or pull request asks for it. This is a quick check, not a guarantee, so read the thread before you start." }
 }
 
+function ClaimVerdictPanel({ loading, verdict }: { loading: boolean; verdict: Verdict | null }) {
+  if (loading && !verdict) return <Skeleton className="h-[74px] rounded-xl" />
+  if (!verdict) return null
+  const good = verdict.tone === "good"
+  return <div role="status" className={cn("flex items-start gap-3 rounded-xl border px-4 py-3.5", good ? "border-emerald-400/20 bg-emerald-400/[0.05]" : "border-amber-400/25 bg-amber-400/[0.06]")}><span className={cn("mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full", good ? "bg-emerald-400/15 text-emerald-300" : "bg-amber-400/15 text-amber-300")}>{good ? <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.25} /> : <ShieldAlert aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.25} />}</span><div className="min-w-0"><p className="text-[13.5px] font-medium text-neutral-100">{verdict.title}</p><p className="mt-0.5 text-[12.5px] leading-relaxed text-neutral-400">{verdict.text}</p></div></div>
+}
+
+function ClaimNumberNotice({ number }: { number: number | null }) {
+  if (number !== null) return null
+  return <p className="text-[13px] text-neutral-400">This link has no issue number, so its thread can&apos;t be read here.</p>
+}
+
+function LinkedPullRequests({ part, prs, onRetry }: { part: Part<LinkedPr[]>; prs: LinkedPr[]; onRetry: () => void }) {
+  let body: ReactNode
+  if (part.status === "loading") body = <Skeleton className="h-[58px] rounded-lg" />
+  else if (part.status === "error") body = <PartError part={part} what="linked pull requests" onRetry={onRetry} />
+  else if (prs.length === 0) body = <p className="rounded-lg border border-white/[0.08] bg-white/[0.02] px-3.5 py-3 text-[13px] text-neutral-400">None yet.</p>
+  else body = <ul className="divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.02]">{prs.map((p) => <li key={p.number}><ExtLink href={p.url} className={cn("flex items-center gap-3 px-3.5 py-3 transition-colors hover:bg-white/[0.03]", LINK_FOCUS)}><GitPullRequest aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-400" strokeWidth={2} /><span className="min-w-0 flex-1"><span className="block truncate text-[13px] text-neutral-100">{p.title}</span><span className="block truncate font-mono text-[11.5px] text-neutral-400">#{p.number}{p.author && ` by ${p.author}`}</span></span><span className={cn(CHIP_SOFT, "shrink-0")}><Dot tone={p.state === "open" ? "good" : p.state === "merged" ? "muted" : "bad"} />{p.state === "open" ? "Open" : p.state === "merged" ? "Merged" : "Closed"}</span></ExtLink></li>)}</ul>
+  return <section><SectionTitle as="h3">Pull requests that mention it</SectionTitle>{body}</section>
+}
+
+function ClaimCommentRow({ comment, onOpenPerson }: { comment: CommentInfo; onOpenPerson: (login: string) => void }) {
+  const ask = CLAIM_PHRASE.test(comment.text)
+  return <li className={cn("px-3.5 py-3", ask && "bg-amber-400/[0.05]")}><div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-neutral-400">{comment.login ? <PersonButton login={comment.login} onOpen={onOpenPerson} size={20} /> : <span>Unknown user</span>}{comment.date && <time dateTime={comment.date}>{timeAgo(comment.date)}</time>}{ask && <span className={cn(CHIP_SOFT, "py-0.5 text-[11.5px] text-amber-200")}>Asks to take it</span>}<ExtLink href={comment.url} className="ml-auto inline-flex items-center gap-1 rounded text-[12px] font-medium text-neutral-300 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-white/50">Open <ArrowUpRight aria-hidden="true" className="h-3 w-3" strokeWidth={2} /></ExtLink></div>{comment.text && <p className="mt-1.5 line-clamp-4 whitespace-pre-line text-[13px] leading-relaxed text-neutral-300">{comment.text}</p>}</li>
+}
+
+function ClaimComments({ part, comments, issue, onOpenPerson, onRetry }: { part: Part<CommentInfo[]>; comments: CommentInfo[]; issue: Issue; onOpenPerson: (login: string) => void; onRetry: () => void }) {
+  let body: ReactNode
+  if (part.status === "loading") body = <div className="space-y-2"><Skeleton className="h-[78px] rounded-lg" /><Skeleton className="h-[78px] rounded-lg" /></div>
+  else if (part.status === "error") body = <PartError part={part} what="the comments" onRetry={onRetry} />
+  else if (comments.length === 0) body = <p className="rounded-lg border border-white/[0.08] bg-white/[0.02] px-3.5 py-3 text-[13px] text-neutral-400">No comments yet.</p>
+  else body = <><ul className="divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.02]">{comments.map((comment) => <ClaimCommentRow key={comment.id} comment={comment} onOpenPerson={onOpenPerson} />)}</ul>{issue.comments > comments.length && <p className="mt-2.5 text-[12px] text-neutral-400">Showing the first {comments.length} of {issue.comments}. <ExtLink href={safeUrl(issue.html_url)} className="rounded font-medium text-neutral-200 underline underline-offset-4 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-white/50">Read the rest on GitHub</ExtLink></p>}</>
+  return <section><SectionTitle as="h3" aside={comments.length > 0 ? <span className="font-mono text-[11px] tabular-nums text-neutral-400">{comments.length} shown</span> : undefined}>Comments</SectionTitle>{body}</section>
+}
+
 function ClaimsView({ issue, repoFull, number, onOpenPerson, onLearn }: { issue: Issue; repoFull: string; number: number | null; onOpenPerson: (login: string) => void; onLearn: (id: LearnId) => void }) {
   const base = number !== null ? `/repos/${repoFull}/issues/${number}` : null
   const comments = useGhPart(base ? `${base}/comments?per_page=30` : null, parseComments)
   const timeline = useGhPart(base ? `${base}/timeline?per_page=100` : null, parseTimeline, true)
   const list = comments.part.status === "ok" ? comments.part.data : []
   const prs = timeline.part.status === "ok" ? timeline.part.data : []
-  const asks = list.filter((c) => CLAIM_PHRASE.test(c.text))
+  const asks = list.filter((comment) => CLAIM_PHRASE.test(comment.text))
   const loading = comments.part.status === "loading" || timeline.part.status === "loading"
   const failed = comments.part.status === "error" || timeline.part.status === "error"
   const verdict = claimVerdict(claimSignals(issue).assignees, asks, prs, !loading && !failed)
-  const good = verdict?.tone === "good"
-
-  return (
-    <div className="space-y-6 px-4 py-5 sm:px-6">
-      {loading && !verdict ? (
-        <Skeleton className="h-[74px] rounded-xl" />
-      ) : (
-        verdict && (
-          <div
-            role="status"
-            className={cn("flex items-start gap-3 rounded-xl border px-4 py-3.5", good ? "border-emerald-400/20 bg-emerald-400/[0.05]" : "border-amber-400/25 bg-amber-400/[0.06]")}
-          >
-            <span className={cn("mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full", good ? "bg-emerald-400/15 text-emerald-300" : "bg-amber-400/15 text-amber-300")}>
-              {good ? <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.25} /> : <ShieldAlert aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.25} />}
-            </span>
-            <div className="min-w-0">
-              <p className="text-[13.5px] font-medium text-neutral-100">{verdict.title}</p>
-              <p className="mt-0.5 text-[12.5px] leading-relaxed text-neutral-400">{verdict.text}</p>
-            </div>
-          </div>
-        )
-      )}
-
-      {number === null && <p className="text-[13px] text-neutral-400">This link has no issue number, so its thread can&apos;t be read here.</p>}
-
-      <ActionRow icon={GraduationCap} title="How to claim an issue" detail="What to check, and what to say" onClick={() => onLearn("claim")} />
-
-      <section>
-        <SectionTitle as="h3">Pull requests that mention it</SectionTitle>
-        {timeline.part.status === "loading" ? (
-          <Skeleton className="h-[58px] rounded-lg" />
-        ) : timeline.part.status === "error" ? (
-          <PartError part={timeline.part} what="linked pull requests" onRetry={timeline.reload} />
-        ) : prs.length === 0 ? (
-          <p className="rounded-lg border border-white/[0.08] bg-white/[0.02] px-3.5 py-3 text-[13px] text-neutral-400">None yet.</p>
-        ) : (
-          <ul className="divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.02]">
-            {prs.map((p) => (
-              <li key={p.number}>
-                <ExtLink href={p.url} className={cn("flex items-center gap-3 px-3.5 py-3 transition-colors hover:bg-white/[0.03]", LINK_FOCUS)}>
-                  <GitPullRequest aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-400" strokeWidth={2} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] text-neutral-100">{p.title}</span>
-                    <span className="block truncate font-mono text-[11.5px] text-neutral-400">
-                      #{p.number}
-                      {p.author && ` by ${p.author}`}
-                    </span>
-                  </span>
-                  <span className={cn(CHIP_SOFT, "shrink-0")}>
-                    <Dot tone={p.state === "open" ? "good" : p.state === "merged" ? "muted" : "bad"} />
-                    {p.state === "open" ? "Open" : p.state === "merged" ? "Merged" : "Closed"}
-                  </span>
-                </ExtLink>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section>
-        <SectionTitle as="h3" aside={list.length > 0 ? <span className="font-mono text-[11px] tabular-nums text-neutral-400">{list.length} shown</span> : undefined}>
-          Comments
-        </SectionTitle>
-        {comments.part.status === "loading" ? (
-          <div className="space-y-2">
-            <Skeleton className="h-[78px] rounded-lg" />
-            <Skeleton className="h-[78px] rounded-lg" />
-          </div>
-        ) : comments.part.status === "error" ? (
-          <PartError part={comments.part} what="the comments" onRetry={comments.reload} />
-        ) : list.length === 0 ? (
-          <p className="rounded-lg border border-white/[0.08] bg-white/[0.02] px-3.5 py-3 text-[13px] text-neutral-400">No comments yet.</p>
-        ) : (
-          <>
-            <ul className="divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.02]">
-              {list.map((c) => {
-                const ask = CLAIM_PHRASE.test(c.text)
-                return (
-                  <li key={c.id} className={cn("px-3.5 py-3", ask && "bg-amber-400/[0.05]")}>
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-neutral-400">
-                      {c.login ? <PersonButton login={c.login} onOpen={onOpenPerson} size={20} /> : <span>Unknown user</span>}
-                      {c.date && <time dateTime={c.date}>{timeAgo(c.date)}</time>}
-                      {ask && <span className={cn(CHIP_SOFT, "py-0.5 text-[11.5px] text-amber-200")}>Asks to take it</span>}
-                      <ExtLink href={c.url} className="ml-auto inline-flex items-center gap-1 rounded text-[12px] font-medium text-neutral-300 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-white/50">
-                        Open <ArrowUpRight aria-hidden="true" className="h-3 w-3" strokeWidth={2} />
-                      </ExtLink>
-                    </div>
-                    {c.text && <p className="mt-1.5 line-clamp-4 whitespace-pre-line text-[13px] leading-relaxed text-neutral-300">{c.text}</p>}
-                  </li>
-                )
-              })}
-            </ul>
-            {issue.comments > list.length && (
-              <p className="mt-2.5 text-[12px] text-neutral-400">
-                Showing the first {list.length} of {issue.comments}.{" "}
-                <ExtLink href={safeUrl(issue.html_url)} className="rounded font-medium text-neutral-200 underline underline-offset-4 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-white/50">
-                  Read the rest on GitHub
-                </ExtLink>
-              </p>
-            )}
-          </>
-        )}
-      </section>
-    </div>
-  )
-}
-
-// ── Issues in this repo ──────────────────────────────────────────────────────
-
-const TAB_LABEL: Record<RepoTab, string> = { easy: "Easy", medium: "Medium", hard: "Hard", extreme: "Extreme", other: "No level" }
-const FIRST_SHOWN = 5
-const labelDot = (color?: string) => (color && /^[0-9a-fA-F]{6}$/.test(color) ? `#${color}` : "#8b95a5")
-
-/**
- * What else the repo has open, sorted by the level labels maintainers put on issues. One request reads the repo's
- * newest 100 open issues and they are sorted here, so it costs a single call and depends on no label search syntax.
- */
-function RepoIssuesBlock({
-  issues, current, repoUrl, tab, onTab, onPick, onRetry,
-}: {
-  issues: Part<Issue[]>
-  current: Issue
-  repoUrl: string
-  /** The tab the person picked, or null to let the panel choose one that has something in it. */
-  tab: RepoTab | null
-  onTab: (t: RepoTab) => void
-  onPick: (next: Issue) => void
-  onRetry: () => void
-}) {
-  const id = useId()
-  const [more, setMore] = useState<RepoTab | null>(null)
-  const others = issues.status === "ok" ? issues.data.filter((i) => i.id !== current.id) : []
-  const groups: Record<RepoTab, Issue[]> = { easy: [], medium: [], hard: [], extreme: [], other: [] }
-  for (const i of others) groups[tabOf(i)].push(i)
-  const own = tabOf(current)
-  const auto = [own, ...REPO_TABS].find((t) => t !== "other" && groups[t].length > 0) ?? (groups.other.length > 0 ? "other" : own)
-  const active: RepoTab = tab ?? auto
-  const rowRef = useRevealActive(`${active}:${issues.status}`)
-  const list = groups[active]
-  const shown = more === active ? list : list.slice(0, FIRST_SHOWN)
-  const loaded = issues.status === "ok" ? issues.data.length : 0
-
-  return (
-    <DetailBlock
-      title="Issues in this repo"
-      delay={50}
-      aside={loaded > 0 ? <span className="font-mono text-[11px] tabular-nums text-neutral-400">{loaded >= 100 ? "100+" : loaded} open</span> : undefined}
-    >
-      {issues.status === "loading" ? (
-        <div className="space-y-2">
-          <Skeleton className="h-8 w-full rounded-full" />
-          {Array.from({ length: 3 }, (_, i) => (
-            <Skeleton key={i} className="h-[66px] rounded-lg" />
-          ))}
-        </div>
-      ) : issues.status === "error" ? (
-        <PartError part={issues} what="this repo's issues" onRetry={onRetry} />
-      ) : (
-        <>
-          <div ref={rowRef} role="group" aria-label="Show issues by level" className="hunt-hide-scrollbar -mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4 py-0.5 sm:mx-0 sm:px-0">
-            {REPO_TABS.map((t) => {
-              const on = t === active
-              return (
-                <button key={t} type="button" aria-pressed={on} onClick={() => onTab(t)} className={cn(PILL, on ? PILL_ON : PILL_OFF)}>
-                  {on && <m.span layoutId={`${id}-tab`} transition={SPRING} aria-hidden="true" className={PILL_HIGHLIGHT} />}
-                  <span className="relative inline-flex items-center gap-1.5">
-                    {t !== "other" && <span aria-hidden="true" className={cn("h-[7px] w-[7px] shrink-0 rounded-full", DIFF[t].dot)} />}
-                    {TAB_LABEL[t]}
-                    <span className="font-mono text-[11.5px] tabular-nums text-neutral-400">{groups[t].length}</span>
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-
-          <AnimatePresence mode="wait" initial={false}>
-            <m.div key={active} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.12 } }} transition={{ duration: 0.26, ease: EASE }}>
-              {list.length === 0 ? (
-                <p className="rounded-lg border border-white/[0.08] bg-white/[0.02] px-3.5 py-3 text-[13px] text-neutral-400">
-                  {active === "other" ? "Every other open issue here has a level label." : `None of the newest open issues carry a ${TAB_LABEL[active]} label.`}
-                </p>
-              ) : (
-                <>
-                  <ul className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.02]">
-                    {shown.map((i) => {
-                      const n = issueNumber(i.html_url)
-                      const labels = (i.labels ?? []).filter((l) => !levelOfName(l.name)).slice(0, 3)
-                      const blurb = issueSummary(i.body, 150)
-                      return (
-                        <li key={i.id}>
-                          <button
-                            type="button"
-                            onClick={() => onPick(i)}
-                            className={cn("flex w-full cursor-pointer items-start gap-3 px-3.5 py-3 text-left transition-colors hover:bg-white/[0.04]", LINK_FOCUS)}
-                          >
-                            <span className="min-w-0 flex-1">
-                              <span className="flex items-start gap-2">
-                                <KindBadge kind={issueKind(i)} className="mt-px" />
-                                <span className="line-clamp-2 min-w-0 text-[13.5px] font-medium leading-snug text-neutral-100">{i.title}</span>
-                              </span>
-                              {blurb && <span className="mt-1.5 line-clamp-2 block text-[12.5px] leading-snug text-neutral-400">{blurb}</span>}
-                              <span className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11.5px] text-neutral-400">
-                                {n !== null && <span>#{n}</span>}
-                                <span>{timeAgo(i.created_at)}</span>
-                                <span>
-                                  {i.comments} {i.comments === 1 ? "comment" : "comments"}
-                                </span>
-                                <AssignedBadge assignees={claimSignals(i).assignees} />
-                              </span>
-                              {labels.length > 0 && (
-                                <span className="mt-2 flex flex-wrap gap-1.5">
-                                  {labels.map((l) => (
-                                    <span key={l.name} className="inline-flex max-w-full items-center gap-1.5 rounded border border-white/10 px-1.5 py-px text-[11px] text-neutral-300">
-                                      <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: labelDot(l.color) }} />
-                                      <span className="truncate">{l.name}</span>
-                                    </span>
-                                  ))}
-                                </span>
-                              )}
-                            </span>
-                            <ChevronRight aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-neutral-400" strokeWidth={2} />
-                          </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                  {list.length > FIRST_SHOWN && (
-                    <button
-                      type="button"
-                      onClick={() => setMore(more === active ? null : active)}
-                      aria-expanded={more === active}
-                      className="mt-2.5 inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-dashed border-white/[0.12] text-[12.5px] font-medium text-neutral-300 outline-none transition-colors hover:border-white/25 hover:bg-white/[0.04] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 lg:h-8"
-                    >
-                      <ChevronDown aria-hidden="true" className={cn("h-3.5 w-3.5 transition-transform duration-300", more === active && "rotate-180")} strokeWidth={2} />
-                      {more === active ? "Show fewer" : `Show ${list.length - FIRST_SHOWN} more`}
-                    </button>
-                  )}
-                </>
-              )}
-            </m.div>
-          </AnimatePresence>
-
-          <p className="mt-3 text-[11.5px] leading-snug text-neutral-400">
-            Sorted by label from the newest {loaded >= 100 ? "100" : loaded} open issues.{" "}
-            <ExtLink href={`${repoUrl}/issues`} className="rounded-sm font-medium text-neutral-200 underline underline-offset-4 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-white/50">
-              All issues on GitHub
-            </ExtLink>
-          </p>
-        </>
-      )}
-    </DetailBlock>
-  )
+  return <div className="space-y-6 px-4 py-5 min-[512px]:px-6"><ClaimVerdictPanel loading={loading} verdict={verdict} /><ClaimNumberNotice number={number} /><ActionRow icon={GraduationCap} title="How to claim an issue" detail="What to check, and what to say" onClick={() => onLearn("claim")} /><LinkedPullRequests part={timeline.part} prs={prs} onRetry={timeline.reload} /><ClaimComments part={comments.part} comments={list} issue={issue} onOpenPerson={onOpenPerson} onRetry={comments.reload} /></div>
 }
 
 // ── The drawer ───────────────────────────────────────────────────────────────
 
-function IssueDetailsDrawer({
-  issue, open, stack, dir, tab, onClose, onNavigate, onBack, onTab, onDraftProposal, onSwitchIssue, onCloseAutoFocus,
-}: {
-  issue: Issue | null
-  open: boolean
-  /** The views opened so far. The last one is on screen and the first is always the issue itself. */
-  stack: DrawerView[]
-  /** Which way the last move went, so the next view slides in from the matching side. null right after the panel opens. */
-  dir: "fwd" | "back" | null
-  /** The level tab picked under "Issues in this repo". null lets the panel choose one that has something in it. */
-  tab: RepoTab | null
-  onClose: () => void
-  onNavigate: (view: DrawerView) => void
-  onBack: () => void
-  onTab: (t: RepoTab) => void
-  onDraftProposal: (issue: Issue) => void
-  onSwitchIssue: (issue: Issue) => void
-  onCloseAutoFocus: (e: Event) => void
+function DrawerHeaderTitle({ view, repoUrl, owner, name, verified }: { view: DrawerView; repoUrl: string; owner: string; name: string; verified: boolean }) {
+  if (view.kind === "person") return <span className="truncate">@{view.login}</span>
+  if (view.kind === "claims") return <>Claim check</>
+  if (view.kind === "learn") return <span className="min-w-0 [overflow-wrap:anywhere]">{LEARN_META[view.id].title}</span>
+  return <><ExtLink href={repoUrl} className="inline-flex min-w-0 items-center gap-1.5 rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white/50"><span className="truncate"><span className="text-neutral-400">{owner}</span>{name}</span><ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-neutral-400" strokeWidth={2} /></ExtLink>{verified && <span title="Official repository" className="inline-flex shrink-0"><BadgeCheck aria-hidden="true" className="h-4 w-4 text-[#a8ff3e]" strokeWidth={2} /><span className="sr-only">Official repository</span></span>}</>
+}
+
+function DrawerHeaderDescription({ view, repo, name, number }: { view: DrawerView; repo: Part<RepoInfo>; name: string; number: number | null }) {
+  if (view.kind === "person") return <>Profile and history in {name}</>
+  if (view.kind === "claims") return <>Comments and linked pull requests{number !== null ? ` for #${number}` : ""}</>
+  if (view.kind === "learn") return <>{LEARN_META[view.id].sub}</>
+  if (repo.status === "loading") return <><Skeleton className="h-3.5 w-11/12" /><Skeleton className="mt-1.5 h-3.5 w-2/3" /></>
+  if (repo.status === "ok") return <>{repo.data.description ?? "No description provided."}</>
+  return <>Repository details are unavailable right now.</>
+}
+
+function ArchivedRepoNotice({ archived }: { archived: boolean }) {
+  if (!archived) return null
+  return <div className="flex items-start gap-3 px-4 py-3.5 min-[512px]:px-6"><Archive aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" strokeWidth={2} /><div><p className="text-[13px] font-medium text-neutral-100">This repository is archived</p><p className="mt-0.5 text-[12.5px] leading-relaxed text-neutral-400">It is read-only, so new comments and pull requests can&apos;t be added.</p></div></div>
+}
+
+function IssueDrawerRootContent({ issue, repoFull, number, repoUrl, repo, languages, community, issues, tab, rate, repoMissing, networkFailed, onRetry, onOpenPerson, onOpenClaims, onLearn, onTab, onPickSibling }: {
+  issue: Issue; repoFull: string; number: number | null; repoUrl: string; repo: Part<RepoInfo>; languages: Part<LangShare[]>; community: Part<CommunityInfo>; issues: Part<Issue[]>; tab: RepoTab | null; rate: Extract<Part<unknown>, { status: "error" }> | undefined; repoMissing: boolean; networkFailed: boolean; onRetry: () => void; onOpenPerson: (login: string) => void; onOpenClaims: () => void; onLearn: (id: LearnId) => void; onTab: (tab: RepoTab) => void; onPickSibling: (issue: Issue) => void
+}) {
+  return <div className="divide-y divide-white/[0.06]"><DetailsNotice rateHit={!!rate} rateResetAt={rate?.resetAt} repoMissing={repoMissing} networkFailed={networkFailed} onRetry={onRetry} /><ArchivedRepoNotice archived={repo.status === "ok" && repo.data.archived} /><IssueBlock issue={issue} repoFull={repoFull} number={number} onOpenPerson={onOpenPerson} onOpenClaims={onOpenClaims} onLearn={onLearn} /><ClaimBlock issue={issue} /><StartBlock issue={issue} repoFull={repoFull} repoUrl={repoUrl} community={community} onLearn={onLearn} /><OverviewBlock repo={repo} languages={languages} repoUrl={repoUrl} onLearn={onLearn} /><HealthBlock issue={issue} repo={repo} community={community} onLearn={onLearn} /></div>
+}
+
+function DrawerViewContent({ view, issue, repoFull, number, repoUrl, details, tab, rate, repoMissing, networkFailed, onRetry, onOpenPerson, onOpenClaims, onLearn, onTab, onPickSibling }: {
+  view: DrawerView; issue: Issue; repoFull: string; number: number | null; repoUrl: string; details: RepoDetails; tab: RepoTab | null; rate: Extract<Part<unknown>, { status: "error" }> | undefined; repoMissing: boolean; networkFailed: boolean; onRetry: () => void; onOpenPerson: (login: string) => void; onOpenClaims: () => void; onLearn: (id: LearnId) => void; onTab: (tab: RepoTab) => void; onPickSibling: (issue: Issue) => void
+}) {
+  if (view.kind === "person") return <PersonView login={view.login} issue={issue} repoUrl={repoUrl} />
+  if (view.kind === "claims") return <ClaimsView issue={issue} repoFull={repoFull} number={number} onOpenPerson={onOpenPerson} onLearn={onLearn} />
+  if (view.kind === "learn") return <LearnView id={view.id} issue={issue} repoFull={repoFull} repoUrl={repoUrl} details={details} onLearn={onLearn} />
+  return <IssueDrawerRootContent issue={issue} repoFull={repoFull} number={number} repoUrl={repoUrl} repo={details.repo} languages={details.languages} community={details.community} issues={details.issues} tab={tab} rate={rate} repoMissing={repoMissing} networkFailed={networkFailed} onRetry={onRetry} onOpenPerson={onOpenPerson} onOpenClaims={onOpenClaims} onLearn={onLearn} onTab={onTab} onPickSibling={onPickSibling} />
+}
+
+function DrawerBackControl({ depth, ownerLogin, onBack }: { depth: number; ownerLogin: string; onBack: () => void }) {
+  if (depth <= 1) return <Avatar login={ownerLogin} size={44} className="mt-0.5 rounded-lg" />
+  return <button type="button" onClick={onBack} aria-label={depth > 2 ? "Back" : "Back to the issue"} className={CLOSE_BTN}><ArrowLeft className="h-[18px] w-[18px]" strokeWidth={2} /></button>
+}
+
+function IssueDetailsDrawer({ issue, open, stack, dir, tab, onClose, onNavigate, onBack, onTab, onDraftProposal, onSwitchIssue, onCloseAutoFocus }: {
+  issue: Issue | null; open: boolean; stack: DrawerView[]; dir: "fwd" | "back" | null; tab: RepoTab | null; onClose: () => void; onNavigate: (view: DrawerView) => void; onBack: () => void; onTab: (t: RepoTab) => void; onDraftProposal: (issue: Issue) => void; onSwitchIssue: (issue: Issue) => void; onCloseAutoFocus: (e: Event) => void
 }) {
   const repoFull = issue ? repoName(issue.repository_url) : null
   const number = issue ? issueNumber(issue.html_url) : null
   const { details, reload } = useRepoDetails(repoFull)
-
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const headRef = useRef<HTMLDivElement | null>(null)
   const rootScroll = useRef(0)
   const lastNav = useRef({ id: 0, depth: 1 })
-
   const view = stack[stack.length - 1]
   const depth = stack.length
   const viewId = viewParam(view) ?? "root"
   const issueId = issue?.id ?? 0
 
-  // Each view starts at its top. Going back to the issue puts you where you were; a closed panel forgets.
-  useLayoutEffect(() => {
-    if (!open) rootScroll.current = 0
-  }, [open])
-  useLayoutEffect(() => {
-    const el = scrollRef.current
-    if (el) el.scrollTop = viewId === "root" ? rootScroll.current : 0
-  }, [viewId, issueId])
-
-  // A view change removes the button you pressed, so focus moves to the new title instead of being lost.
+  useLayoutEffect(() => { if (!open) rootScroll.current = 0 }, [open])
+  useLayoutEffect(() => { const element = scrollRef.current; if (element) element.scrollTop = viewId === "root" ? rootScroll.current : 0 }, [viewId, issueId])
   useEffect(() => {
     const last = lastNav.current
     if (issueId && last.id === issueId && last.depth !== depth) headRef.current?.focus({ preventScroll: true })
@@ -5311,169 +4828,21 @@ function IssueDetailsDrawer({
   const ownerLogin = owner.replace(/\/$/, "")
   const verified = VERIFIED_REPOS.has(repoFull.toLowerCase())
   const repoUrl = (repo.status === "ok" && repo.data.htmlUrl) || `https://github.com/${repoFull}`
-  const failed = [repo, languages, community, issues].flatMap((p) => (p.status === "error" ? [p] : []))
-  const rate = failed.find((p) => p.reason === "rate")
+  const failed = [repo, languages, community, issues].flatMap((part) => part.status === "error" ? [part] : [])
+  const rate = failed.find((part) => part.reason === "rate")
   const repoMissing = repo.status === "error" && repo.reason === "missing"
-  const networkFailed = failed.some((p) => p.reason === "network")
-
-  function go(next: DrawerView) {
-    if (view.kind === "root") rootScroll.current = scrollRef.current?.scrollTop ?? 0
-    onNavigate(next)
-  }
+  const networkFailed = failed.some((part) => part.reason === "network")
+  function go(next: DrawerView) { if (view.kind === "root") rootScroll.current = scrollRef.current?.scrollTop ?? 0; onNavigate(next) }
   const openPerson = (login: string) => go({ kind: "person", login })
   const learn = (id: LearnId) => go({ kind: "learn", id })
-
+  // A function declaration is hoisted above the null check at the top, so it must not read `issue` itself.
+  const current = issue
   function pickSibling(next: Issue) {
     rootScroll.current = 0
-    // The repo-level facts belong to the repository, so they carry over to the issue we switch to.
-    onSwitchIssue({ ...next, isActiveRepo: issue?.isActiveRepo, repoLastActivityAt: issue?.repoLastActivityAt, repoMerge: issue?.repoMerge, matchedLanguage: issue?.matchedLanguage, language: issue?.language })
+    onSwitchIssue({ ...next, isActiveRepo: current.isActiveRepo, repoLastActivityAt: current.repoLastActivityAt, repoMerge: current.repoMerge, matchedLanguage: current.matchedLanguage, language: current.language })
   }
 
-  const title: ReactNode =
-    view.kind === "root" ? (
-      <>
-        <ExtLink
-          href={repoUrl}
-          className="inline-flex min-w-0 items-center gap-1.5 rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white/50"
-        >
-          <span className="truncate">
-            <span className="text-neutral-400">{owner}</span>
-            {name}
-          </span>
-          <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-neutral-400" strokeWidth={2} />
-        </ExtLink>
-        {verified && (
-          <span title="Official repository" className="inline-flex shrink-0">
-            <BadgeCheck aria-hidden="true" className="h-4 w-4 text-[#a8ff3e]" strokeWidth={2} />
-            <span className="sr-only">Official repository</span>
-          </span>
-        )}
-      </>
-    ) : view.kind === "person" ? (
-      <span className="truncate">@{view.login}</span>
-    ) : view.kind === "claims" ? (
-      "Claim check"
-    ) : (
-      <span className="min-w-0 [overflow-wrap:anywhere]">{LEARN_META[view.id].title}</span>
-    )
-
-  const description: ReactNode =
-    view.kind === "root" ? (
-      repo.status === "loading" ? (
-        <>
-          <Skeleton className="h-3.5 w-11/12" />
-          <Skeleton className="mt-1.5 h-3.5 w-2/3" />
-        </>
-      ) : repo.status === "ok" ? (
-        (repo.data.description ?? "No description provided.")
-      ) : (
-        "Repository details are unavailable right now."
-      )
-    ) : view.kind === "person" ? (
-      `Profile and history in ${name}`
-    ) : view.kind === "claims" ? (
-      `Comments and linked pull requests${number !== null ? ` for #${number}` : ""}`
-    ) : (
-      LEARN_META[view.id].sub
-    )
-
-  return (
-    <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
-      <SheetContent
-        side="right"
-        showCloseButton={false}
-        onCloseAutoFocus={onCloseAutoFocus}
-        onEscapeKeyDown={(e) => {
-          // In a drill-down, Escape steps back to the issue; from the issue it closes the drawer.
-          if (depth > 1) {
-            e.preventDefault()
-            onBack()
-          }
-        }}
-        className="hunt-sheet hunt-detail-drawer z-[1000] flex flex-col gap-0 border-l border-white/10 bg-[#0b0b0b] p-0"
-      >
-        <SheetHeader className="shrink-0 gap-0 border-b border-white/[0.07] p-0 text-left">
-          <div className="flex items-start gap-3 px-4 py-3.5 sm:gap-3.5 sm:px-6 sm:py-4">
-            {depth > 1 ? (
-              <button type="button" onClick={onBack} aria-label={depth > 2 ? "Back" : "Back to the issue"} className={CLOSE_BTN}>
-                <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={2} />
-              </button>
-            ) : (
-              <Avatar login={ownerLogin} size={44} className="mt-0.5 rounded-lg" />
-            )}
-            <div ref={headRef} tabIndex={-1} className="min-w-0 flex-1 pt-0.5 outline-none">
-              <SheetTitle className="flex min-w-0 items-center gap-1.5 font-mono text-[15px] font-semibold leading-tight text-white">{title}</SheetTitle>
-              <SheetDescription className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-neutral-400">{description}</SheetDescription>
-            </div>
-            <SheetClose asChild>
-              <button type="button" aria-label="Close details" className={CLOSE_BTN}>
-                <X className="h-[18px] w-[18px]" strokeWidth={2} />
-              </button>
-            </SheetClose>
-          </div>
-        </SheetHeader>
-
-        <div ref={scrollRef} className="hunt-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
-          <div key={`${issueId}:${depth}:${viewId}`} className={dir === "back" ? "hunt-view-back" : dir === "fwd" ? "hunt-view-fwd" : undefined}>
-            {view.kind === "person" && <PersonView login={view.login} issue={issue} repoUrl={repoUrl} />}
-            {view.kind === "claims" && <ClaimsView issue={issue} repoFull={repoFull} number={number} onOpenPerson={openPerson} onLearn={learn} />}
-            {view.kind === "learn" && <LearnView id={view.id} issue={issue} repoFull={repoFull} repoUrl={repoUrl} details={details} onLearn={learn} />}
-            {view.kind === "root" && (
-              <div className="divide-y divide-white/[0.06]">
-                <DetailsNotice rateHit={!!rate} rateResetAt={rate?.resetAt} repoMissing={repoMissing} networkFailed={networkFailed} onRetry={reload} />
-
-                {repo.status === "ok" && repo.data.archived && (
-                  <div className="flex items-start gap-3 px-4 py-3.5 sm:px-6">
-                    <Archive aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" strokeWidth={2} />
-                    <div>
-                      <p className="text-[13px] font-medium text-neutral-100">This repository is archived</p>
-                      <p className="mt-0.5 text-[12.5px] leading-relaxed text-neutral-400">It is read-only, so new comments and pull requests can&apos;t be added.</p>
-                    </div>
-                  </div>
-                )}
-
-                <IssueBlock issue={issue} repoFull={repoFull} number={number} onOpenPerson={openPerson} onOpenClaims={() => go({ kind: "claims" })} onLearn={learn} />
-                <ClaimBlock issue={issue} />
-                <RepoIssuesBlock issues={issues} current={issue} repoUrl={repoUrl} tab={tab} onTab={onTab} onPick={pickSibling} onRetry={reload} />
-                <StartBlock issue={issue} repoFull={repoFull} repoUrl={repoUrl} community={community} onLearn={learn} />
-                <OverviewBlock repo={repo} languages={languages} repoUrl={repoUrl} onLearn={learn} />
-                <HealthBlock issue={issue} repo={repo} community={community} onLearn={learn} />
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="shrink-0 border-t border-white/[0.07] bg-[#0b0b0b] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3.5 sm:px-6">
-          <div className="grid grid-cols-2 gap-2">
-            <Button type="button" variant="outline" onClick={() => onDraftProposal(issue)} className={OUTLINE_BTN}>
-              <PenLine className="h-4 w-4" strokeWidth={2} />
-              Draft proposal
-            </Button>
-            {/* A new tab: this page, its results and this panel stay exactly as they are, and nothing is fetched again when you come back. */}
-            <Button asChild variant="outline" className={cn(OUTLINE_BTN, "max-[374px]:gap-1.5")}>
-              <a href={`/gitlense?url=${encodeURIComponent(issue.html_url)}`} target="_blank" rel="noopener noreferrer">
-                <Focus aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-                {/* On the narrowest phones the label is just "GitLense" so the arrow still fits; screen readers keep the full name. */}
-                <span>
-                  <span className="max-[359px]:sr-only">Open in </span>GitLense
-                </span>
-                <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5 text-neutral-400" strokeWidth={2.25} />
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-            </Button>
-            <Button asChild className={cn(LIME_BTN, "col-span-2")}>
-              <a href={issue.html_url} target="_blank" rel="noopener noreferrer">
-                Open on GitHub
-                <ArrowUpRight className="h-4 w-4" strokeWidth={2.25} />
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-            </Button>
-          </div>
-          <p className="mt-2.5 hidden text-[11.5px] leading-snug text-neutral-400 sm:block">GitLense has the deeper repo analysis: contributors, commits and releases. It opens in a new tab with this issue&apos;s link filled in, so your results here stay put, and it only starts when you press Analyze there.</p>
-        </div>
-      </SheetContent>
-    </Sheet>
-  )
+  return <Sheet open={open} onOpenChange={(next) => !next && onClose()}><SheetContent side="right" showCloseButton={false} onCloseAutoFocus={onCloseAutoFocus} onEscapeKeyDown={(event) => { if (depth > 1) { event.preventDefault(); onBack() } }} className="hunt-sheet hunt-detail-drawer z-[1000] flex flex-col gap-0 border-l border-white/10 bg-[#0b0b0b] p-0"><SheetHeader className="shrink-0 gap-0 border-b border-white/[0.07] p-0 text-left"><div className="flex items-start gap-3 px-4 py-3.5 min-[512px]:gap-3.5 min-[512px]:px-6 min-[512px]:py-4"><DrawerBackControl depth={depth} ownerLogin={ownerLogin} onBack={onBack} /><div ref={headRef} tabIndex={-1} className="min-w-0 flex-1 pt-0.5 outline-none"><SheetTitle className="flex min-w-0 items-center gap-1.5 font-mono text-[15px] font-semibold leading-tight text-white"><DrawerHeaderTitle view={view} repoUrl={repoUrl} owner={owner} name={name} verified={verified} /></SheetTitle><SheetDescription className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-neutral-400"><DrawerHeaderDescription view={view} repo={repo} name={name} number={number} /></SheetDescription></div><SheetClose asChild><button type="button" aria-label="Close details" className={CLOSE_BTN}><X className="h-[18px] w-[18px]" strokeWidth={2} /></button></SheetClose></div></SheetHeader><div ref={scrollRef} className="hunt-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain"><div key={`${issueId}:${depth}:${viewId}`} className={dir === "back" ? "hunt-view-back" : dir === "fwd" ? "hunt-view-fwd" : undefined}><DrawerViewContent view={view} issue={issue} repoFull={repoFull} number={number} repoUrl={repoUrl} details={details} tab={tab} rate={rate} repoMissing={repoMissing} networkFailed={networkFailed} onRetry={reload} onOpenPerson={openPerson} onOpenClaims={() => go({ kind: "claims" })} onLearn={learn} onTab={onTab} onPickSibling={pickSibling} /></div></div><div className="shrink-0 border-t border-white/[0.07] bg-[#0b0b0b] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3.5 min-[512px]:px-6"><div className="grid grid-cols-2 gap-2"><Button type="button" variant="outline" onClick={() => onDraftProposal(issue)} className={OUTLINE_BTN}><PenLine className="h-4 w-4" strokeWidth={2} />Draft proposal</Button><Button asChild variant="outline" className={cn(OUTLINE_BTN, "max-[374px]:gap-1.5")}><a href={`/gitlense?url=${encodeURIComponent(issue.html_url)}`} target="_blank" rel="noopener noreferrer"><Telescope aria-hidden="true" className="h-4 w-4" strokeWidth={2} /><span><span className="max-[359px]:sr-only">Open in </span>GitLense</span><ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5 text-neutral-400" strokeWidth={2.25} /><span className="sr-only"> (opens in a new tab)</span></a></Button><Button asChild className={cn(LIME_BTN, "col-span-2")}><a href={issue.html_url} target="_blank" rel="noopener noreferrer">Open on GitHub<ArrowUpRight className="h-4 w-4" strokeWidth={2.25} /><span className="sr-only"> (opens in a new tab)</span></a></Button></div><p className="mt-2.5 hidden text-[11.5px] leading-snug text-neutral-400 min-[512px]:block">Deeper repo analysis: contributors, commits and releases. Opens in a new tab with this issue filled in.</p></div></SheetContent></Sheet>
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -5645,69 +5014,229 @@ function normalizeDeepLink(u: UrlState) {
 const FALLBACK_LEVEL: Record<Difficulty, Difficulty> = { easy: "medium", medium: "easy", hard: "medium", extreme: "hard" }
 
 // ────────────────────────────────────────────────────────────────────────────
-// Page
+// Page state, one hook per job
 // ────────────────────────────────────────────────────────────────────────────
+// Keep the calls in this order (feed, then the details panel and address bar): it is the order the effects ran in
+// before they were split out of the page.
 
-function HuntClient() {
+/** The claiming comments: which row has its box open, and what each box says. */
+function useProposals() {
+  const [openProposalId, setOpenProposalId] = useState<number | null>(null)
+  const [proposals, setProposals] = useState<Record<number, Proposal>>({})
+
+  // The plain template is in the box at once, so nobody waits on the AI. If a draft arrives and the text is still untouched, it replaces the template.
+  async function generateProposal(issue: Issue) {
+    const id = issue.id
+    setProposals((prev) => ({ ...prev, [id]: { text: prev[id]?.text ?? fallbackComment(issue), source: prev[id]?.source ?? "template", waiting: true, edited: false } }))
+    let draft: string | null = null
+    let why: ProposalWhy = "unavailable"
+    try {
+      const res = await fetch("/api/proposal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: issue.title,
+          repo: repoName(issue.repository_url),
+          number: issueNumber(issue.html_url),
+          labels: (issue.labels ?? []).map((l) => l.name),
+          assignees: claimSignals(issue).assignees,
+          body: plainExcerpt(issue.body, 1000),
+        }),
+      })
+      const data: unknown = res.ok ? await res.json().catch(() => null) : null
+      if (isObj(data)) {
+        const text = asStr(data.proposal)
+        if (data.source === "ai" && text?.trim()) {
+          draft = text
+          window.dispatchEvent(new CustomEvent("usage:updated"))
+        } else if (data.reason === "timeout" || data.reason === "rejected") why = data.reason
+      }
+    } catch {
+      // keep the template
+    }
+    setProposals((prev) => {
+      const cur = prev[id]
+      if (!cur) return prev
+      const fresh = draft !== null && !cur.edited ? draft : null
+      return { ...prev, [id]: { ...cur, text: fresh ?? cur.text, source: fresh !== null ? "ai" : cur.source, waiting: false, why: draft === null ? why : undefined } }
+    })
+  }
+
+  function openProposal(issue: Issue) {
+    setOpenProposalId(issue.id)
+    if (!proposals[issue.id]) void generateProposal(issue)
+    // The box unfolds under its row, which on a phone is often below the screen: bring it into view once it has opened.
+    window.setTimeout(() => {
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      document.getElementById(`proposal-${issue.id}`)?.scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" })
+    }, 520)
+  }
+
+  function toggleProposal(issue: Issue) {
+    if (openProposalId === issue.id) setOpenProposalId(null)
+    else openProposal(issue)
+  }
+
+  /** The person typed in the box: the text is theirs from now on, so an AI draft never replaces it. */
+  function editProposal(id: number, text: string) {
+    setProposals((prev) => ({ ...prev, [id]: { ...prev[id], text, edited: true } }))
+  }
+
+  const closeProposal = useCallback(() => setOpenProposalId(null), [])
+
+  return { openId: openProposalId, byIssue: proposals, generate: generateProposal, open: openProposal, toggle: toggleProposal, edit: editProposal, close: closeProposal }
+}
+
+type ProposalDrafts = ReturnType<typeof useProposals>
+
+/** What a search needs from the page: the form it runs with, and where to scroll and say things. */
+interface FeedInputs {
+  picks: string[]
+  difficulty: Difficulty
+  bounty: boolean
+  /** The scrolling page, so a new search starts at the top. */
+  mainRef: RefObject<HTMLElement | null>
+  setNotice: (notice: string | null) => void
+}
+
+/** The issues themselves: running a search or loading the next page, and the state that goes with it. */
+function useIssueFeed({ picks, difficulty, bounty: bountyOnly, mainRef, setNotice }: FeedInputs) {
   const [issues, setIssues] = useState<Issue[]>([])
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null)
-  const [page, setPage] = useState(1)
-  const [picks, setPicks] = useState<string[]>(DEFAULT_PICKS)
-  const [difficulty, setDifficulty] = useState<Difficulty>(DEFAULT_DIFFICULTY)
+  const pageRef = useRef(1)
   const [done, setDone] = useState(false)
   const [partial, setPartial] = useState(false)
   const [searched, setSearched] = useState(false)
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  const [pickerOpen, setPickerOpen] = useState(false)
-  const [sortBy, setSortBy] = useState<SortBy[]>(DEFAULT_SORT)
-  /** One of the picked stacks the list is narrowed to (a label from `picks`), or null for all of them. */
-  const [only, setOnly] = useState<string | null>(null)
-  const [bountyOnly, setBountyOnly] = useState(false)
-  const [activeOnly, setActiveOnly] = useState(false)
-  const [openProposalId, setOpenProposalId] = useState<number | null>(null)
-  const [proposals, setProposals] = useState<Record<number, Proposal>>({})
-  const [copiedKey, copy] = useCopied()
   const [searchRun, setSearchRun] = useState(0)
   const [progress, setProgress] = useState<ProgressState | null>(null)
-  const [scrolled, setScrolled] = useState(false)
-  const [detail, setDetail] = useState<Issue | null>(null)
-  const [detailOpen, setDetailOpen] = useState(false)
-  const [stack, setStack] = useState<DrawerView[]>(ROOT_STACK)
-  const [dir, setDir] = useState<"fwd" | "back" | null>(null)
-  const [repoTab, setRepoTab] = useState<RepoTab | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
-
-  // Tablets and up get filters as a right-hand drawer; phones get a bottom sheet.
-  const wide = useMediaQuery("(min-width: 640px)")
-
   const abortRef = useRef<AbortController | null>(null)
+  const requestRef = useRef(0)
   const lastRequestRef = useRef<FetchOptions | null>(null)
-  const mainRef = useRef<HTMLElement | null>(null)
-  const openerRef = useRef<HTMLElement | null>(null)
-  const urlReadyRef = useRef(false)
 
   useEffect(() => {
     return () => abortRef.current?.abort()
   }, [])
 
-  // A new search starts from a clean page. Sorting and "Active repos only" are client-side, so they never come through here.
-  const resetForNewFilters = useCallback(() => {
+  /** Takes what is on screen away, and stops a search that is running, so a new one starts from a clean page. */
+  const resetFeed = useCallback(() => {
     abortRef.current?.abort()
-    setLoading(false)
-    setLoadingMore(false)
     setSearched(false)
     setIssues([])
     setPartial(false)
     setError(null)
     setLoadMoreError(null)
-    setOpenProposalId(null)
     setProgress(null)
-    setNotice(null)
-    setOnly(null)
   }, [])
+
+  async function fetchIssues(opts: FetchOptions = {}) {
+    const p = opts.page ?? 1
+    const reset = opts.reset ?? p === 1
+    const diff = opts.difficulty ?? difficulty
+    const bounty = opts.bounty ?? bountyOnly
+    const chosen = opts.picks ?? picks
+    if (chosen.length === 0) return
+    lastRequestRef.current = { page: p, reset, difficulty: diff, bounty, picks: chosen }
+
+    // Only the newest request is allowed to touch state: it takes the next number and raises its own flag together,
+    // and its `finally` lowers the flags only while that number is still the latest.
+    const request = ++requestRef.current
+    if (reset) setLoading(true)
+    else setLoadingMore(true)
+
+    abortRef.current?.abort()
+    const ctrl = new AbortController()
+    abortRef.current = ctrl
+
+    if (reset) {
+      setError(null)
+      setLoadMoreError(null)
+      setProgress(null)
+      setNotice(null)
+      setSearchRun((n) => n + 1)
+      mainRef.current?.scrollTo({ top: 0 })
+    } else {
+      setLoadMoreError(null)
+    }
+
+    try {
+      const params = new URLSearchParams({ difficulty: diff, page: String(p), bounty: String(bounty) })
+      params.set("language", chosen.join(",").toLowerCase())
+      if (reset) params.set("stream", "1")
+      const res = await fetch(`/api/issues?${params.toString()}`, { signal: ctrl.signal })
+      const data = await readIssues(res, reset ? (ev) => setProgress((prev) => applyProgress(prev, ev)) : undefined)
+      if (ctrl.signal.aborted) return
+      const fetched = data.items.filter((i) => i.repository_url)
+      window.dispatchEvent(new CustomEvent("usage:updated"))
+      if (reset) {
+        setIssues(fetched)
+      } else {
+        setIssues((prev) => {
+          const seen = new Set(prev.map((i) => i.id))
+          return [...prev, ...fetched.filter((i) => !seen.has(i.id))]
+        })
+      }
+      setDone(data.hasMore === null ? fetched.length < PAGE_SIZE : !data.hasMore)
+      setPartial((was) => (reset ? data.partial : was || data.partial))
+      pageRef.current = p
+      setSearched(true)
+    } catch (err) {
+      if (ctrl.signal.aborted) return
+      const message = err instanceof ApiError ? err.message : GENERIC_ERROR
+      if (reset) {
+        setIssues([])
+        setSearched(false)
+        setError(message)
+      } else {
+        setLoadMoreError(message)
+      }
+    } finally {
+      if (request === requestRef.current) {
+        setLoading(false)
+        setLoadingMore(false)
+      }
+    }
+  }
+
+  function loadMore() {
+    void fetchIssues({ page: pageRef.current + 1 })
+  }
+  function retry() {
+    if (lastRequestRef.current) void fetchIssues(lastRequestRef.current)
+  }
+  function searchAgain() {
+    if (lastRequestRef.current) void fetchIssues({ ...lastRequestRef.current, page: 1, reset: true })
+  }
+
+  return { issues, setIssues, loading, loadingMore, error, loadMoreError, done, partial, searched, progress, searchRun, lastRequestRef, resetFeed, fetchIssues, loadMore, retry, searchAgain }
+}
+
+/** What the details panel needs from the page: the form (to keep the address in step with it) and a way to change it. */
+interface DrawerInputs {
+  /** The form as the address bar shows it. */
+  form: Omit<UrlState, "drawer">
+  setPicks: (v: string[]) => void
+  setDifficulty: (v: Difficulty) => void
+  setBountyOnly: (v: boolean) => void
+  setActiveOnly: (v: boolean) => void
+  setSortBy: Dispatch<SetStateAction<SortBy[]>>
+  setOnly: (v: string | null) => void
+  setNotice: (v: string | null) => void
+  resetForNewFilters: () => void
+}
+
+/** The issue details panel, and the address bar that follows it (and the form) both ways. */
+function useIssueDrawer({ form, setPicks, setDifficulty, setBountyOnly, setActiveOnly, setSortBy, setOnly, setNotice, resetForNewFilters }: DrawerInputs) {
+  const { picks, difficulty, bounty: bountyOnly, active: activeOnly, sort: sortBy, only } = form
+  const [detail, setDetail] = useState<Issue | null>(null)
+  const [detailOpen, setDetailOpen] = useState(false)
+  const [stack, setStack] = useState<DrawerView[]>(ROOT_STACK)
+  const [dir, setDir] = useState<"fwd" | "back" | null>(null)
+  const [repoTab, setRepoTab] = useState<RepoTab | null>(null)
+  const openerRef = useRef<HTMLElement | null>(null)
+  const urlReadyRef = useRef(false)
 
   // ── The address bar ──
   // The page keeps its place in the URL. Filters, sort and the stack focus edit the current history entry, so Back is not
@@ -5786,14 +5315,16 @@ function HuntClient() {
         window.history.replaceState(window.history.state, "", `${pathname}${query ? `?${query}` : ""}${hash}`)
       })
     },
-    [remember]
+    [remember, setNotice]
   )
 
   // A link fills in the page: stack, level, switches, sort, and the issue it names. It never starts a search by itself,
   // so a link cannot spend anyone's quota. This waits a tick, so the first paint matches the server's.
   useEffect(() => {
+    let ignore = false
     const u = readUrl(window.location.search)
     queueMicrotask(() => {
+      if (ignore) return
       if (recipeToSearch(u) !== "") {
         setPicks(u.picks)
         setDifficulty(u.difficulty)
@@ -5806,7 +5337,13 @@ function HuntClient() {
       urlReadyRef.current = true
       applyDrawer(u.drawer, "link")
     })
-  }, [applyDrawer])
+    return () => {
+      ignore = true
+    }
+  }, [applyDrawer, setPicks, setDifficulty, setBountyOnly, setActiveOnly, setSortBy, setOnly, setNotice])
+
+  // Reads the newest applyDrawer when Back or Forward fires, so a new applyDrawer never re-adds the listener below.
+  const onApplyDrawer = useEffectEvent(applyDrawer)
 
   // Back and Forward: the address is the truth, so the page follows it.
   useEffect(() => {
@@ -5822,11 +5359,11 @@ function HuntClient() {
       }
       setSortBy((prev) => (sameList(prev, u.sort) ? prev : u.sort))
       setOnly(u.only)
-      applyDrawer(u.drawer, "history")
+      onApplyDrawer(u.drawer, "history")
     }
     window.addEventListener("popstate", onPop)
     return () => window.removeEventListener("popstate", onPop)
-  }, [applyDrawer, resetForNewFilters])
+  }, [resetForNewFilters, setPicks, setDifficulty, setBountyOnly, setActiveOnly, setSortBy, setOnly])
 
   // Form changes edit the current entry. The panel's own state is left out on purpose: opening, closing and moving
   // around in it write their own entries, and re-writing the address when it closes would undo the Back they just did.
@@ -5837,88 +5374,6 @@ function HuntClient() {
     writeHistory("replace", pendingLink.current ?? (ref && { ...ref, view: top.kind === "root" ? null : top, tab: repoTab }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [picks, difficulty, bountyOnly, activeOnly, sortBy, only, repoTab])
-
-  const searchTarget = picks.length ? picks.join(", ") : "your stack"
-
-  function changePicks(next: string[]) {
-    setPicks(next)
-    resetForNewFilters()
-  }
-
-  /** Stops the search that is running and goes back to the landing page with the stack and level still set. */
-  function cancelSearch() {
-    resetForNewFilters()
-    setNotice("Search cancelled. Your stack and level are still set.")
-    window.setTimeout(() => document.getElementById("hunt-hero-search")?.focus(), 0)
-  }
-
-  function resetFilters() {
-    setPicks(DEFAULT_PICKS)
-    setDifficulty(DEFAULT_DIFFICULTY)
-    setBountyOnly(false)
-    setActiveOnly(false)
-    resetForNewFilters()
-  }
-
-  // The picker edits the stack live, but the results on screen only go once it closes, and only if the stack changed.
-  function onPickerOpenChange(open: boolean) {
-    setPickerOpen(open)
-    const last = lastRequestRef.current?.picks
-    if (!open && searched && last && !sameList(last, picks)) resetForNewFilters()
-  }
-
-  // The plain template is in the box at once, so nobody waits on the AI. If a draft arrives and the text is still untouched, it replaces the template.
-  async function generateProposal(issue: Issue) {
-    const id = issue.id
-    setProposals((prev) => ({ ...prev, [id]: { text: prev[id]?.text ?? fallbackComment(issue), source: prev[id]?.source ?? "template", waiting: true, edited: false } }))
-    let draft: string | null = null
-    let why: ProposalWhy = "unavailable"
-    try {
-      const res = await fetch("/api/proposal", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: issue.title,
-          repo: repoName(issue.repository_url),
-          number: issueNumber(issue.html_url),
-          labels: (issue.labels ?? []).map((l) => l.name),
-          assignees: claimSignals(issue).assignees,
-          body: plainExcerpt(issue.body, 1000),
-        }),
-      })
-      const data: unknown = res.ok ? await res.json().catch(() => null) : null
-      if (isObj(data)) {
-        const text = asStr(data.proposal)
-        if (data.source === "ai" && text?.trim()) {
-          draft = text
-          window.dispatchEvent(new CustomEvent("usage:updated"))
-        } else if (data.reason === "timeout" || data.reason === "rejected") why = data.reason
-      }
-    } catch {
-      // keep the template
-    }
-    setProposals((prev) => {
-      const cur = prev[id]
-      if (!cur) return prev
-      const fresh = draft !== null && !cur.edited ? draft : null
-      return { ...prev, [id]: { ...cur, text: fresh ?? cur.text, source: fresh !== null ? "ai" : cur.source, waiting: false, why: draft === null ? why : undefined } }
-    })
-  }
-
-  function openProposal(issue: Issue) {
-    setOpenProposalId(issue.id)
-    if (!proposals[issue.id]) void generateProposal(issue)
-    // The box unfolds under its row, which on a phone is often below the screen: bring it into view once it has opened.
-    window.setTimeout(() => {
-      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      document.getElementById(`proposal-${issue.id}`)?.scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" })
-    }, 520)
-  }
-
-  function toggleProposal(issue: Issue) {
-    if (openProposalId === issue.id) setOpenProposalId(null)
-    else openProposal(issue)
-  }
 
   function openDetails(issue: Issue, trigger: HTMLElement, start: DrawerView | null = null) {
     openerRef.current = trigger
@@ -5974,11 +5429,462 @@ function HuntClient() {
     else writeHistory("replace", null)
   }
 
+  return {
+    /** Everything <IssueDetailsDrawer> needs except `onDraftProposal`, which also reaches into the list and the comment boxes. */
+    props: {
+      issue: detail,
+      open: detailOpen,
+      stack,
+      dir,
+      tab: repoTab,
+      onClose: closeDetails,
+      onNavigate: navigate,
+      onBack: navBack,
+      onTab: setRepoTab,
+      onSwitchIssue: switchIssue,
+      onCloseAutoFocus: (e: Event) => {
+        // No <SheetTrigger> opened this drawer (any row can), so hand focus back to the row's title ourselves.
+        e.preventDefault()
+        openerRef.current?.focus()
+      },
+    },
+    openDetails,
+    closeDetails,
+  }
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Page sections
+// ────────────────────────────────────────────────────────────────────────────
+
+/** The filters as a right-hand drawer (tablets and up) or a bottom sheet (phones). The Filters buttons are its triggers. */
+function FiltersSheetContent({ wide, filterProps }: { wide: boolean; filterProps: Omit<FiltersPanelProps, "variant"> }) {
+  return (
+    <SheetContent
+      side={wide ? "right" : "bottom"}
+      showCloseButton={false}
+      className={cn("hunt-sheet z-[1000] flex flex-col gap-0 border-white/10 bg-[#0b0b0b] p-0", wide ? "hunt-filters-drawer" : "max-h-[calc(88dvh/var(--hz))] rounded-t-2xl")}
+    >
+      {!wide && <div aria-hidden="true" className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-neutral-700" />}
+      <SheetHeader className={cn("shrink-0 gap-0 px-5 text-left", wide ? "border-b border-white/[0.06]" : "pb-1 pt-2")}>
+        <div className={cn("flex items-center justify-between gap-3", wide ? "h-16" : "h-12")}>
+          <SheetTitle className="flex items-center gap-2 text-[15px] font-semibold text-neutral-100">
+            <SlidersHorizontal className="h-4 w-4 text-neutral-400" strokeWidth={2} />
+            Filters
+          </SheetTitle>
+          <SheetClose asChild>
+            <button type="button" aria-label="Close filters" className={CLOSE_BTN}>
+              <X className="h-[18px] w-[18px]" strokeWidth={2} />
+            </button>
+          </SheetClose>
+        </div>
+        <SheetDescription className="sr-only">Choose your stack, difficulty and options, then search for issues.</SheetDescription>
+      </SheetHeader>
+      <FiltersPanel variant="sheet" {...filterProps} />
+    </SheetContent>
+  )
+}
+
+/** The list is empty because the stack you narrowed it to has nothing among what is loaded. */
+function HiddenByStackPanel({
+  only,
+  loaded,
+  done,
+  loadingMore,
+  onShowAll,
+  onLoadMore,
+}: {
+  only: string
+  /** How many issues are loaded, all of them in the other stacks. */
+  loaded: number
+  done: boolean
+  loadingMore: boolean
+  onShowAll: () => void
+  onLoadMore: () => void
+}) {
+  return (
+    <StatePanel
+      role="status"
+      icon={<Layers className="h-5 w-5" strokeWidth={2} />}
+      title={`No ${only} issues loaded`}
+      message={`The ${loaded} loaded ${loaded === 1 ? "issue belongs" : "issues belong"} to your other stacks.${done ? "" : " Load more to look further."}`}
+    >
+      <Button type="button" onClick={onShowAll} className={LIME_BTN}>
+        Show all stacks
+      </Button>
+      {!done && (
+        <Button type="button" variant="outline" disabled={loadingMore} onClick={onLoadMore} className={OUTLINE_BTN}>
+          Load more issues
+        </Button>
+      )}
+    </StatePanel>
+  )
+}
+
+/** The list is empty because "Active repos only" is on and none of the loaded repos has recent merged PRs. */
+function HiddenByActivePanel({ found, onShow }: { found: number; onShow: () => void }) {
+  return (
+    <StatePanel
+      role="status"
+      icon={<Zap className="h-5 w-5" strokeWidth={2} />}
+      title="Hidden by “Active repos only”"
+      message={`${found} ${found === 1 ? "issue was" : "issues were"} found, but ${found === 1 ? "its repo has" : "their repos have"} no recent merged PRs.`}
+    >
+      <Button type="button" onClick={onShow} className={LIME_BTN}>
+        Show {found === 1 ? "it" : "them"}
+      </Button>
+    </StatePanel>
+  )
+}
+
+/** The search found nothing: offer the next level down, unpaid issues, or another stack. */
+function NoMatchPanel({
+  difficulty,
+  target,
+  bountyOnly,
+  onTryLevel,
+  onIncludeUnpaid,
+  onChangeStack,
+}: {
+  difficulty: Difficulty
+  /** The picked stacks, as a sentence part. */
+  target: string
+  bountyOnly: boolean
+  onTryLevel: (next: Difficulty) => void
+  onIncludeUnpaid: () => void
+  onChangeStack: () => void
+}) {
+  return (
+    <StatePanel
+      role="status"
+      icon={<Search className="h-5 w-5" strokeWidth={2} />}
+      title="No issues matched"
+      message={`No open ${DIFF[difficulty].label} issues turned up for ${target}. Try another level or stack.`}
+    >
+      <Button type="button" variant="outline" className={OUTLINE_BTN} onClick={() => onTryLevel(FALLBACK_LEVEL[difficulty])}>
+        <span aria-hidden="true" className={cn("h-2 w-2 rounded-full", DIFF[FALLBACK_LEVEL[difficulty]].dot)} />
+        Try {DIFF[FALLBACK_LEVEL[difficulty]].label}
+      </Button>
+      {bountyOnly && (
+        <Button type="button" variant="outline" className={OUTLINE_BTN} onClick={onIncludeUnpaid}>
+          <Coins className="h-4 w-4" strokeWidth={2} />
+          Include unpaid issues
+        </Button>
+      )}
+      <Button type="button" variant="outline" className={OUTLINE_BTN} onClick={onChangeStack}>
+        <Plus className="h-4 w-4" strokeWidth={2} />
+        Change stack
+      </Button>
+    </StatePanel>
+  )
+}
+
+/** One of the GitHub searches behind the list failed, so it may be missing issues. */
+function PartialNotice({ onSearchAgain }: { onSearchAgain: () => void }) {
+  return (
+    <div
+      role="status"
+      className="mx-4 mb-3 mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-4 py-3 text-[13px] text-amber-100 min-[512px]:mx-0 min-[512px]:mt-0"
+    >
+      <span className="flex items-center gap-2">
+        <AlertIcon className="h-4 w-4 shrink-0 text-amber-300" />
+        One of the GitHub searches failed, so this list may be missing issues.
+      </span>
+      <button
+        type="button"
+        onClick={onSearchAgain}
+        className="cursor-pointer rounded font-semibold text-white underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+      >
+        Search again
+      </button>
+    </div>
+  )
+}
+
+/** The issues, each row able to unfold its claiming-comment box. */
+function IssueList({
+  issues,
+  showLanguage,
+  loadingMore,
+  drafts,
+  copiedKey,
+  copy,
+  onOpenDetails,
+}: {
+  issues: Issue[]
+  showLanguage: boolean
+  loadingMore: boolean
+  drafts: ProposalDrafts
+  copiedKey: string | null
+  copy: (key: string, text: string) => Promise<void>
+  onOpenDetails: (issue: Issue, trigger: HTMLElement, start?: DrawerView | null) => void
+}) {
+  return (
+    <ul className="relative divide-y divide-white/[0.05] overflow-hidden border-y border-white/[0.07] bg-[#0d0d0d] min-[512px]:rounded-xl min-[512px]:border">
+      <AnimatePresence mode="popLayout">
+        {issues.map((issue, i) => {
+          const proposal = drafts.byIssue[issue.id]
+          const open = drafts.openId === issue.id
+          return (
+            <IssueRow
+              key={issue.id}
+              issue={issue}
+              index={i}
+              showLanguage={showLanguage}
+              copied={copiedKey === `repo:${issue.id}`}
+              proposalOpen={open}
+              onOpenDetails={onOpenDetails}
+              onOpenComments={(it, trigger) => onOpenDetails(it, trigger, { kind: "claims" })}
+              onCopyRepo={() => void copy(`repo:${issue.id}`, `https://github.com/${repoName(issue.repository_url)}`)}
+              onToggleProposal={() => drafts.toggle(issue)}
+            >
+              {open && !issue.isLocked && proposal && (
+                <Reveal key="proposal">
+                  <ProposalPanel
+                    issue={issue}
+                    proposal={proposal}
+                    copied={copiedKey === `proposal:${issue.id}`}
+                    onChange={(v) => drafts.edit(issue.id, v)}
+                    onCopy={() => void copy(`proposal:${issue.id}`, proposal.text)}
+                    onRegenerate={() => void drafts.generate(issue)}
+                    onLearn={(trigger) => onOpenDetails(issue, trigger, { kind: "learn", id: "claim" })}
+                    onComments={(trigger) => onOpenDetails(issue, trigger, { kind: "claims" })}
+                  />
+                </Reveal>
+              )}
+            </IssueRow>
+          )
+        })}
+      </AnimatePresence>
+      {loadingMore && [0, 1].map((i) => <SkeletonRow key={`more-${i}`} i={i + 2} />)}
+    </ul>
+  )
+}
+
+/** Under the list: a failed "load more", the button for the next page, or where the results end. */
+function ResultsFooter({
+  loadMoreError,
+  onRetry,
+  done,
+  loadingMore,
+  count,
+  onLoadMore,
+}: {
+  loadMoreError: string | null
+  onRetry: () => void
+  done: boolean
+  loadingMore: boolean
+  count: number
+  onLoadMore: () => void
+}) {
+  return (
+    <div className="px-4 py-5 min-[512px]:px-0">
+      {loadMoreError && (
+        <div
+          role="alert"
+          className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/25 bg-rose-500/[0.06] px-4 py-3 text-[13px] text-rose-200"
+        >
+          <span className="flex items-center gap-2">
+            <AlertIcon className="h-4 w-4 shrink-0 text-rose-400" />
+            {loadMoreError}
+          </span>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="cursor-pointer rounded font-semibold text-white underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+      {!done && !loadingMore && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onLoadMore}
+          className={cn(OUTLINE_BTN, "h-11 w-full border-dashed text-neutral-300")}
+        >
+          Load more issues
+        </Button>
+      )}
+      {done && (
+        <p className="text-center font-mono text-[12px] text-neutral-400">
+          End of results · {count} {count === 1 ? "issue" : "issues"}
+        </p>
+      )}
+    </div>
+  )
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Page
+// ────────────────────────────────────────────────────────────────────────────
+
+
+interface HuntDisplayState {
+  view: "loading" | "error" | "landing" | "empty" | "list"
+  toolbarMode: "loading" | "results" | "other"
+  hiddenByStack: boolean
+  hiddenByActive: boolean
+  filterCount: number
+}
+
+function getHuntDisplayState({ loading, error, searched, count, only, activeOnly, issueCount, picks, difficulty, bountyOnly }: {
+  loading: boolean; error: string | null; searched: boolean; count: number; only: string | null; activeOnly: boolean; issueCount: number; picks: string[]; difficulty: Difficulty; bountyOnly: boolean
+}): HuntDisplayState {
+  const hiddenByStack = only !== null && issueCount > 0 && count === 0
+  const hiddenByActive = !hiddenByStack && activeOnly && issueCount > 0 && count === 0
+  const view: HuntDisplayState["view"] = loading ? "loading" : error ? "error" : !searched ? "landing" : count === 0 ? "empty" : "list"
+  const toolbarMode = view === "loading" ? "loading" : view === "list" || view === "empty" ? "results" : "other"
+  const stackChanged = picks.length !== DEFAULT_PICKS.length || picks[0] !== DEFAULT_PICKS[0]
+  const filterCount = Number(stackChanged) + Number(difficulty !== DEFAULT_DIFFICULTY) + Number(bountyOnly) + Number(activeOnly)
+  return { view, toolbarMode, hiddenByStack, hiddenByActive, filterCount }
+}
+
+function HuntLoadingContent({ searchRun, progress, picks, searchTarget, difficulty, bountyOnly, onCancel }: { searchRun: number; progress: ProgressState | null; picks: string[]; searchTarget: string; difficulty: Difficulty; bountyOnly: boolean; onCancel: () => void }) {
+  return <div className="mx-auto w-full max-w-[1440px] space-y-4 min-[512px]:px-6 min-[512px]:py-6"><SearchProgress key={searchRun} progress={progress} picks={picks} target={searchTarget} difficulty={difficulty} bounty={bountyOnly} onCancel={onCancel} /><ul aria-hidden="true" className="divide-y divide-white/[0.05] overflow-hidden border-y border-white/[0.07] bg-[#0d0d0d] min-[512px]:rounded-xl min-[512px]:border">{Array.from({ length: 4 }, (_, index) => <SkeletonRow key={index} i={index} />)}</ul></div>
+}
+
+function HuntSearchStatus({ view, error, retry, picks, difficulty, filterCount, notice, onOpenPicker, onSearch, onRunTemplate, searchRun, progress, searchTarget, bountyOnly, onCancel }: {
+  view: HuntDisplayState["view"]; error: string | null; retry: () => void; picks: string[]; difficulty: Difficulty; filterCount: number; notice: string | null; onOpenPicker: () => void; onSearch: () => void; onRunTemplate: (template: Template) => void; searchRun: number; progress: ProgressState | null; searchTarget: string; bountyOnly: boolean; onCancel: () => void
+}) {
+  if (view === "loading") return <HuntLoadingContent searchRun={searchRun} progress={progress} picks={picks} searchTarget={searchTarget} difficulty={difficulty} bountyOnly={bountyOnly} onCancel={onCancel} />
+  if (view === "error") return <StatePanel role="alert" tone="danger" icon={<AlertIcon className="h-5 w-5" />} title="Couldn't load issues" message={error}><Button type="button" onClick={retry} className={LIME_BTN}><RefreshCw className="h-4 w-4" strokeWidth={2} />Try again</Button></StatePanel>
+  if (view === "landing") return <Landing picks={picks} difficulty={difficulty} filterCount={filterCount} notice={notice} onOpenPicker={onOpenPicker} onSearch={onSearch} onRunTemplate={onRunTemplate} />
+  return null
+}
+
+function HuntEmptyContent({ view, hiddenByStack, hiddenByActive, only, issueCount, done, loadingMore, onShowAll, onLoadMore, onShowActive, difficulty, searchTarget, bountyOnly, onTryLevel, onIncludeUnpaid, onChangeStack }: {
+  view: HuntDisplayState["view"]; hiddenByStack: boolean; hiddenByActive: boolean; only: string | null; issueCount: number; done: boolean; loadingMore: boolean; onShowAll: () => void; onLoadMore: () => void; onShowActive: () => void; difficulty: Difficulty; searchTarget: string; bountyOnly: boolean; onTryLevel: (next: Difficulty) => void; onIncludeUnpaid: () => void; onChangeStack: () => void
+}) {
+  if (view !== "empty") return null
+  if (hiddenByStack && only !== null) return <HiddenByStackPanel only={only} loaded={issueCount} done={done} loadingMore={loadingMore} onShowAll={onShowAll} onLoadMore={onLoadMore} />
+  if (hiddenByActive) return <HiddenByActivePanel found={issueCount} onShow={onShowActive} />
+  return <NoMatchPanel difficulty={difficulty} target={searchTarget} bountyOnly={bountyOnly} onTryLevel={onTryLevel} onIncludeUnpaid={onIncludeUnpaid} onChangeStack={onChangeStack} />
+}
+
+function HuntResultsContent({ view, partial, searchAgain, sortedIssues, picks, loadingMore, drafts, copiedKey, copy, onOpenDetails, loadMoreError, retry, done, count, onLoadMore }: {
+  view: HuntDisplayState["view"]; partial: boolean; searchAgain: () => void; sortedIssues: Issue[]; picks: string[]; loadingMore: boolean; drafts: ReturnType<typeof useProposals>; copiedKey: string | null; copy: (id: string, text: string) => Promise<void>; onOpenDetails: (issue: Issue, trigger: HTMLElement) => void; loadMoreError: string | null; retry: () => void; done: boolean; count: number; onLoadMore: () => void
+}) {
+  if (view !== "list") return null
+  return <div className="mx-auto w-full max-w-[1440px] min-[512px]:px-6 min-[512px]:py-6">{partial && <PartialNotice onSearchAgain={searchAgain} />}<IssueList issues={sortedIssues} showLanguage={picks.length > 1} loadingMore={loadingMore} drafts={drafts} copiedKey={copiedKey} copy={copy} onOpenDetails={onOpenDetails} /><ResultsFooter loadMoreError={loadMoreError} onRetry={retry} done={done} loadingMore={loadingMore} count={count} onLoadMore={onLoadMore} /></div>
+}
+
+function HuntPageBody({ mainRef, scrolled, setScrolled, viewState, error, loading, loadingMore, count, difficulty, picks, bountyOnly, activeOnly, sortBy, setSortBy, onOpenPicker, stackCounts, only, setOnly, issues, retry, searchAgain, runSearch, runTemplate, notice, searchRun, progress, searchTarget, cancelSearch, partial, sortedIssues, drafts, copiedKey, copy, drawer, loadMoreError, done, loadMore, onSearchLevel, onSearchUnpaid, onShowActive }: {
+  mainRef: RefObject<HTMLElement | null>; scrolled: boolean; setScrolled: (value: boolean) => void; viewState: HuntDisplayState; error: string | null; loading: boolean; loadingMore: boolean; count: number; difficulty: Difficulty; picks: string[]; bountyOnly: boolean; activeOnly: boolean; sortBy: SortBy[]; setSortBy: Dispatch<SetStateAction<SortBy[]>>; onOpenPicker: () => void; stackCounts: Record<string, number>; only: string | null; setOnly: (value: string | null) => void; issues: Issue[]; retry: () => void; searchAgain: () => void; runSearch: () => void; runTemplate: (template: Template) => void; notice: string | null; searchRun: number; progress: ProgressState | null; searchTarget: string; cancelSearch: () => void; partial: boolean; sortedIssues: Issue[]; drafts: ReturnType<typeof useProposals>; copiedKey: string | null; copy: (id: string, text: string) => Promise<void>; drawer: ReturnType<typeof useIssueDrawer>; loadMoreError: string | null; done: boolean; loadMore: () => void; onSearchLevel: (difficulty: Difficulty) => void; onSearchUnpaid: () => void; onShowActive: () => void
+}) {
+  return <main ref={mainRef} onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 4)} aria-busy={loading} className="hunt-scroll min-w-0 flex-1 overflow-y-auto overflow-x-hidden pb-[env(safe-area-inset-bottom,0px)]"><h1 className="sr-only min-[819px]:hidden">Hunt Issues</h1>{viewState.view !== "landing" && <ResultsToolbar scrolled={scrolled} busy={loading || loadingMore} mode={viewState.toolbarMode} count={count} filterCount={viewState.filterCount} difficulty={difficulty} picks={picks} bountyOnly={bountyOnly} activeOnly={activeOnly} sortBy={sortBy} onToggleSort={(key) => setSortBy((previous) => toggleSort(previous, key))} onClearSort={() => setSortBy(DEFAULT_SORT)} onOpenPicker={onOpenPicker} />}<HuntSearchStatus view={viewState.view} error={error} retry={retry} picks={picks} difficulty={difficulty} filterCount={viewState.filterCount} notice={notice} onOpenPicker={onOpenPicker} onSearch={runSearch} onRunTemplate={runTemplate} searchRun={searchRun} progress={progress} searchTarget={searchTarget} bountyOnly={bountyOnly} onCancel={cancelSearch} />{(viewState.view === "list" || viewState.view === "empty") && picks.length > 1 && issues.length > 0 && <div className="mx-auto w-full max-w-[1440px] px-4 pb-3 pt-4 min-[512px]:px-6 min-[512px]:pb-0 min-[512px]:pt-6"><StackSwitch picks={picks} counts={stackCounts} value={only} onChange={setOnly} /></div>}<HuntEmptyContent view={viewState.view} hiddenByStack={viewState.hiddenByStack} hiddenByActive={viewState.hiddenByActive} only={only} issueCount={issues.length} done={done} loadingMore={loadingMore} onShowAll={() => setOnly(null)} onLoadMore={loadMore} onShowActive={onShowActive} difficulty={difficulty} searchTarget={searchTarget} bountyOnly={bountyOnly} onTryLevel={onSearchLevel} onIncludeUnpaid={onSearchUnpaid} onChangeStack={onOpenPicker} /><HuntResultsContent view={viewState.view} partial={partial} searchAgain={searchAgain} sortedIssues={sortedIssues} picks={picks} loadingMore={loadingMore} drafts={drafts} copiedKey={copiedKey} copy={copy} onOpenDetails={drawer.openDetails} loadMoreError={loadMoreError} retry={retry} done={done} count={count} onLoadMore={loadMore} /></main>
+}
+
+// Makes the page look like 80% browser zoom at any window 512px wide or more (phones in portrait keep normal size). Set on <html> itself so no site stylesheet can override it, and
+// removed when the page closes. --hz lets window-sized heights and widths be divided by the zoom (see HUNT_CSS).
+const PAGE_ZOOM = 0.8
+function usePageZoom() {
+  useEffect(() => {
+    const root = document.documentElement
+    const apply = () => {
+      if (window.innerWidth >= 512) {
+        root.style.setProperty("zoom", String(PAGE_ZOOM), "important")
+        root.style.setProperty("--hz", String(PAGE_ZOOM))
+      } else {
+        root.style.removeProperty("zoom")
+        root.style.removeProperty("--hz")
+      }
+    }
+    apply()
+    window.addEventListener("resize", apply)
+    return () => {
+      window.removeEventListener("resize", apply)
+      root.style.removeProperty("zoom")
+      root.style.removeProperty("--hz")
+    }
+  }, [])
+}
+
+function HuntClient() {
+  usePageZoom()
+  const [picks, setPicks] = useState<string[]>(DEFAULT_PICKS)
+  const [difficulty, setDifficulty] = useState<Difficulty>(DEFAULT_DIFFICULTY)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [sortBy, setSortBy] = useState<SortBy[]>(DEFAULT_SORT)
+  /** One of the picked stacks the list is narrowed to (a label from `picks`), or null for all of them. */
+  const [only, setOnly] = useState<string | null>(null)
+  const [bountyOnly, setBountyOnly] = useState(false)
+  const [activeOnly, setActiveOnly] = useState(false)
+  const [copiedKey, copy] = useCopied()
+  const [scrolled, setScrolled] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+
+  // Tablets and up get filters as a right-hand drawer; phones get a bottom sheet.
+  const wide = useMediaQuery("(min-width: 512px)")
+
+  const mainRef = useRef<HTMLElement | null>(null)
+
+  const drafts = useProposals()
+  const { issues, setIssues, loading, loadingMore, error, loadMoreError, done, partial, searched, progress, searchRun, lastRequestRef, resetFeed, fetchIssues, loadMore, retry, searchAgain } = useIssueFeed({
+    picks,
+    difficulty,
+    bounty: bountyOnly,
+    mainRef,
+    setNotice,
+  })
+
+  // A new search starts from a clean page. Sorting and "Active repos only" are client-side, so they never come through here.
+  const closeProposal = drafts.close
+  const resetForNewFilters = useCallback(() => {
+    resetFeed()
+    closeProposal()
+    setNotice(null)
+    setOnly(null)
+  }, [resetFeed, closeProposal])
+
+  const drawer = useIssueDrawer({
+    form: { picks, difficulty, bounty: bountyOnly, active: activeOnly, sort: sortBy, only },
+    setPicks,
+    setDifficulty,
+    setBountyOnly,
+    setActiveOnly,
+    setSortBy,
+    setOnly,
+    setNotice,
+    resetForNewFilters,
+  })
+
+  const searchTarget = picks.length ? picks.join(", ") : "your stack"
+
+  function changePicks(next: string[]) {
+    setPicks(next)
+    resetForNewFilters()
+  }
+
+  /** Stops the search that is running and goes back to the landing page with the stack and level still set. */
+  function cancelSearch() {
+    resetForNewFilters()
+    setNotice("Search cancelled. Your stack and level are still set.")
+    window.setTimeout(() => document.getElementById("hunt-hero-search")?.focus(), 0)
+  }
+
+  function resetFilters() {
+    setPicks(DEFAULT_PICKS)
+    setDifficulty(DEFAULT_DIFFICULTY)
+    setBountyOnly(false)
+    setActiveOnly(false)
+    resetForNewFilters()
+  }
+
+  // The picker edits the stack live, but the results on screen only go once it closes, and only if the stack changed.
+  function onPickerOpenChange(open: boolean) {
+    setPickerOpen(open)
+    const last = lastRequestRef.current?.picks
+    if (!open && searched && last && !sameList(last, picks)) resetForNewFilters()
+  }
+
   function draftFromDetails(issue: Issue) {
-    closeDetails()
+    drawer.closeDetails()
     // An issue picked from "Issues in this repo" isn't in the list yet; it joins it so its comment box has somewhere to open.
     if (!issues.some((i) => i.id === issue.id)) setIssues((prev) => [issue, ...prev])
-    openProposal(issue)
+    drafts.open(issue)
   }
 
   // "Active repos only" and the stack focus filter what is already loaded; sorting then deals the stacks out in turn.
@@ -5993,79 +5899,6 @@ function HuntClient() {
     return sortIssues(lane ? pool.filter((i) => stackOf(i) === lane) : pool, sortBy, picks.length > 1)
   }, [pool, only, sortBy, picks.length])
 
-  async function fetchIssues(opts: FetchOptions = {}) {
-    const p = opts.page ?? 1
-    const reset = opts.reset ?? p === 1
-    const diff = opts.difficulty ?? difficulty
-    const bounty = opts.bounty ?? bountyOnly
-    const chosen = opts.picks ?? picks
-    if (chosen.length === 0) return
-    lastRequestRef.current = { page: p, reset, difficulty: diff, bounty, picks: chosen }
-
-    // Only the newest request is allowed to touch state.
-    abortRef.current?.abort()
-    const ctrl = new AbortController()
-    abortRef.current = ctrl
-
-    if (reset) {
-      setLoading(true)
-      setLoadingMore(false)
-      setError(null)
-      setLoadMoreError(null)
-      setProgress(null)
-      setNotice(null)
-      setSearchRun((n) => n + 1)
-      mainRef.current?.scrollTo({ top: 0 })
-    } else {
-      setLoadingMore(true)
-      setLoadMoreError(null)
-    }
-
-    try {
-      const params = new URLSearchParams({ difficulty: diff, page: String(p), bounty: String(bounty) })
-      params.set("language", chosen.join(",").toLowerCase())
-      if (reset) params.set("stream", "1")
-      const res = await fetch(`/api/issues?${params.toString()}`, { signal: ctrl.signal })
-      const data = await readIssues(res, reset ? (ev) => setProgress((prev) => applyProgress(prev, ev)) : undefined)
-      if (ctrl.signal.aborted) return
-      const fetched = data.items.filter((i) => i.repository_url)
-      window.dispatchEvent(new CustomEvent("usage:updated"))
-      if (reset) {
-        setIssues(fetched)
-      } else {
-        setIssues((prev) => {
-          const seen = new Set(prev.map((i) => i.id))
-          return [...prev, ...fetched.filter((i) => !seen.has(i.id))]
-        })
-      }
-      setDone(data.hasMore === null ? fetched.length < PAGE_SIZE : !data.hasMore)
-      setPartial((was) => (reset ? data.partial : was || data.partial))
-      setPage(p)
-      setSearched(true)
-    } catch (err) {
-      if (ctrl.signal.aborted) return
-      const message = err instanceof ApiError ? err.message : GENERIC_ERROR
-      if (reset) {
-        setIssues([])
-        setSearched(false)
-        setError(message)
-      } else {
-        setLoadMoreError(message)
-      }
-    } finally {
-      if (abortRef.current === ctrl) {
-        setLoading(false)
-        setLoadingMore(false)
-      }
-    }
-  }
-
-  function retry() {
-    if (lastRequestRef.current) void fetchIssues(lastRequestRef.current)
-  }
-  function searchAgain() {
-    if (lastRequestRef.current) void fetchIssues({ ...lastRequestRef.current, page: 1, reset: true })
-  }
   function runSearch() {
     void fetchIssues({ page: 1, reset: true })
     setFiltersOpen(false)
@@ -6082,23 +5915,13 @@ function HuntClient() {
     setDifficulty(next)
     void fetchIssues({ page: 1, reset: true, difficulty: next })
   }
+  function searchUnpaid() {
+    setBountyOnly(false)
+    void fetchIssues({ page: 1, reset: true, bounty: false })
+  }
 
   const count = sortedIssues.length
-  const hiddenByStack = only !== null && issues.length > 0 && count === 0
-  const hiddenByActive = !hiddenByStack && activeOnly && issues.length > 0 && count === 0
-  const view: "loading" | "error" | "landing" | "empty" | "list" = loading
-    ? "loading"
-    : error
-      ? "error"
-      : !searched
-        ? "landing"
-        : count === 0
-          ? "empty"
-          : "list"
-  const toolbarMode = view === "loading" ? "loading" : view === "list" || view === "empty" ? "results" : "other"
-
-  const stackChanged = picks.length !== DEFAULT_PICKS.length || picks[0] !== DEFAULT_PICKS[0]
-  const filterCount = (stackChanged ? 1 : 0) + (difficulty !== DEFAULT_DIFFICULTY ? 1 : 0) + (bountyOnly ? 1 : 0) + (activeOnly ? 1 : 0)
+  const viewState = getHuntDisplayState({ loading, error, searched, count, only, activeOnly, issueCount: issues.length, picks, difficulty, bountyOnly })
 
   const filterProps = {
     picks,
@@ -6119,7 +5942,7 @@ function HuntClient() {
     loading,
     onSearch: runSearch,
     onReset: resetFilters,
-    isDefault: filterCount === 0,
+    isDefault: viewState.filterCount === 0,
   }
 
   return (
@@ -6127,7 +5950,7 @@ function HuntClient() {
       {/* One Sheet for the filters; the Filters buttons (toolbar, hero) are its triggers. */}
       <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
         <div
-          className="hunt-root flex h-[100dvh] flex-col overflow-hidden bg-[#090909] text-neutral-200 antialiased"
+          className="hunt-root flex h-[calc(100dvh/var(--hz))] flex-col overflow-hidden bg-[#090909] text-neutral-200 antialiased"
           style={{ colorScheme: "dark" }}
         >
           <style>{HUNT_CSS}</style>
@@ -6136,280 +5959,21 @@ function HuntClient() {
 
           <div className="flex min-h-0 flex-1 overflow-hidden">
             {/* Desktop sidebar */}
-            <aside className="hidden w-[300px] shrink-0 flex-col border-r border-white/[0.06] bg-[#0b0b0b] lg:flex">
+            <aside className="hidden w-[300px] shrink-0 flex-col border-r border-white/[0.06] bg-[#0b0b0b] min-[819px]:flex">
               <FiltersPanel variant="sidebar" {...filterProps} />
             </aside>
 
             {/* Main */}
-            <main
-              ref={mainRef}
-              onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 4)}
-              aria-busy={loading}
-              className="hunt-scroll min-w-0 flex-1 overflow-y-auto overflow-x-hidden pb-[env(safe-area-inset-bottom,0px)]"
-            >
-              <h1 className="sr-only lg:hidden">Hunt Issues</h1>
-
-              {/* No toolbar before the first search: the hero carries its own controls, so nothing pushes it down. */}
-              {view !== "landing" && (
-                <ResultsToolbar
-                  scrolled={scrolled}
-                  busy={loading || loadingMore}
-                  mode={toolbarMode}
-                  count={count}
-                  filterCount={filterCount}
-                  difficulty={difficulty}
-                  picks={picks}
-                  bountyOnly={bountyOnly}
-                  activeOnly={activeOnly}
-                  sortBy={sortBy}
-                  onToggleSort={(key) => setSortBy((prev) => toggleSort(prev, key))}
-                  onClearSort={() => setSortBy(DEFAULT_SORT)}
-                  onOpenPicker={() => setPickerOpen(true)}
-                />
-              )}
-
-              {view === "loading" && (
-                <div className="mx-auto w-full max-w-6xl space-y-4 sm:px-6 sm:py-6">
-                  <SearchProgress key={searchRun} progress={progress} picks={picks} target={searchTarget} difficulty={difficulty} bounty={bountyOnly} onCancel={cancelSearch} />
-                  <ul aria-hidden="true" className="divide-y divide-white/[0.05] overflow-hidden border-y border-white/[0.07] bg-[#0d0d0d] sm:rounded-xl sm:border">
-                    {Array.from({ length: 4 }, (_, i) => (
-                      <SkeletonRow key={i} i={i} />
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {view === "error" && (
-                <StatePanel role="alert" tone="danger" icon={<AlertIcon className="h-5 w-5" />} title="Couldn't load issues" message={error}>
-                  <Button type="button" onClick={retry} className={LIME_BTN}>
-                    <RefreshCw className="h-4 w-4" strokeWidth={2} />
-                    Try again
-                  </Button>
-                </StatePanel>
-              )}
-
-              {view === "landing" && (
-                <Landing
-                  picks={picks}
-                  difficulty={difficulty}
-                  filterCount={filterCount}
-                  notice={notice}
-                  onOpenPicker={() => setPickerOpen(true)}
-                  onSearch={runSearch}
-                  onRunTemplate={runTemplate}
-                />
-              )}
-
-              {(view === "list" || view === "empty") && picks.length > 1 && issues.length > 0 && (
-                <div className="mx-auto w-full max-w-6xl px-4 pb-3 pt-4 sm:px-6 sm:pb-0 sm:pt-6">
-                  <StackSwitch picks={picks} counts={stackCounts} value={only} onChange={setOnly} />
-                </div>
-              )}
-
-              {view === "empty" &&
-                (hiddenByStack ? (
-                  <StatePanel
-                    role="status"
-                    icon={<Layers className="h-5 w-5" strokeWidth={2} />}
-                    title={`No ${only} issues loaded`}
-                    message={`The ${issues.length} loaded ${issues.length === 1 ? "issue belongs" : "issues belong"} to your other stacks.${done ? "" : " Load more to look further."}`}
-                  >
-                    <Button type="button" onClick={() => setOnly(null)} className={LIME_BTN}>
-                      Show all stacks
-                    </Button>
-                    {!done && (
-                      <Button type="button" variant="outline" disabled={loadingMore} onClick={() => void fetchIssues({ page: page + 1 })} className={OUTLINE_BTN}>
-                        Load more issues
-                      </Button>
-                    )}
-                  </StatePanel>
-                ) : hiddenByActive ? (
-                  <StatePanel
-                    role="status"
-                    icon={<Zap className="h-5 w-5" strokeWidth={2} />}
-                    title="Hidden by “Active repos only”"
-                    message={`${issues.length} ${issues.length === 1 ? "issue was" : "issues were"} found, but ${issues.length === 1 ? "its repo has" : "their repos have"} no recent merged PRs.`}
-                  >
-                    <Button type="button" onClick={() => setActiveOnly(false)} className={LIME_BTN}>
-                      Show {issues.length === 1 ? "it" : "them"}
-                    </Button>
-                  </StatePanel>
-                ) : (
-                  <StatePanel
-                    role="status"
-                    icon={<Search className="h-5 w-5" strokeWidth={2} />}
-                    title="No issues matched"
-                    message={`No open ${DIFF[difficulty].label} issues turned up for ${searchTarget}. Try another level or stack.`}
-                  >
-                    <Button type="button" variant="outline" className={OUTLINE_BTN} onClick={() => searchAnotherLevel(FALLBACK_LEVEL[difficulty])}>
-                      <span aria-hidden="true" className={cn("h-2 w-2 rounded-full", DIFF[FALLBACK_LEVEL[difficulty]].dot)} />
-                      Try {DIFF[FALLBACK_LEVEL[difficulty]].label}
-                    </Button>
-                    {bountyOnly && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className={OUTLINE_BTN}
-                        onClick={() => {
-                          setBountyOnly(false)
-                          void fetchIssues({ page: 1, reset: true, bounty: false })
-                        }}
-                      >
-                        <Coins className="h-4 w-4" strokeWidth={2} />
-                        Include unpaid issues
-                      </Button>
-                    )}
-                    <Button type="button" variant="outline" className={OUTLINE_BTN} onClick={() => setPickerOpen(true)}>
-                      <Plus className="h-4 w-4" strokeWidth={2} />
-                      Change stack
-                    </Button>
-                  </StatePanel>
-                ))}
-
-              {view === "list" && (
-                <div className="mx-auto w-full max-w-6xl sm:px-6 sm:py-6">
-                  {partial && (
-                    <div
-                      role="status"
-                      className="mx-4 mb-3 mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-4 py-3 text-[13px] text-amber-100 sm:mx-0 sm:mt-0"
-                    >
-                      <span className="flex items-center gap-2">
-                        <AlertIcon className="h-4 w-4 shrink-0 text-amber-300" />
-                        One of the GitHub searches failed, so this list may be missing issues.
-                      </span>
-                      <button
-                        type="button"
-                        onClick={searchAgain}
-                        className="cursor-pointer rounded font-semibold text-white underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
-                      >
-                        Search again
-                      </button>
-                    </div>
-                  )}
-                  <ul className="relative divide-y divide-white/[0.05] overflow-hidden border-y border-white/[0.07] bg-[#0d0d0d] sm:rounded-xl sm:border">
-                    <AnimatePresence mode="popLayout">
-                      {sortedIssues.map((issue, i) => {
-                        const proposal = proposals[issue.id]
-                        const open = openProposalId === issue.id
-                        return (
-                          <IssueRow
-                            key={issue.id}
-                            issue={issue}
-                            index={i}
-                            showLanguage={picks.length > 1}
-                            copied={copiedKey === `repo:${issue.id}`}
-                            proposalOpen={open}
-                            onOpenDetails={openDetails}
-                            onOpenComments={(it, trigger) => openDetails(it, trigger, { kind: "claims" })}
-                            onCopyRepo={() => void copy(`repo:${issue.id}`, `https://github.com/${repoName(issue.repository_url)}`)}
-                            onToggleProposal={() => toggleProposal(issue)}
-                          >
-                            {open && !issue.isLocked && proposal && (
-                              <Reveal key="proposal">
-                                <ProposalPanel
-                                  issue={issue}
-                                  proposal={proposal}
-                                  copied={copiedKey === `proposal:${issue.id}`}
-                                  onChange={(v) => setProposals((prev) => ({ ...prev, [issue.id]: { ...prev[issue.id], text: v, edited: true } }))}
-                                  onCopy={() => void copy(`proposal:${issue.id}`, proposal.text)}
-                                  onRegenerate={() => void generateProposal(issue)}
-                                  onLearn={(trigger) => openDetails(issue, trigger, { kind: "learn", id: "claim" })}
-                                  onComments={(trigger) => openDetails(issue, trigger, { kind: "claims" })}
-                                />
-                              </Reveal>
-                            )}
-                          </IssueRow>
-                        )
-                      })}
-                    </AnimatePresence>
-                    {loadingMore && [0, 1].map((i) => <SkeletonRow key={`more-${i}`} i={i + 2} />)}
-                  </ul>
-
-                  <div className="px-4 py-5 sm:px-0">
-                    {loadMoreError && (
-                      <div
-                        role="alert"
-                        className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/25 bg-rose-500/[0.06] px-4 py-3 text-[13px] text-rose-200"
-                      >
-                        <span className="flex items-center gap-2">
-                          <AlertIcon className="h-4 w-4 shrink-0 text-rose-400" />
-                          {loadMoreError}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={retry}
-                          className="cursor-pointer rounded font-semibold text-white underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50"
-                        >
-                          Try again
-                        </button>
-                      </div>
-                    )}
-                    {!done && !loadingMore && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => void fetchIssues({ page: page + 1 })}
-                        className={cn(OUTLINE_BTN, "h-11 w-full border-dashed text-neutral-300")}
-                      >
-                        Load more issues
-                      </Button>
-                    )}
-                    {done && (
-                      <p className="text-center font-mono text-[12px] text-neutral-400">
-                        End of results · {count} {count === 1 ? "issue" : "issues"}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )}
-            </main>
+            <HuntPageBody mainRef={mainRef} scrolled={scrolled} setScrolled={setScrolled} viewState={viewState} error={error} loading={loading} loadingMore={loadingMore} count={count} difficulty={difficulty} picks={picks} bountyOnly={bountyOnly} activeOnly={activeOnly} sortBy={sortBy} setSortBy={setSortBy} onOpenPicker={() => setPickerOpen(true)} stackCounts={stackCounts} only={only} setOnly={setOnly} issues={issues} retry={retry} searchAgain={searchAgain} runSearch={runSearch} runTemplate={runTemplate} notice={notice} searchRun={searchRun} progress={progress} searchTarget={searchTarget} cancelSearch={cancelSearch} partial={partial} sortedIssues={sortedIssues} drafts={drafts} copiedKey={copiedKey} copy={copy} drawer={drawer} loadMoreError={loadMoreError} done={done} loadMore={loadMore} onSearchLevel={searchAnotherLevel} onSearchUnpaid={searchUnpaid} onShowActive={() => setActiveOnly(false)} />
           </div>
         </div>
 
-        <SheetContent
-          side={wide ? "right" : "bottom"}
-          showCloseButton={false}
-          className={cn("hunt-sheet z-[1000] flex flex-col gap-0 border-white/10 bg-[#0b0b0b] p-0", wide ? "hunt-filters-drawer" : "max-h-[88dvh] rounded-t-2xl")}
-        >
-          {!wide && <div aria-hidden="true" className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-neutral-700" />}
-          <SheetHeader className={cn("shrink-0 gap-0 px-5 text-left", wide ? "border-b border-white/[0.06]" : "pb-1 pt-2")}>
-            <div className={cn("flex items-center justify-between gap-3", wide ? "h-16" : "h-12")}>
-              <SheetTitle className="flex items-center gap-2 text-[15px] font-semibold text-neutral-100">
-                <SlidersHorizontal className="h-4 w-4 text-neutral-400" strokeWidth={2} />
-                Filters
-              </SheetTitle>
-              <SheetClose asChild>
-                <button type="button" aria-label="Close filters" className={CLOSE_BTN}>
-                  <X className="h-[18px] w-[18px]" strokeWidth={2} />
-                </button>
-              </SheetClose>
-            </div>
-            <SheetDescription className="sr-only">Choose your stack, difficulty and options, then search for issues.</SheetDescription>
-          </SheetHeader>
-          <FiltersPanel variant="sheet" {...filterProps} />
-        </SheetContent>
+        <FiltersSheetContent wide={wide} filterProps={filterProps} />
       </Sheet>
 
       <StackPicker open={pickerOpen} onOpenChange={onPickerOpenChange} picks={picks} onChange={setPicks} />
 
-      <IssueDetailsDrawer
-        issue={detail}
-        open={detailOpen}
-        stack={stack}
-        dir={dir}
-        tab={repoTab}
-        onClose={closeDetails}
-        onNavigate={navigate}
-        onBack={navBack}
-        onTab={setRepoTab}
-        onDraftProposal={draftFromDetails}
-        onSwitchIssue={switchIssue}
-        onCloseAutoFocus={(e) => {
-          // No <SheetTrigger> opened this drawer (any row can), so hand focus back to the row's title ourselves.
-          e.preventDefault()
-          openerRef.current?.focus()
-        }}
-      />
+      <IssueDetailsDrawer {...drawer.props} onDraftProposal={draftFromDetails} />
     </TooltipProvider>
   )
 }

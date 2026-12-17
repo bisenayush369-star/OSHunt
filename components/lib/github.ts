@@ -80,11 +80,17 @@ type GithubAuth = {
 // Prefers the signed-in user's own GitHub access, first from the connected
 // GitHub account stored for this app, then from the standard NextAuth GitHub
 // account token. No personal server-side PAT is required.
-async function resolveGithubAuth(): Promise<GithubAuth> {
+async function resolveGithubAuth(options: { allowAnonymous?: boolean; preferServerToken?: boolean } = {}): Promise<GithubAuth> {
   let userId: string | null = null;
   try {
     const session = await auth();
     userId = session?.user?.id ?? null;
+
+    // Some public-data endpoints (the stargazer list) refuse a signed-in user's OAuth token, which only has
+    // read:user and user:email, and answer 404. Callers for those pass preferServerToken to use GITHUB_TOKEN.
+    if (options.preferServerToken && process.env.GITHUB_TOKEN) {
+      return { headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }, userId };
+    }
 
     if (userId) {
       const connection = await prisma.gitHubConnection.findUnique({
@@ -109,20 +115,23 @@ async function resolveGithubAuth(): Promise<GithubAuth> {
       if (account?.access_token) {
         return { headers: { Authorization: `Bearer ${account.access_token}` }, userId };
       }
+    }
 
-      if (process.env.GITHUB_TOKEN) {
-        return { headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }, userId };
-      }
+    // Server-side token: used for anonymous visitors too. Before, it only applied to signed-in users, so
+    // the public trending feed ran on GitHub's unauthenticated quota (search: ~10 requests/minute) and
+    // returned 403 as soon as a few people loaded the page.
+    if (process.env.GITHUB_TOKEN) {
+      return { headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }, userId };
+    }
 
-      // A user is signed in but we couldn't find any GitHub auth for them
-      // (no connected GitHub, no NextAuth github account, and no trial left),
-      // surface a specific error so server routes can return a clear response
-      // the client can use to prompt the user to connect their GitHub account.
+    // Signed in, but no GitHub auth anywhere. Account-specific routes need an explicit connection;
+    // public-data routes can fall back to GitHub's unauthenticated quota.
+    if (userId && !options.allowAnonymous) {
       throw new NeedsGithubConnectError();
     }
 
-    console.warn("[github] No signed-in GitHub token available; requests will run unauthenticated.");
-    return { headers: {}, userId: null };
+    if (!userId) console.warn("[github] No signed-in GitHub token available; requests will run unauthenticated.");
+    return { headers: {}, userId };
   } catch (error) {
     // If a caller requested a hard failure (we signal this with a
     // NeedsGithubConnectError), re-throw so routes that want an explicit
@@ -131,13 +140,13 @@ async function resolveGithubAuth(): Promise<GithubAuth> {
       throw error;
     }
 
-    console.warn("[github] GitHub auth lookup failed; requests will run unauthenticated.", error);
-    return { headers: {}, userId };
+    console.warn("[github] GitHub auth lookup failed; falling back to the server token if there is one.", error);
+    return process.env.GITHUB_TOKEN ? { headers: { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` }, userId } : { headers: {}, userId };
   }
 }
 
-export async function getGithubAuthHeader(): Promise<Record<string, string>> {
-  return (await resolveGithubAuth()).headers;
+export async function getGithubAuthHeader(options: { preferServerToken?: boolean } = {}): Promise<Record<string, string>> {
+  return (await resolveGithubAuth(options)).headers;
 }
 
 // ==========================================
@@ -315,7 +324,7 @@ const cleanSearchQuery = (query: unknown): string =>
  */
 export async function searchRepos(
   query: string,
-  options: { page?: number; perPage?: number; revalidate?: number } = {},
+  options: { page?: number; perPage?: number; revalidate?: number; allowAnonymous?: boolean } = {},
 ) {
   const trimmedQuery = cleanSearchQuery(query);
   if (!trimmedQuery) return [];
@@ -324,7 +333,7 @@ export async function searchRepos(
   const page = Math.max(1, Math.trunc(options.page ?? 1));
   const revalidate = options.revalidate ?? 30;
 
-  const { headers, userId } = await resolveGithubAuth();
+  const { headers, userId } = await resolveGithubAuth({ allowAnonymous: options.allowAnonymous });
   const url = `https://api.github.com/search/repositories?q=${encodeURIComponent(trimmedQuery)}&per_page=${perPage}&page=${page}&sort=stars&order=desc`;
 
   let res: Response;
@@ -552,8 +561,8 @@ export type GithubClient = {
  * a repository's details (README, issues, languages, stargazers) makes ten or more requests; with the helpers
  * above each one repeated the session and database lookup. Throws NeedsGithubConnectError like they do.
  */
-export async function createGithubClient(): Promise<GithubClient> {
-  const { headers, userId } = await resolveGithubAuth();
+export async function createGithubClient(options: { allowAnonymous?: boolean; preferServerToken?: boolean } = { allowAnonymous: true }): Promise<GithubClient> {
+  const { headers, userId } = await resolveGithubAuth({ allowAnonymous: options.allowAnonymous, preferServerToken: options.preferServerToken });
   return {
     userId,
     path: repoPath,

@@ -1,58 +1,28 @@
 import { NextRequest, NextResponse } from "next/server"
 import { auth } from "@/components/lib/auth"
 import { generateLLMResponse } from "@/components/lib/llmRouter"
-import { canAffordUsage, consumeQuota } from "@/components/lib/quota"
-import { buildChatSystemPrompt, normalizeLevel } from "@/components/lib/gitlensePrompts"
+import { HttpError, fail, isSameOrigin, readJson } from "@/components/lib/security"
+import { CHAT_WORDS, buildChatSystemPrompt, normalizeLevel, wantsDetail } from "@/components/lib/gitlensePrompts"
 
+// The GitLense chat. One question, one short answer: the prompt asks for a few sentences and this route enforces it,
+// so a provider that ignores the instruction still can't send a wall of text.
 // Lower or remove this if your host caps function time below it.
 export const maxDuration = 60
 
 const TIMEOUT_MS = 55_000
-const MAX_BODY_CHARS = 250_000
+const MAX_BODY_BYTES = 96 * 1024
 const MAX_ANALYSIS_CHARS = 20_000
 const MAX_MESSAGES = 24 // the page sends at most 12
 const MAX_USER_CHARS = 2_000 // matches the page's input limit
-const MAX_ASSISTANT_CHARS = 8_000
+const MAX_ASSISTANT_CHARS = 4_000
+const MAX_FILES = 3
+/** A little over what the prompt asks for: the model is not counting, so a few extra words are fine. */
+const HARD_WORDS = { short: Math.round(CHAT_WORDS.short * 1.5), detail: Math.round(CHAT_WORDS.detail * 1.4) } as const
 
 type ChatMessage = { role: "user" | "assistant"; content: string }
 
-/** The structured answer the page renders: a direct answer first, then only the parts that help act on it. */
-interface Answer {
-  tldr: string
-  steps: string[]
-  points: string[]
-  files: { path: string; why: string }[]
-  commands: string[]
-  watchOut: string
-  followUps: string[]
-}
-
 // Owner and repo names are restricted to what GitHub allows, because they end up inside the system prompt.
 const REPO_URL = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9._-]{1,100}?)(?:\.git)?(?:[/?#].*)?$/i
-
-class HttpError extends Error {
-  status: number
-  constructor(status: number, message: string) {
-    super(message)
-    this.status = status
-  }
-}
-
-function fail(message: string, status: number, extra?: Record<string, unknown>) {
-  return NextResponse.json({ error: message, ...extra }, { status })
-}
-
-async function readJsonBody(req: NextRequest): Promise<Record<string, unknown>> {
-  const rawBody = await req.text().catch(() => "")
-  if (rawBody.length > MAX_BODY_CHARS) throw new HttpError(413, "Request too large.")
-  try {
-    const data: unknown = JSON.parse(rawBody)
-    if (data && typeof data === "object" && !Array.isArray(data)) return data as Record<string, unknown>
-  } catch {
-    // fall through to the 400 below
-  }
-  throw new HttpError(400, "Invalid request.")
-}
 
 function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -83,101 +53,94 @@ function normalizeMessages(input: unknown): ChatMessage[] {
   return out
 }
 
-// ── Reading the model's answer ───────────────────────────────────────────────
+// ── Reading the reply ────────────────────────────────────────────────────────
 
-function extractJson(text: string): unknown {
-  const cleaned = text
-    .trim()
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/, "")
-    .trim()
+const words = (text: string) => (text.match(/\S+/g) ?? []).length
+
+/** A provider that answers in the old JSON shape anyway: take the readable parts instead of showing braces. */
+function fromJson(text: string): string | null {
+  const t = text.trim()
+  if (!t.startsWith("{")) return null
   try {
-    return JSON.parse(cleaned)
+    const o = JSON.parse(t.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")) as Record<string, unknown>
+    const str = (v: unknown) => (typeof v === "string" ? v.trim() : "")
+    const head = str(o.tldr) || str(o.reply) || str(o.answer)
+    if (!head) return null
+    const steps = Array.isArray(o.steps) ? o.steps.map(str).filter(Boolean).slice(0, 4) : []
+    const files = Array.isArray(o.files) ? o.files.map((f) => str((f as Record<string, unknown> | null)?.path)).filter(Boolean) : []
+    return [head, steps.map((s, i) => `${i + 1}. ${s}`).join("\n"), files.length ? `FILES: ${files.join(", ")}` : ""].filter(Boolean).join("\n\n")
   } catch {
-    const start = cleaned.indexOf("{")
-    const end = cleaned.lastIndexOf("}")
-    if (start === -1 || end <= start) return null
-    try {
-      return JSON.parse(cleaned.slice(start, end + 1))
-    } catch {
-      return null
-    }
+    return null
   }
 }
 
-const clip = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "")
-
-function strings(v: unknown, max: number, each: number): string[] {
-  const out: string[] = []
-  const seen = new Set<string>()
-  for (const item of Array.isArray(v) ? v : []) {
-    const s = clip(item, each)
-    if (s && !seen.has(s)) {
-      seen.add(s)
-      out.push(s)
+/** Takes the `FILES:` line off the reply. A path is kept only if the analysis the model was given actually contains it. */
+function takeFiles(text: string, analysis: string): { text: string; files: string[] } {
+  const files: string[] = []
+  const fileSet = new Set<string>()
+  const rest = text.replace(/^[ \t]*FILES:[ \t]*(.*)$/gim, (_, list: string) => {
+    for (const item of list.split(",")) {
+      const path = item.trim().replace(/^[`'"]+|[`'"]+$/g, "").replace(/^\.?\//, "")
+      if (path && path.length <= 300 && !/\s/.test(path) && analysis.includes(path) && !fileSet.has(path) && files.length < MAX_FILES) {
+        files.push(path)
+        fileSet.add(path)
+      }
     }
-    if (out.length === max) break
-  }
-  return out
+    return ""
+  })
+  return { text: rest.replace(/\n{3,}/g, "\n\n").trim(), files }
+}
+
+/** Plain text, as the prompt asked: no headings or bold, no em dashes (the voice rule), no stray blank lines. */
+function tidy(text: string): string {
+  return text
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+    .replace(/__([^_\n]+)__/g, "$1")
+    .replace(/\s+—\s+/g, ", ")
+    .replace(/—/g, ", ")
+    .replace(/\r\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
 }
 
 /**
- * Rebuilds the answer from known fields, with hard limits so it stays short whatever the model wrote.
- * A file path is kept only if the analysis the model was given actually mentions it.
+ * Keeps whole paragraphs (and whole code blocks) until the limit is reached. If even the first paragraph is too long,
+ * it is cut after the last full sentence that fits. A code block is never cut: it is what the reader came to copy.
  */
-function normalizeAnswer(raw: unknown, analysis: string): Answer | null {
-  if (!raw || typeof raw !== "object") return null
-  const r = raw as Record<string, unknown>
-  const tldr = clip(r.tldr, 320)
-  if (!tldr) return null
-
-  const files: Answer["files"] = []
-  const filePaths = new Set<string>()
-  for (const item of Array.isArray(r.files) ? r.files : []) {
-    if (!item || typeof item !== "object") continue
-    const path = clip((item as Record<string, unknown>).path, 300).replace(/^[`'"]+|[`'"]+$/g, "").replace(/^\.?\//, "")
-    if (!path || !analysis.includes(path) || filePaths.has(path)) continue
-    filePaths.add(path)
-    files.push({ path, why: clip((item as Record<string, unknown>).why, 200) })
-    if (files.length === 3) break
+function capWords(text: string, max: number): { text: string; trimmed: boolean } {
+  if (words(text) <= max) return { text, trimmed: false }
+  const blocks = text.split(/\n{2,}/)
+  const kept: string[] = []
+  let used = 0
+  for (const block of blocks) {
+    const n = words(block)
+    if (kept.length > 0 && used + n > max) break
+    if (kept.length === 0 && n > max && !block.startsWith("```")) {
+      // Sentences end at punctuation followed by a space, so "wrap.ts" stays in one piece.
+      let cut = ""
+      for (const sentence of block.split(/(?<=[.!?])\s+/)) {
+        const next = cut ? `${cut} ${sentence}` : sentence
+        if (cut && words(next) > max) break
+        cut = next
+      }
+      kept.push(words(cut) > max ? cut.split(/\s+/).slice(0, max).join(" ") : cut)
+      break
+    }
+    kept.push(block)
+    used += n
   }
-
-  const commands = strings(r.commands, 3, 160)
-    .map((c) => c.replace(/^`+|`+$/g, "").replace(/^\$\s+/, ""))
-    .filter((c) => c && !/[\r\n]/.test(c))
-
-  return {
-    tldr,
-    steps: strings(r.steps, 5, 240),
-    points: strings(r.points, 4, 260),
-    files,
-    commands,
-    watchOut: clip(r.watchOut, 260),
-    followUps: strings(r.followUps, 3, 90),
-  }
-}
-
-/** The same answer as plain text: what the page copies, and a fallback if it can't draw the blocks. */
-function answerToText(a: Answer): string {
-  return [
-    a.tldr,
-    a.steps.map((s, i) => `${i + 1}. ${s}`).join("\n"),
-    a.points.map((p) => `- ${p}`).join("\n"),
-    a.files.length ? `Files:\n${a.files.map((f) => `- ${f.path}${f.why ? `: ${f.why}` : ""}`).join("\n")}` : "",
-    a.commands.length ? `Commands:\n${a.commands.map((c) => `$ ${c}`).join("\n")}` : "",
-    a.watchOut ? `Watch out: ${a.watchOut}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n\n")
+  return { text: kept.join("\n\n").trim(), trimmed: true }
 }
 
 export async function POST(req: NextRequest) {
   try {
+    if (!isSameOrigin(req)) return fail("Forbidden", 403)
     const session = await auth()
     const userId = session?.user?.id
     if (!userId) return fail("Unauthorized", 401)
 
-    const body = await readJsonBody(req)
+    const body = await readJson(req, MAX_BODY_BYTES)
 
     const repoMatch = typeof body.repoUrl === "string" ? REPO_URL.exec(body.repoUrl.trim().slice(0, 300)) : null
     if (!repoMatch) throw new HttpError(400, "Invalid GitHub URL")
@@ -190,31 +153,27 @@ export async function POST(req: NextRequest) {
 
     const level = normalizeLevel(body.expertiseLevel)
     const analysis = typeof body.analysis === "string" ? body.analysis.slice(0, MAX_ANALYSIS_CHARS) : ""
+    const detail = wantsDetail(history[history.length - 1].content)
 
-    const quotaCheck = await canAffordUsage(userId, { ai: 1 })
-    if (!quotaCheck.allowed) {
-      const reason = quotaCheck.reason || "You've reached your usage limit."
-      return fail(reason, 403, { reason })
-    }
-
-    const systemPrompt = buildChatSystemPrompt({ level, owner, repo, analysis })
+    const systemPrompt = buildChatSystemPrompt({ level, owner, repo, analysis, detail })
 
     // llmRouter expects a real conversation array, not a flattened block of text.
     const { text } = await withTimeout(generateLLMResponse(history, systemPrompt), TIMEOUT_MS)
     const raw = typeof text === "string" ? text.trim() : ""
 
-    // An empty answer costs the user nothing: quota is only consumed once there is something to show.
+    // An empty answer receives an error without charging usage.
     if (!raw) throw new HttpError(502, "The model returned an empty answer. Try again.")
-    await consumeQuota(userId, { ai: 1 })
 
-    // A weaker provider may ignore the JSON contract: the page then shows the text as it came.
-    const answer = normalizeAnswer(extractJson(raw), analysis)
-    return NextResponse.json({ answer, reply: answer ? answerToText(answer) : raw })
+    const { text: body2, files } = takeFiles(tidy(fromJson(raw) ?? raw), analysis)
+    const { text: reply, trimmed } = capWords(body2, detail ? HARD_WORDS.detail : HARD_WORDS.short)
+    if (!reply) throw new HttpError(502, "The model returned an empty answer. Try again.")
+
+    return NextResponse.json({ reply, files, trimmed }, { headers: { "Cache-Control": "no-store" } })
   } catch (err) {
-    if (err instanceof HttpError) return fail(err.message, err.status)
+    if (err instanceof HttpError) return fail(err.message, err.status, err.headers)
     const timedOut = (err as { code?: unknown } | null)?.code === "TIMEOUT"
-    const detail = err as { response?: { data?: unknown }; message?: string } | null
-    console.error("/api/chat failed:", detail?.response?.data || detail?.message || "Unknown error")
+    const info = err as { response?: { data?: unknown }; message?: string } | null
+    console.error("/api/chat failed:", info?.response?.data || info?.message || "Unknown error")
     return timedOut ? fail("The answer took too long. Try again.", 504) : fail("Couldn't get an answer. Try again.", 500)
   }
 }

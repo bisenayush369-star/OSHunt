@@ -1,7 +1,6 @@
 "use client"
 
 import { Suspense, useEffect, useRef, useState, type FormEvent } from "react"
-import Image from "next/image"
 import Link from "next/link"
 import { getCsrfToken, signIn, useSession } from "next-auth/react"
 import { useRouter, useSearchParams } from "next/navigation"
@@ -15,15 +14,18 @@ import { Label } from "@/components/ui/label"
 import { AuthAlert } from "@/components/auth/auth-alert"
 import { AuthProviderButtons } from "@/components/auth/provider-buttons"
 import { cn } from "@/components/lib/utils"
+import { PASSWORD_MAX, PASSWORD_RULES as RULES, passwordProblem } from "@/components/lib/password-policy"
+import "@/components/site/site.css"
+import { BrandLockup } from "@/components/site/mark"
 
 // Layout reference: framer.com/login. One small centered column (288px), logo above, flat dark background.
-// Palette: accent #a8ff3e · bg #111111 · field #1a1a1a · border #262626 · text #ededed · label #a3a3a3 · muted #8a8a8a
+// Palette: accent #a8ff3e · bg #090909 · field #1a1a1a · border #262626 · text #ededed · label #a3a3a3 · muted #8a8a8a
 
 // Set to false for OAuth-only signup (no email/password).
 const PASSWORD_SIGNUP = true
 // Expected: POST { name, email, password } -> 2xx on success, 409 if the email already exists. Change to match your API.
 const REGISTER_ENDPOINT = "/api/register"
-// Same contract as your old onboarding page: POST { firstName, lastName, email, newsletter, useCase }
+// POST { firstName, lastName, newsletter, useCase }. The server takes the email from the signed-in session, never from this body.
 const ONBOARDING_ENDPOINT = "/api/onboarding"
 // How long a Google/GitHub button plays its animation after a click, before the new tab opens (2-3 seconds).
 const HOLD_MS = 2500
@@ -32,13 +34,18 @@ const USE_CASES = ["Personal projects", "School / education", "Business", "Agenc
 type UseCase = (typeof USE_CASES)[number]
 
 const ERROR_MESSAGES: Record<string, string> = {
-  Configuration: "Sign-up isn't configured here. Add the OAuth keys to .env.local and restart.",
+  Configuration: "Sign-up is unavailable right now. Please try again in a few minutes.",
   OAuthAccountNotLinked: "That email is linked to a different sign-in method. Use the one you signed up with.",
   AccessDenied: "Access was denied. Try again.",
   OAuthSignin: "We couldn't start sign-up. Try again.",
   OAuthCallback: "We couldn't complete sign-up. Try again.",
   Default: "Something went wrong creating your account. Try again.",
 }
+
+// A plain ERROR_MESSAGES[code] answers ?error=constructor or ?error=__proto__ with a built-in object, and rendering that
+// crashes the page. Only the keys above count.
+const messageFor = (code: string | null | undefined) =>
+  code && Object.prototype.hasOwnProperty.call(ERROR_MESSAGES, code) ? ERROR_MESSAGES[code] : ERROR_MESSAGES.Default
 
 const PROVIDERS = [
   { id: "github", label: "GitHub", icon: "/github.svg" },
@@ -48,12 +55,7 @@ const PROVIDERS = [
 type ProviderId = (typeof PROVIDERS)[number]["id"]
 type Busy = ProviderId | "credentials" | "onboarding" | null
 
-const RULES = [
-  { id: "len", label: "8+ characters", test: (p: string) => p.length >= 8 },
-  { id: "case", label: "Upper & lower case", test: (p: string) => /[a-z]/.test(p) && /[A-Z]/.test(p) },
-  { id: "num", label: "A number", test: (p: string) => /\d/.test(p) },
-  { id: "sym", label: "A symbol", test: (p: string) => /[^A-Za-z0-9]/.test(p) },
-]
+// The rules live in components/lib/password-policy.ts, so the server enforces the same ones this form shows.
 const STRENGTH = ["", "bg-red-400", "bg-amber-400", "bg-lime-300", "bg-[#a8ff3e]"]
 const STRENGTH_LABEL = ["", "Weak", "Fair", "Good", "Strong"]
 
@@ -74,8 +76,14 @@ function safeCallbackUrl(raw: string | null, depth = 0): string {
   } catch {
     /* keep raw */
   }
-  // Same-site paths only (blocks //evil.com and /\evil.com)
-  if (!url.startsWith("/") || url.startsWith("//") || url.startsWith("/\\")) return "/"
+  // Same-site paths only. Browsers delete tabs and line breaks inside a URL, so "/<tab>/evil.com" becomes "//evil.com", and a
+  // backslash counts as a slash: refuse control characters and backslashes outright, then confirm by parsing.
+  if (!url.startsWith("/") || url.startsWith("//") || /[\u0000-\u001f\u007f\\]/.test(url)) return "/"
+  try {
+    if (new URL(url, "http://localhost").origin !== "http://localhost") return "/"
+  } catch {
+    return "/"
+  }
   try {
     const parsed = new URL(url, "http://localhost")
     const nested = readQueryParam(parsed.searchParams, "callbackUrl")
@@ -91,6 +99,10 @@ function safeCallbackUrl(raw: string | null, depth = 0): string {
 // The login and sign-up pages link to each other, so the page the visitor was heading for travels with them.
 const withCallbackUrl = (path: string, destination: string) =>
   destination === "/" ? path : `${path}?callbackUrl=${encodeURIComponent(destination)}`
+
+// The account exists but the automatic sign-in did not go through: the login page says so (?created=1) and keeps the destination.
+const loginAfterSignup = (destination: string) =>
+  `/login?created=1${destination === "/" ? "" : `&callbackUrl=${encodeURIComponent(destination)}`}`
 
 // Where an OAuth sign-up comes back to (in the new tab): THIS page, on the use-case step, so it works whatever the route
 // is called (/signin, /signup, ...). It used to be a fixed "/signup?step=2", which is a 404 when the page lives elsewhere.
@@ -168,13 +180,13 @@ const inputClass = cn(
 const buttonBase = cn(
   control,
   "cursor-pointer gap-2 border px-4 text-[14px] font-medium shadow-none transition-[background-color,border-color,transform] duration-150",
-  "active:scale-[0.985] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#111111]",
+  "active:scale-[0.985] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090909]",
   "disabled:cursor-not-allowed disabled:opacity-50"
 )
 // White = the main action (like framer's "Continue with Google"). Dark = everything else.
 const whiteButton = cn(
   buttonBase,
-  "border-transparent bg-white text-[#111111] hover:bg-[#e6e6e6] focus-visible:border-transparent focus-visible:ring-white/60"
+  "border-transparent bg-white text-[#090909] hover:bg-[#e6e6e6] focus-visible:border-transparent focus-visible:ring-white/60"
 )
 const darkButton = cn(
   buttonBase,
@@ -224,7 +236,7 @@ const BrandMark = ({ className }: { className?: string }) => (
     href="/"
     aria-label="OSHunt home"
     className={cn(
-      "relative mx-auto flex size-10 items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a8ff3e]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#111111]",
+      "relative mx-auto flex h-10 w-fit items-center justify-center rounded-sm px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a8ff3e]/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090909]",
       className
     )}
   >
@@ -233,15 +245,7 @@ const BrandMark = ({ className }: { className?: string }) => (
         <span className="block size-full rounded-full border border-[#a8ff3e]/50 opacity-0 motion-safe:animate-[logo-ping-fade_1.8s_linear_0.4s_1_both]" />
       </span>
     </span>
-    <Image
-      src="/white.png"
-      alt="OSHunt logo"
-      width={36}
-      height={36}
-      priority
-      className="drop-shadow-[0_0_14px_rgba(168,255,62,0.3)]"
-      style={{ display: "block", width: "36px", height: "36px", objectFit: "contain" }}
-    />
+    <BrandLockup />
   </Link>
 )
 
@@ -383,12 +387,12 @@ function StepOneForm({
           <m.form variants={rise} onSubmit={onSubmit} className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="name" className={labelClass}>Full name</Label>
-              <Input id="name" name="name" placeholder="Jane Doe" autoComplete="name" autoCapitalize="words" required disabled={busy !== null} aria-describedby={error ? "auth-error" : undefined} className={inputClass} />
+              <Input id="name" name="name" placeholder="Jane Doe" autoComplete="name" autoCapitalize="words" maxLength={80} required disabled={busy !== null} aria-describedby={error ? "auth-error" : undefined} className={inputClass} />
             </div>
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="email" className={labelClass}>Email address</Label>
-              <Input id="email" name="email" type="email" placeholder="you@example.com" autoComplete="email" autoCapitalize="none" spellCheck={false} required disabled={busy !== null} aria-describedby={error ? "auth-error" : undefined} className={inputClass} />
+              <Input id="email" name="email" type="email" placeholder="you@example.com" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} required disabled={busy !== null} aria-describedby={error ? "auth-error" : undefined} className={inputClass} />
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -399,6 +403,7 @@ function StepOneForm({
                   name="password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="new-password"
+                  maxLength={PASSWORD_MAX}
                   aria-describedby={error ? "password-rules auth-error" : "password-rules"}
                   placeholder="Create a strong password"
                   required
@@ -522,7 +527,7 @@ function SignupForm() {
   const csrfRef = useRef<string | null>(null)
   const [opened, setOpened] = useState<ProviderId | null>(null)
   const holdTimer = useRef<number | null>(null)
-  const error = formError ?? (errorCode ? (ERROR_MESSAGES[errorCode] ?? ERROR_MESSAGES.Default) : null)
+  const error = formError ?? (errorCode ? messageFor(errorCode) : null)
 
   const results = RULES.map((r) => ({ ...r, ok: r.test(password) }))
   const score = results.filter((r) => r.ok).length
@@ -592,8 +597,9 @@ function SignupForm() {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (busy) return
-    if (score < RULES.length) {
-      setFormError("Use 8+ characters with upper and lower case, a number and a symbol.")
+    const passwordIssue = passwordProblem(password)
+    if (passwordIssue) {
+      setFormError(passwordIssue)
       document.getElementById("password")?.focus()
       return
     }
@@ -619,7 +625,7 @@ function SignupForm() {
       const login = await signIn("credentials", { email, password, redirect: false })
       if (login?.error) {
         navigating = true
-        router.replace("/login")
+        router.replace(loginAfterSignup(callbackUrl))
       } else {
         setAccount({ name, email })
       }
@@ -644,7 +650,6 @@ function SignupForm() {
         body: JSON.stringify({
           firstName,
           lastName: rest.join(" "),
-          email: account?.email || session?.user?.email || "",
           newsletter,
           useCase,
         }),
@@ -654,7 +659,9 @@ function SignupForm() {
         router.replace(callbackUrl)
         router.refresh()
       } else if (res.status === 401) {
-        signIn()
+        // The session ended between the two steps. The built-in next-auth page is unstyled; use ours.
+        navigating = true
+        router.replace(withCallbackUrl("/login", callbackUrl))
       } else {
         setFormError("Couldn't save your profile. Give it another try in a moment.")
       }
@@ -713,10 +720,10 @@ export default function SignupPage() {
   return (
     <div
       className={cn(
-        "font-sans",
+        "os-mono",
         "relative isolate flex min-h-dvh flex-col items-center justify-center overflow-x-clip px-4 pb-[calc(2.5rem+env(safe-area-inset-bottom))] pt-[calc(2.5rem+env(safe-area-inset-top))] text-white antialiased"
       )}
-      style={{ backgroundColor: "#111111", colorScheme: "dark" }}
+      style={{ backgroundColor: "#090909", colorScheme: "dark" }}
     >
       <MotionConfig reducedMotion="user">
         <LazyMotion features={domAnimation}>

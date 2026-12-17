@@ -47,7 +47,9 @@ async function checkRepoHealth(repoName: string, githubHeaders: Record<string, s
       headers: {
         Accept: "application/vnd.github+json",
         ...githubHeaders
-      }
+      },
+      // A slow GitHub must not hold a search open: past this the repo is shown without its merge record.
+      signal: AbortSignal.timeout(8_000)
     });
 
     if (!res.ok) return { isActive: true, lastActivityAt: null, merge: null };
@@ -289,7 +291,7 @@ async function searchOnce(plan: Plan, perPage: number, difficulty: string, bount
   let status = 0;
   let items: GitHubIssueItem[] = [];
   try {
-    const res = await fetch(url, { headers });
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(12_000) });
     status = res.status;
     if (res.ok) items = ((await res.json()) as { items?: GitHubIssueItem[] }).items ?? [];
   } catch {
@@ -364,21 +366,8 @@ async function fetchIssuesForSelections(
 
   const items = merged.map((item) => {
     const repoHealth = health.get(repoOf(item));
-    const rawLabels = Array.isArray(item.labels)
-      ? item.labels.flatMap((label) => {
-          if (typeof label !== "object" || label === null) return [];
-          const name = "name" in label && typeof label.name === "string" ? label.name : null;
-          return name ? [{ name }] : [];
-        })
-      : [];
-    const hasDifficultyLabel = rawLabels.some((label) =>
-      DIFFICULTY_LABEL_NAMES.has(label.name.toLowerCase().replace(/\s+/g, " "))
-    );
-    const syntheticName = SYNTHETIC_DIFFICULTY_LABEL[difficulty];
-
     return {
       ...item,
-      labels: hasDifficultyLabel || !syntheticName ? rawLabels : [...rawLabels, { name: syntheticName }],
       body: typeof item.body === "string" ? item.body.slice(0, MAX_BODY_CHARS) : null,
       isActiveRepo: repoHealth ? repoHealth.isActive : true,
       repoLastActivityAt: repoHealth ? repoHealth.lastActivityAt : null,
@@ -499,14 +488,3 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Failed to fetch issues", items: [] }, { status: 500 });
   }
 }
-
-const DIFFICULTY_LABEL_NAMES = new Set(
-  Object.values(DIFFICULTY_LABELS).flat().map((name) => name.toLowerCase().replace(/\s+/g, " "))
-);
-
-const SYNTHETIC_DIFFICULTY_LABEL: Record<string, string> = {
-  easy: "good first issue",
-  medium: "medium",
-  hard: "hard",
-  extreme: "expert",
-};

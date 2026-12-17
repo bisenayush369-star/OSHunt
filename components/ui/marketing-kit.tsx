@@ -270,22 +270,3 @@ export function useScrollProgress<T extends HTMLElement>() {
 
   return ref
 }
-
-export default {
-  BTN_PRIMARY,
-  BTN_SECONDARY,
-  Backdrop,
-  Container,
-  Counter,
-  HeroPill,
-  IconArrowRight,
-  IconCheck,
-  IconCross,
-  LockCard,
-  LockFrame,
-  PageShell,
-  Reveal,
-  SectionHead,
-  TerminalWindow,
-  useScrollProgress,
-}

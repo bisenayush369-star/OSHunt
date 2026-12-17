@@ -16,11 +16,11 @@ import {
   type RefObject,
 } from "react"
 import ReactMarkdown, { type Components } from "react-markdown"
+import useSWR from "swr"
 import { SiGithub } from "react-icons/si"
 import {
   ArrowLeft,
   ArrowRight,
-  ArrowUp,
   ArrowUpRight,
   Blocks,
   BookOpen,
@@ -37,6 +37,7 @@ import {
   Code2,
   Compass,
   Copy,
+  CornerDownLeft,
   CornerDownRight,
   Cpu,
   Database,
@@ -277,7 +278,7 @@ type Detail =
   | { kind: "tech"; tech: TechItem }
   | { kind: "file"; path: string; why: string; back: Detail | null }
 
-const BRAND = "#a8ff3e"
+const BRAND = "#39d353"
 const CHAT_LIMIT = 2000
 const HISTORY_LIMIT = 12
 
@@ -293,7 +294,7 @@ const TONES: Record<Tone, { icon: string; chip: string; text: string; dot: strin
   violet: { icon: "border-violet-400/25 bg-violet-400/10 text-violet-300", chip: "border-violet-400/25 bg-violet-400/10 text-violet-200", text: "text-violet-300", dot: "bg-violet-400", bar: "bg-violet-400", border: "border-violet-400/40", soft: "bg-violet-400/[0.07]", ring: "ring-violet-400/50" },
   amber: { icon: "border-amber-400/25 bg-amber-400/10 text-amber-300", chip: "border-amber-400/25 bg-amber-400/10 text-amber-200", text: "text-amber-300", dot: "bg-amber-400", bar: "bg-amber-400", border: "border-amber-400/40", soft: "bg-amber-400/[0.07]", ring: "ring-amber-400/50" },
   rose: { icon: "border-rose-400/25 bg-rose-400/10 text-rose-300", chip: "border-rose-400/25 bg-rose-400/10 text-rose-200", text: "text-rose-300", dot: "bg-rose-400", bar: "bg-rose-400", border: "border-rose-400/40", soft: "bg-rose-400/[0.07]", ring: "ring-rose-400/50" },
-  lime: { icon: "border-[#a8ff3e]/25 bg-[#a8ff3e]/10 text-[#c6ff7a]", chip: "border-[#a8ff3e]/25 bg-[#a8ff3e]/10 text-[#d3ff9a]", text: "text-[#c6ff7a]", dot: "bg-[#a8ff3e]", bar: "bg-[#a8ff3e]", border: "border-[#a8ff3e]/40", soft: "bg-[#a8ff3e]/[0.06]", ring: "ring-[#a8ff3e]/50" },
+  lime: { icon: "border-[#39d353]/25 bg-[#39d353]/10 text-[#7ee787]", chip: "border-[#39d353]/25 bg-[#39d353]/10 text-[#aff5b4]", text: "text-[#7ee787]", dot: "bg-[#39d353]", bar: "bg-[#39d353]", border: "border-[#39d353]/40", soft: "bg-[#39d353]/[0.06]", ring: "ring-[#39d353]/50" },
 }
 
 /** Four phases from nothing to a merged pull request. Each step belongs to one, and each phase has its own colour. */
@@ -373,13 +374,6 @@ const POPULAR_POOL: PopularRepo[] = [
   { repo: "spring-projects/spring-boot", desc: "Spring Boot helps you build production-grade applications", lang: "Java", tag: "Backend" },
 ]
 
-const TAG_TONE: Record<string, Tone> = {
-  Frontend: "sky", "UI kit": "sky", App: "sky", Library: "sky", Mobile: "sky",
-  Backend: "violet", Database: "violet", Runtime: "violet", Desktop: "violet", Automation: "violet",
-  CLI: "amber", DevTools: "amber", Editor: "amber",
-  AI: "lime",
-}
-
 const HOW_IT_WORKS: { title: string; desc: string; tone: Tone }[] = [
   { title: "Paste a link", desc: "A GitHub repo, issue or PR. Paste the URL or pick one above.", tone: "sky" },
   { title: "GitLense reads it", desc: "The file tree, manifests, docs and the files most worth opening. Real files, not a summary of the README.", tone: "violet" },
@@ -388,6 +382,7 @@ const HOW_IT_WORKS: { title: string; desc: string; tone: Tone }[] = [
 ]
 
 const ASK_PLACEHOLDERS = [
+  "Ask about this repo",
   "How do I make my first contribution?",
   "Which files should I read first?",
   "How do I run the tests?",
@@ -1237,13 +1232,31 @@ function isAbort(err: unknown) {
 // ────────────────────────────────────────────────────────────────────────────
 
 const GL_CSS = `
-@property --gb-a { syntax: '<number>'; inherits: false; initial-value: .38; }
+@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap");
+
+/* Terminal Green: GitHub-dark greys and tones replace the neutral, sky, violet, amber and rose scales on this page, its sheets and its menus. JetBrains Mono is the only typeface. */
+.gl-root, .gl-sheet, .gl-menu {
+  --color-neutral-50: #f0f6fc; --color-neutral-100: #e6edf3; --color-neutral-200: #c9d1d9; --color-neutral-300: #b1bac4; --color-neutral-400: #8b949e;
+  --color-neutral-500: #7d8590; --color-neutral-600: #484f58; --color-neutral-700: #30363d; --color-neutral-800: #21262d; --color-neutral-900: #161b22; --color-neutral-950: #0d1117;
+  --color-sky-100: #cae8ff; --color-sky-200: #a5d6ff; --color-sky-300: #79c0ff; --color-sky-400: #79c0ff; --color-sky-500: #58a6ff;
+  --color-violet-100: #eddcff; --color-violet-200: #e2c5ff; --color-violet-300: #d2a8ff; --color-violet-400: #d2a8ff; --color-violet-500: #bc8cff;
+  --color-amber-100: #f8e3a1; --color-amber-200: #f2cc60; --color-amber-300: #e3b341; --color-amber-400: #d29922; --color-amber-500: #bb8009;
+  --color-rose-100: #ffdcd7; --color-rose-200: #ffc1ba; --color-rose-300: #ffa198; --color-rose-400: #ff7b72; --color-rose-500: #f85149;
+  font-family: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+.gl-root .font-mono, .gl-sheet .font-mono, .gl-menu .font-mono { font-family: inherit; }
 
 .gl-scroll { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.14) transparent; }
 .gl-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
 .gl-scroll::-webkit-scrollbar-track { background: transparent; }
 .gl-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border: 2px solid transparent; border-radius: 8px; background-clip: padding-box; }
 .gl-scroll::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,.24); border: 2px solid transparent; background-clip: padding-box; }
+
+/* Touch: no grey flash on tap, no double-tap delay, controls are not text to select, and fields are 16px on phones so iOS does not zoom. */
+.gl-root, .gl-sheet { -webkit-tap-highlight-color: transparent; }
+.gl-root :is(button, [role="button"], [role="radio"], summary, a[href]), .gl-sheet :is(button, a[href]) { touch-action: manipulation; }
+.gl-root :is(button, [role="button"], [role="radio"]), .gl-sheet button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+@media (pointer: coarse) { .gl-root :is(input, textarea, select), .gl-sheet :is(input, textarea, select) { font-size: 16px; } }
 
 /* Tailwind 4 resets buttons to the default cursor, so everything clickable here says so itself. */
 .gl-root :is(button, [role="button"], [role="radio"], summary, a[href]):not(:disabled):not([aria-disabled="true"]), .gl-sheet :is(button, a[href]):not(:disabled), .gl-menu [role="menuitemradio"] { cursor: pointer; }
@@ -1254,8 +1267,6 @@ const GL_CSS = `
 @keyframes gl-blur { from { opacity: 0; filter: blur(10px); transform: translate3d(0, 8px, 0); } to { opacity: 1; filter: blur(0); transform: none; } }
 @keyframes gl-shimmer { to { transform: translateX(100%); } }
 @keyframes gl-dot { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
-@keyframes gl-drift-a { from { transform: translate3d(-4%, -2%, 0) scale(1); } to { transform: translate3d(7%, 5%, 0) scale(1.14); } }
-@keyframes gl-drift-b { from { transform: translate3d(5%, 3%, 0) scale(1.06); } to { transform: translate3d(-7%, -4%, 0) scale(.94); } }
 @keyframes gl-travel { from { transform: translateX(-100%); } to { transform: translateX(743%); } }
 @keyframes gl-travel-y { from { transform: translateY(-100%); } to { transform: translateY(743%); } }
 @keyframes gl-pop { 0% { transform: scale(.5); opacity: 0; } 60% { transform: scale(1.18); opacity: 1; } 100% { transform: scale(1); } }
@@ -1264,7 +1275,6 @@ const GL_CSS = `
 @keyframes gl-sheen { from { transform: translateX(-130%) skewX(-18deg); } to { transform: translateX(330%) skewX(-18deg); } }
 @keyframes gl-ph-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes gl-ping { 0% { box-shadow: 0 0 0 0 rgba(255,255,255,.45); } 100% { box-shadow: 0 0 0 12px rgba(255,255,255,0); } }
-@keyframes gl-float { from { transform: translateY(0); } to { transform: translateY(-5px); } }
 
 .gl-rise { animation: gl-rise .5s cubic-bezier(.22,1,.36,1) var(--d, 0ms) backwards; }
 .gl-fade { animation: gl-fade .25s ease-out backwards; }
@@ -1278,32 +1288,17 @@ const GL_CSS = `
 .gl-pop { animation: gl-pop .38s cubic-bezier(.34,1.56,.64,1); }
 .gl-ph { animation: gl-ph-in .5s cubic-bezier(.22,1,.36,1) backwards; }
 .gl-ping { animation: gl-ping .9s ease-out; }
-.gl-float { animation: gl-float 3.2s ease-in-out infinite alternate; }
 .gl-caret::after { content: ""; display: inline-block; width: 2px; height: 1.05em; margin-left: 2px; vertical-align: -.16em; background: currentColor; animation: gl-caret 1s steps(1) infinite; }
 
-/* Hero: a slow aurora and a faded grid behind the headline. */
-.gl-aurora { position: absolute; inset: 0 0 auto 0; z-index: -1; height: 620px; overflow: hidden; pointer-events: none; -webkit-mask-image: linear-gradient(#000 50%, transparent); mask-image: linear-gradient(#000 50%, transparent); }
-.gl-aurora i { position: absolute; display: block; border-radius: 9999px; filter: blur(84px); will-change: transform; }
-.gl-aurora i:nth-child(1) { left: 6%; top: 2%; width: 520px; height: 380px; background: #7c3aed; opacity: .34; animation: gl-drift-a 26s ease-in-out infinite alternate; }
-.gl-aurora i:nth-child(2) { right: 4%; top: -2%; width: 560px; height: 360px; background: #0ea5e9; opacity: .3; animation: gl-drift-b 31s ease-in-out infinite alternate; }
-.gl-aurora i:nth-child(3) { left: 36%; top: 40%; width: 420px; height: 240px; background: #f43f5e; opacity: .11; animation: gl-drift-a 37s ease-in-out infinite alternate-reverse; }
+/* Hero: a faded grid behind the headline. */
 .gl-grid { position: absolute; inset: 0 0 auto 0; z-index: -1; height: 620px; pointer-events: none; background-image: linear-gradient(to right, rgba(255,255,255,.05) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,.05) 1px, transparent 1px); background-size: 56px 56px; -webkit-mask-image: radial-gradient(ellipse 70% 62% at 50% 0%, #000 28%, transparent 76%); mask-image: radial-gradient(ellipse 70% 62% at 50% 0%, #000 28%, transparent 76%); }
-.gl-gradtext { background: linear-gradient(95deg, #a8ff3e 0%, #38bdf8 54%, #a78bfa 100%); -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
+.gl-accent { color: #39d353; }
 
-/* A gradient stroke around a dark fill: the composer, the Hunt card. */
-.gl-gborder { --gb-a: .38; border: 1px solid transparent; transition: --gb-a .35s ease; background: linear-gradient(var(--gb-fill, #0d0d0f), var(--gb-fill, #0d0d0f)) padding-box, linear-gradient(115deg, rgba(168,255,62,var(--gb-a)), rgba(56,189,248,var(--gb-a)) 46%, rgba(167,139,250,var(--gb-a))) border-box; }
-.gl-gborder:focus-within, .gl-gborder[data-live="true"] { --gb-a: .9; }
-.gl-gborder[data-invalid="true"] { background: linear-gradient(var(--gb-fill, #0d0d0f), var(--gb-fill, #0d0d0f)) padding-box, linear-gradient(rgba(251,113,133,.75), rgba(251,113,133,.75)) border-box; }
-
-/* A soft two-colour wash behind a card header: no edges, it fades out on every side. */
-.gl-wash { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(60% 100% at 0% 0%, rgba(56,189,248,.15), transparent 72%), radial-gradient(55% 90% at 100% 0%, rgba(167,139,250,.15), transparent 72%); }
-
-/* The detail sheets start with a wash in the colour of what they describe. */
-.gl-tw-sky { background: radial-gradient(75% 150% at 0% 0%, rgba(56,189,248,.17), transparent 72%); }
-.gl-tw-violet { background: radial-gradient(75% 150% at 0% 0%, rgba(167,139,250,.17), transparent 72%); }
-.gl-tw-amber { background: radial-gradient(75% 150% at 0% 0%, rgba(251,191,36,.15), transparent 72%); }
-.gl-tw-lime { background: radial-gradient(75% 150% at 0% 0%, rgba(168,255,62,.13), transparent 72%); }
-.gl-tw-rose { background: radial-gradient(75% 150% at 0% 0%, rgba(251,113,133,.15), transparent 72%); }
+/* A flat border that turns green while the field has focus or the link is valid: the composer. */
+.gl-gborder { border: 1px solid rgba(255,255,255,.1); background: var(--gb-fill, #161b22); transition: border-color .2s ease; }
+.gl-gborder[data-live="true"] { border-color: rgba(57,211,83,.35); }
+.gl-gborder:focus-within { border-color: rgba(57,211,83,.6); }
+.gl-gborder[data-invalid="true"] { border-color: rgba(251,113,133,.75); }
 
 /* Primary buttons carry a sheen that crosses once on hover. */
 .gl-sheen { position: relative; overflow: hidden; isolation: isolate; }
@@ -1329,18 +1324,16 @@ const GL_CSS = `
 .gl-spot::after { padding: 1px; background: radial-gradient(240px circle at var(--mx) var(--my), rgba(255,255,255,.3), transparent 65%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; }
 .gl-spot:hover::before, .gl-spot:hover::after, .gl-spot:focus-visible::before, .gl-spot:focus-visible::after { opacity: 1; }
 
-/* The chat input: a gradient line draws under it while it has focus. */
+/* The chat input: its border turns green while it has focus. */
 .gl-ask { position: relative; transition: border-color .2s ease, box-shadow .25s ease; }
-.gl-ask:focus-within { border-color: rgba(255,255,255,.34); box-shadow: 0 0 0 3px rgba(167,139,250,.16); }
-.gl-ask::after { content: ""; position: absolute; left: 14px; right: 14px; bottom: -1px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #38bdf8, #a78bfa, #a8ff3e); transform: scaleX(0); transform-origin: left; transition: transform .5s cubic-bezier(.22,1,.36,1); }
-.gl-ask:focus-within::after { transform: scaleX(1); }
+.gl-ask:focus-within { border-color: rgba(57,211,83,.55); }
 
 @media (prefers-reduced-motion: reduce) {
-  .gl-rise, .gl-fade, .gl-blur, .gl-skel::after, .gl-dot, .gl-line, .gl-pop, .gl-ph, .gl-ping, .gl-float, .gl-caret::after, .gl-aurora i, .gl-beam::after, .gl-sheen:hover:not(:disabled)::after { animation: none !important; }
+  .gl-rise, .gl-fade, .gl-blur, .gl-skel::after, .gl-dot, .gl-line, .gl-pop, .gl-ph, .gl-ping, .gl-caret::after, .gl-beam::after, .gl-sheen:hover:not(:disabled)::after { animation: none !important; }
   .gl-dot { opacity: .7; }
   .gl-caret::after { opacity: 1; }
   .gl-reveal { opacity: 1; transform: none; transition: none; }
-  .gl-expand, .gl-ask, .gl-ask::after, .gl-gborder { transition: none; }
+  .gl-expand, .gl-ask, .gl-gborder { transition: none; }
   .gl-spot::before, .gl-spot::after { transition: none; }
   .gl-root *, .gl-root *::before, .gl-root *::after, .gl-sheet, .gl-sheet *, .gl-sheet *::before, .gl-sheet *::after { transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
@@ -1352,22 +1345,22 @@ const GL_CSS = `
 
 /** Primary action: the one control per view that carries the brand lime. */
 const LIME_BTN =
-  "gl-sheen h-10 gap-2 rounded-lg bg-[#a8ff3e] px-4 text-[13.5px] font-semibold text-neutral-950 hover:bg-[#bcff6a] focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0d0d0d] active:scale-[0.98]"
+  "gl-sheen h-10 gap-2 rounded-[6px] bg-[#39d353] px-4 text-[13px] font-semibold text-neutral-950 hover:bg-[#56d364] focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0d1117] active:scale-[0.98]"
 
 /** The Analyze button: a deeper lime than the brand one, with the same dark label (6.4:1), so it anchors the page without glaring. */
 const ANALYZE_BTN =
-  "gl-sheen h-10 gap-2 rounded-lg bg-[#65a30d] px-4 text-[13.5px] font-semibold text-neutral-950 hover:bg-[#74b814] focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0d0d0d] active:scale-[0.98]"
+  "gl-sheen h-10 gap-2 rounded-[6px] bg-[#39d353] px-4 text-[13px] font-semibold text-neutral-950 hover:bg-[#56d364] focus-visible:ring-2 focus-visible:ring-white/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0d1117] active:scale-[0.98]"
 
 const OUTLINE_BTN =
-  "h-10 gap-2 rounded-lg border-white/[0.12] bg-white/[0.03] px-4 text-[13.5px] font-medium text-neutral-100 hover:border-white/20 hover:bg-white/[0.07] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.98]"
+  "h-10 gap-2 rounded-[6px] border-white/[0.12] bg-white/[0.03] px-4 text-[13px] font-medium text-neutral-100 hover:border-white/20 hover:bg-white/[0.07] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.98]"
 
 /** Small bordered actions on a row (40px touch target on phones, 32px from lg). */
 const ACTION_BTN =
-  "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.02] px-3 text-[12.5px] font-medium text-neutral-300 transition-[background-color,border-color,color,transform] duration-150 hover:border-white/20 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.97] lg:h-8"
+  "inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-[6px] border border-white/10 bg-white/[0.02] px-3 text-[12px] font-medium text-neutral-300 transition-[background-color,border-color,color,transform] duration-150 hover:border-white/20 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.97] lg:h-8"
 
-const CHIP = "inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-[12px] font-medium"
+const CHIP = "inline-flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[4px] border px-2 text-[11.5px] font-medium"
 
-const PANEL = "rounded-2xl border border-white/[0.08] bg-[#0d0d0f] shadow-none"
+const PANEL = "rounded-[6px] border border-white/[0.08] bg-[#161b22] shadow-none"
 
 function GitLenseMark({ className }: { className?: string }) {
   return (
@@ -1389,7 +1382,7 @@ function AlertIcon({ className }: { className?: string }) {
 }
 
 function Skeleton({ className }: { className?: string }) {
-  return <span aria-hidden="true" className={cn("gl-skel block rounded-md", className)} />
+  return <span aria-hidden="true" className={cn("gl-skel block rounded-[4px]", className)} />
 }
 
 /** Small mono caption used for every section title. */
@@ -1400,7 +1393,7 @@ function Caption({ children, className, as: Tag = "p" }: { children: ReactNode; 
 /** A tinted square holding an icon. Every colour in the page comes from a tone, so a tone always means the same thing. */
 function ToneIcon({ icon: Icon, tone, className, iconClassName }: { icon: LucideIcon; tone: Tone; className?: string; iconClassName?: string }) {
   return (
-    <span aria-hidden="true" className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border", TONES[tone].icon, className)}>
+    <span aria-hidden="true" className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] border", TONES[tone].icon, className)}>
       <Icon className={cn("h-[18px] w-[18px]", iconClassName)} strokeWidth={2} />
     </span>
   )
@@ -1424,10 +1417,10 @@ function SectionHead({ eyebrow, title, desc, tone = "sky", aside, id }: { eyebro
           <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", TONES[tone].dot)} />
           {eyebrow}
         </Caption>
-        <h2 id={id} className="mt-2 text-balance text-[22px] font-semibold leading-tight tracking-tight text-white sm:text-[26px]">
+        <h2 id={id} className="mt-2 text-balance text-[20px] font-semibold leading-tight tracking-normal text-white sm:text-[24px]">
           {title}
         </h2>
-        {desc && <p className="mt-1.5 max-w-xl text-[14px] leading-relaxed text-neutral-400">{desc}</p>}
+        {desc && <p className="mt-1.5 max-w-xl text-[13.5px] leading-relaxed text-neutral-400">{desc}</p>}
       </div>
       {aside}
     </div>
@@ -1496,14 +1489,14 @@ function LevelMenu({ value, onChange, className, short }: { value: Level; onChan
         align="end"
         sideOffset={6}
         collisionPadding={16}
-        className="gl-menu w-[min(320px,calc(100vw-2rem))] min-w-0 rounded-xl border-white/10 bg-[#111111] p-1.5"
+        className="gl-menu w-[min(320px,calc(100vw-2rem))] min-w-0 rounded-[6px] border-white/10 bg-[#161b22] p-1.5"
       >
         <DropdownMenuRadioGroup value={value} onValueChange={(v) => onChange(v as Level)}>
           {LEVELS.map((l) => (
-            <DropdownMenuRadioItem key={l.id} value={l.id} className="items-start rounded-lg py-2 pl-2.5 pr-8 focus:bg-white/[0.07]">
+            <DropdownMenuRadioItem key={l.id} value={l.id} className="items-start rounded-[6px] py-2 pl-2.5 pr-8 focus:bg-white/[0.07]">
               <span className="min-w-0">
-                <span className="block text-[13.5px] font-medium text-neutral-100">{l.id}</span>
-                <span className="mt-0.5 block text-[12px] leading-snug text-neutral-400">{l.tagline}</span>
+                <span className="block text-[13px] font-medium text-neutral-100">{l.id}</span>
+                <span className="mt-0.5 block text-[11.5px] leading-snug text-neutral-400">{l.tagline}</span>
               </span>
             </DropdownMenuRadioItem>
           ))}
@@ -1554,7 +1547,7 @@ function RepoAvatar({ owner, size = 44, className }: { owner: string; size?: num
     <span
       aria-hidden="true"
       className={cn(
-        "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-lg border border-white/10 bg-neutral-800 font-mono text-[13px] font-semibold uppercase text-neutral-300",
+        "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-[6px] border border-white/10 bg-neutral-800 font-mono text-[12.5px] font-semibold uppercase text-neutral-300",
         className
       )}
       style={{ width: size, height: size }}
@@ -1580,12 +1573,12 @@ function RepoAvatar({ owner, size = 44, className }: { owner: string; size?: num
 
 function Stat({ icon: Icon, tone, label, value, hint }: { icon: LucideIcon; tone: Tone; label: string; value: ReactNode; hint?: string }) {
   return (
-    <div title={hint} className="rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2.5">
+    <div title={hint} className="rounded-[6px] border border-white/[0.08] bg-white/[0.02] px-3 py-2.5">
       <dt className="flex items-center gap-1.5 text-neutral-400">
         <Icon aria-hidden="true" className={cn("h-3.5 w-3.5 shrink-0", TONES[tone].text)} strokeWidth={2} />
-        <span className="truncate font-mono text-[10.5px] font-semibold uppercase tracking-[0.04em] sm:tracking-[0.12em]">{label}</span>
+        <span className="truncate font-mono text-[11px] font-semibold uppercase tracking-[0.04em] sm:tracking-[0.12em]">{label}</span>
       </dt>
-      <dd className="mt-1 truncate font-mono text-[16px] font-semibold tabular-nums text-neutral-50 sm:text-[17px]">{value}</dd>
+      <dd className="mt-1 truncate font-mono text-[15px] font-semibold tabular-nums text-neutral-50 sm:text-[16px]">{value}</dd>
     </div>
   )
 }
@@ -1594,7 +1587,7 @@ function Stat({ icon: Icon, tone, label, value, hint }: { icon: LucideIcon; tone
 function Ring({ value, max, tone, size = 44, label }: { value: number; max: number; tone: Tone; size?: number; label: string }) {
   const r = (size - 6) / 2
   const c = 2 * Math.PI * r
-  const stroke = { sky: "#38bdf8", violet: "#a78bfa", amber: "#fbbf24", rose: "#fb7185", lime: BRAND }[tone]
+  const stroke = { sky: "#79c0ff", violet: "#d2a8ff", amber: "#d29922", rose: "#ff7b72", lime: BRAND }[tone]
   return (
     <span
       role="img"
@@ -1630,11 +1623,11 @@ function Ring({ value, max, tone, size = 44, label }: { value: number; max: numb
 
 /** Static class strings per tone for gradient tiles and bars, so Tailwind sees every one of them. */
 const GRAD: Record<Tone, string> = {
-  sky: "border-sky-400/30 bg-gradient-to-br from-sky-400/35 to-sky-400/[0.04] text-sky-100",
-  violet: "border-violet-400/30 bg-gradient-to-br from-violet-400/35 to-violet-400/[0.04] text-violet-100",
-  amber: "border-amber-400/30 bg-gradient-to-br from-amber-400/35 to-amber-400/[0.04] text-amber-100",
-  rose: "border-rose-400/30 bg-gradient-to-br from-rose-400/35 to-rose-400/[0.04] text-rose-100",
-  lime: "border-[#a8ff3e]/30 bg-gradient-to-br from-[#a8ff3e]/30 to-[#a8ff3e]/[0.04] text-[#e4ffc2]",
+  sky: "border-sky-400/30 bg-sky-400/[0.14] text-sky-100",
+  violet: "border-violet-400/30 bg-violet-400/[0.14] text-violet-100",
+  amber: "border-amber-400/30 bg-amber-400/[0.12] text-amber-100",
+  rose: "border-rose-400/30 bg-rose-400/[0.12] text-rose-100",
+  lime: "border-[#39d353]/30 bg-[#39d353]/[0.12] text-[#d2ffd9]",
 }
 
 /** What step one reads like at each level, so the choice is something you can see and not just a label. */
@@ -1692,23 +1685,23 @@ function LevelCards({ value, onChange }: { value: Level; onChange: (l: Level) =>
             tabIndex={on ? 0 : -1}
             onClick={() => onChange(l.id)}
             className={cn(
-              "group relative flex items-start gap-3 overflow-hidden rounded-xl border p-3.5 text-left outline-none transition-[border-color,background-color,transform] duration-200 focus-visible:ring-2 focus-visible:ring-white/60 active:scale-[0.99] sm:flex-col sm:gap-3.5 sm:p-4",
+              "group relative flex items-start gap-3 overflow-hidden rounded-[6px] border p-3.5 text-left outline-none transition-[border-color,background-color,transform] duration-200 focus-visible:ring-2 focus-visible:ring-white/60 active:scale-[0.99] sm:flex-col sm:gap-3.5 sm:p-4",
               on ? cn(t.border, t.soft) : "border-white/[0.08] bg-white/[0.02] hover:border-white/[0.18] hover:bg-white/[0.045]"
             )}
           >
             <span aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-px transition-opacity duration-200", t.bar, on ? "opacity-90" : "opacity-0")} />
-            <span aria-hidden="true" className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-transform duration-300 group-hover:scale-105", on ? GRAD[l.tone] : t.icon)}>
+            <span aria-hidden="true" className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border transition-transform duration-300 group-hover:scale-105", on ? GRAD[l.tone] : t.icon)}>
               <l.icon className="h-5 w-5" strokeWidth={2} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[15.5px] font-semibold tracking-tight text-white">{l.id}</span>
-              <span className="mt-0.5 block text-[12.5px] leading-snug text-neutral-400">{l.tagline}</span>
-              <span className={cn("mt-2 block text-[13px] italic leading-snug", on ? t.text : "text-neutral-400")}>&ldquo;{l.quote}&rdquo;</span>
+              <span className="block text-[14.5px] font-semibold tracking-normal text-white">{l.id}</span>
+              <span className="mt-0.5 block text-[12px] leading-snug text-neutral-400">{l.tagline}</span>
+              <span className={cn("mt-2 block text-[12.5px] italic leading-snug", on ? t.text : "text-neutral-400")}>&ldquo;{l.quote}&rdquo;</span>
             </span>
             <span
               aria-hidden="true"
               className={cn(
-                "absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full border transition-[opacity,transform] duration-200",
+                "absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-[4px] border transition-[opacity,transform] duration-200",
                 on ? cn("scale-100 opacity-100", t.icon) : "scale-75 border-white/10 opacity-0"
               )}
             >
@@ -1726,20 +1719,212 @@ function LevelSample({ level }: { level: Level }) {
   const t = TONES[l.tone]
   const s = LEVEL_SAMPLE[level]
   return (
-    <div key={level} className={cn("gl-rise mt-3 rounded-xl border p-3.5 text-left sm:p-4", t.border, t.soft)}>
+    <div key={level} className={cn("gl-rise mt-3 rounded-[6px] border p-3.5 text-left sm:p-4", t.border, t.soft)}>
       <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-        <span className={cn("font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em]", t.text)}>Sample</span>
-        <span className="text-[12.5px] text-neutral-400">Step 1, fork and clone, as written for {level}</span>
+        <span className={cn("font-mono text-[11px] font-semibold uppercase tracking-[0.14em]", t.text)}>Sample</span>
+        <span className="text-[12px] text-neutral-400">Step 1, fork and clone, as written for {level}</span>
       </p>
-      <p className="mt-2 text-[14px] leading-relaxed text-neutral-100">{s.text}</p>
+      <p className="mt-2 text-[13.5px] leading-relaxed text-neutral-100">{s.text}</p>
       {s.command && (
-        <code className="mt-2.5 block rounded-lg border border-white/10 bg-black/40 px-3 py-2 font-mono text-[12.5px] leading-snug text-neutral-100 [overflow-wrap:anywhere]">
+        <code className="mt-2.5 block rounded-[6px] border border-white/10 bg-black/40 px-3 py-2 font-mono text-[12px] leading-snug text-neutral-100 [overflow-wrap:anywhere]">
           <span aria-hidden="true" className="select-none text-neutral-500">
             ${" "}
           </span>
           {s.command}
         </code>
       )}
+    </div>
+  )
+}
+
+type ParsedRepoInput = NonNullable<ReturnType<typeof parseRepoInput>>
+
+function ComposerSubmitButton({ busy, bar }: { busy: boolean; bar: boolean }) {
+  return (
+    <Button type="submit" disabled={busy} className={cn(ANALYZE_BTN, "h-12 shrink-0 px-5 sm:h-12", bar ? "flex-1 md:flex-none" : "w-full sm:w-auto")}>
+      {busy ? (
+        <>
+          <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-neutral-950/25 border-t-neutral-950 motion-reduce:[animation-duration:3s]" />
+          Analyzing
+        </>
+      ) : (
+        <>
+          Analyze
+          <ArrowRight aria-hidden="true" className="h-4 w-4" strokeWidth={2.25} />
+        </>
+      )}
+    </Button>
+  )
+}
+
+function ComposerFieldAction({ value, onClear, onPaste }: { value: string; onClear: () => void; onPaste: () => void }) {
+  return value ? (
+    <button
+      type="button"
+      onClick={onClear}
+      aria-label="Clear the URL"
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[6px] text-neutral-400 outline-none transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50"
+    >
+      <X aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+    </button>
+  ) : (
+    <button
+      type="button"
+      onClick={onPaste}
+      aria-label="Paste from the clipboard"
+      className="flex h-9 shrink-0 items-center gap-1.5 rounded-[6px] border border-white/10 bg-white/[0.03] px-2.5 text-[12px] font-medium text-neutral-200 outline-none transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50"
+    >
+      <ClipboardPaste aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+      <span className="hidden sm:inline">Paste</span>
+    </button>
+  )
+}
+
+function ComposerField({
+  inputId,
+  value,
+  onChange,
+  invalid,
+  inputRef,
+  onClear,
+  onPaste,
+}: {
+  inputId: string
+  value: string
+  onChange: (value: string) => void
+  invalid: boolean
+  inputRef: RefObject<HTMLInputElement | null>
+  onClear: () => void
+  onPaste: () => void
+}) {
+  return (
+    <div
+      className={cn(
+        "flex h-12 min-w-0 items-center gap-2 rounded-[6px] border bg-[#0d1117] pl-3.5 pr-1.5 transition-colors focus-within:ring-2 sm:gap-2.5",
+        invalid ? "border-rose-500/60 focus-within:border-rose-400 focus-within:ring-rose-400/20" : "border-white/[0.09] focus-within:border-white/50 focus-within:ring-white/15"
+      )}
+    >
+      <span aria-hidden="true" className="shrink-0 select-none text-[15px] font-semibold leading-none text-[#39d353]">$</span>
+      <label htmlFor={inputId} className="sr-only">GitHub repository or issue URL</label>
+      <Input
+        id={inputId}
+        ref={inputRef}
+        type="text"
+        inputMode="url"
+        autoComplete="off"
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="github.com/owner/repo"
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? `${inputId}-hint` : undefined}
+        className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-base tracking-[-0.02em] text-neutral-50 shadow-none sm:tracking-normal placeholder:text-[#7d8590] focus-visible:border-0 focus-visible:ring-0 aria-invalid:border-0 aria-invalid:ring-0 sm:text-[13.5px] dark:bg-transparent"
+      />
+      <ComposerFieldAction value={value} onClear={onClear} onPaste={onPaste} />
+    </div>
+  )
+}
+
+function ComposerInputRow({
+  variant,
+  inputId,
+  value,
+  onChange,
+  invalid,
+  busy,
+  level,
+  onLevel,
+  inputRef,
+  onClear,
+  onPaste,
+}: {
+  variant: "hero" | "bar"
+  inputId: string
+  value: string
+  onChange: (value: string) => void
+  invalid: boolean
+  busy: boolean
+  level: Level
+  onLevel: (level: Level) => void
+  inputRef: RefObject<HTMLInputElement | null>
+  onClear: () => void
+  onPaste: () => void
+}) {
+  const bar = variant === "bar"
+  return (
+    <div className={cn("flex flex-col gap-2", bar ? "md:flex-row md:items-center" : "sm:flex-row sm:items-center")}>
+      <div className={bar ? "min-w-0 md:flex-1" : "min-w-0 sm:flex-1"}>
+        <ComposerField inputId={inputId} value={value} onChange={onChange} invalid={invalid} inputRef={inputRef} onClear={onClear} onPaste={onPaste} />
+      </div>
+      {bar ? (
+        <div className="flex gap-2">
+          <LevelMenu value={level} onChange={onLevel} className="h-12 flex-1 md:w-[172px] md:flex-none lg:h-12" />
+          <ComposerSubmitButton busy={busy} bar />
+        </div>
+      ) : <ComposerSubmitButton busy={busy} bar={false} />}
+    </div>
+  )
+}
+
+function ComposerFeedback({
+  inputId,
+  invalid,
+  parsed,
+  pasteFailed,
+}: {
+  inputId: string
+  invalid: boolean
+  parsed: ParsedRepoInput | null
+  pasteFailed: boolean
+}) {
+  if (invalid) {
+    return (
+      <p id={`${inputId}-hint`} role="alert" className="mt-2.5 px-1.5 text-left text-[12px] text-rose-300">
+        Enter a GitHub repository, like github.com/vercel/next.js
+      </p>
+    )
+  }
+  if (parsed) {
+    return (
+      <p className="gl-fade mt-2.5 flex min-w-0 items-center gap-2 px-1.5 text-left text-[12px] text-neutral-300">
+        <RepoAvatar key={parsed.owner} owner={parsed.owner} size={20} className="rounded-[4px]" />
+        <span className="min-w-0 truncate font-mono">
+          <span className="text-neutral-400">{parsed.owner}/</span>
+          {parsed.repo}
+        </span>
+        {parsed.item && (
+          <ToneChip tone={parsed.item.kind === "pull" ? "violet" : "sky"} icon={parsed.item.kind === "pull" ? GitPullRequest : CircleDot} className="h-6">
+            {parsed.item.kind === "pull" ? "PR" : "Issue"} #{parsed.item.number}
+          </ToneChip>
+        )}
+        <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[#7ee787]">
+          <Check aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.5} /> Ready
+        </span>
+      </p>
+    )
+  }
+  if (pasteFailed) {
+    return (
+      <p role="status" className="mt-2.5 px-1.5 text-left text-[12px] text-neutral-400">
+        The browser blocked clipboard access. Paste into the field with Ctrl+V or a long press.
+      </p>
+    )
+  }
+  return null
+}
+
+function ComposerReaderLevel({ variant, level, onLevel }: { variant: "hero" | "bar"; level: Level; onLevel: (level: Level) => void }) {
+  if (variant === "bar") return null
+  return (
+    <div className="mt-3 border-t border-white/[0.07] pt-4 sm:mt-4 sm:pt-5">
+      <div className="mb-3 flex flex-col gap-1 text-left sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+        <Caption as="h2" className="text-neutral-200">Who is reading?</Caption>
+        <p className="text-[12.5px] text-neutral-400">Everyone starts somewhere. Pick the voice that fits you today.</p>
+      </div>
+      <LevelCards value={level} onChange={onLevel} />
+      <LevelSample level={level} />
     </div>
   )
 }
@@ -1768,7 +1953,6 @@ function Composer({
   onLevel: (l: Level) => void
   note?: ReactNode
 }) {
-  const hintId = `${inputId}-hint`
   const bar = variant === "bar"
   const parsed = useMemo(() => parseRepoInput(value), [value])
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -1780,145 +1964,40 @@ function Composer({
       if (text) onChange(text.slice(0, 300))
       setPasteFailed(false)
     } catch {
-      setPasteFailed(true) // blocked, or not supported: the field still takes a normal paste
+      setPasteFailed(true)
     }
     inputRef.current?.focus()
   }
 
-  const submit = (
-    <Button type="submit" disabled={busy} className={cn(ANALYZE_BTN, "h-12 shrink-0 px-5 sm:h-12", bar ? "flex-1 md:flex-none" : "w-full sm:w-auto")}>
-      {busy ? (
-        <>
-          <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-neutral-950/25 border-t-neutral-950 motion-reduce:[animation-duration:3s]" />
-          Analyzing
-        </>
-      ) : (
-        <>
-          Analyze
-          <ArrowRight aria-hidden="true" className="h-4 w-4" strokeWidth={2.25} />
-        </>
-      )}
-    </Button>
-  )
+  const clear = () => {
+    onChange("")
+    inputRef.current?.focus()
+  }
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault()
-        onSubmit()
-      }}
-    >
+    <form noValidate onSubmit={(e) => { e.preventDefault(); onSubmit() }}>
       <div
         data-live={Boolean(parsed) || undefined}
         data-invalid={invalid || undefined}
-        className={cn("gl-gborder", bar ? "rounded-2xl p-2 sm:p-2.5" : "rounded-[22px] p-2.5 sm:p-3")}
-        style={cssVars({ "--gb-fill": "#0b0b0f" })}
+        className={cn("gl-gborder", bar ? "rounded-[6px] p-2 sm:p-2.5" : "rounded-[6px] p-2.5 sm:p-3")}
+        style={cssVars({ "--gb-fill": "#161b22" })}
       >
-        <div className={cn("flex flex-col gap-2", bar ? "md:flex-row md:items-center" : "sm:flex-row sm:items-center")}>
-          <div
-            className={cn(
-              "flex h-12 min-w-0 items-center gap-2 rounded-xl border bg-[#07070a] pl-3.5 pr-1.5 transition-colors focus-within:ring-2 sm:gap-2.5",
-              bar ? "md:flex-1" : "sm:flex-1",
-              invalid ? "border-rose-500/60 focus-within:border-rose-400 focus-within:ring-rose-400/20" : "border-white/[0.09] focus-within:border-white/50 focus-within:ring-white/15"
-            )}
-          >
-            <SiGithub aria-hidden="true" className="h-[18px] w-[18px] shrink-0 text-neutral-300" />
-            <label htmlFor={inputId} className="sr-only">
-              GitHub repository or issue URL
-            </label>
-            <Input
-              id={inputId}
-              ref={inputRef}
-              type="text"
-              inputMode="url"
-              autoComplete="off"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              value={value}
-              onChange={(e) => onChange(e.target.value)}
-              placeholder="github.com/owner/repo"
-              aria-invalid={invalid || undefined}
-              aria-describedby={invalid ? hintId : undefined}
-              className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-base tracking-[-0.02em] text-neutral-50 shadow-none sm:tracking-normal placeholder:text-[#8a8a8a] focus-visible:border-0 focus-visible:ring-0 aria-invalid:border-0 aria-invalid:ring-0 sm:text-[14px] dark:bg-transparent"
-            />
-            {value ? (
-              <button
-                type="button"
-                onClick={() => {
-                  onChange("")
-                  inputRef.current?.focus()
-                }}
-                aria-label="Clear the URL"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-neutral-400 outline-none transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50"
-              >
-                <X aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => void paste()}
-                aria-label="Paste from the clipboard"
-                className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 text-[12.5px] font-medium text-neutral-200 outline-none transition-colors hover:border-white/20 hover:bg-white/[0.08] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50"
-              >
-                <ClipboardPaste aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-                <span className="hidden sm:inline">Paste</span>
-              </button>
-            )}
-          </div>
-
-          {bar ? (
-            <div className="flex gap-2">
-              <LevelMenu value={level} onChange={onLevel} className="h-12 flex-1 md:w-[172px] md:flex-none lg:h-12" />
-              {submit}
-            </div>
-          ) : (
-            submit
-          )}
-        </div>
-
-        {invalid ? (
-          <p id={hintId} role="alert" className="mt-2.5 px-1.5 text-left text-[12.5px] text-rose-300">
-            Enter a GitHub repository, like github.com/vercel/next.js
-          </p>
-        ) : parsed ? (
-          <p className="gl-fade mt-2.5 flex min-w-0 items-center gap-2 px-1.5 text-left text-[12.5px] text-neutral-300">
-            <RepoAvatar key={parsed.owner} owner={parsed.owner} size={20} className="rounded-md" />
-            <span className="min-w-0 truncate font-mono">
-              <span className="text-neutral-400">{parsed.owner}/</span>
-              {parsed.repo}
-            </span>
-            {parsed.item && (
-              <ToneChip tone={parsed.item.kind === "pull" ? "violet" : "sky"} icon={parsed.item.kind === "pull" ? GitPullRequest : CircleDot} className="h-6">
-                {parsed.item.kind === "pull" ? "PR" : "Issue"} #{parsed.item.number}
-              </ToneChip>
-            )}
-            <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[#c6ff7a]">
-              <Check aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.5} />
-              Ready
-            </span>
-          </p>
-        ) : pasteFailed ? (
-          <p role="status" className="mt-2.5 px-1.5 text-left text-[12.5px] text-neutral-400">
-            The browser blocked clipboard access. Paste into the field with Ctrl+V or a long press.
-          </p>
-        ) : null}
-
+        <ComposerInputRow
+          variant={variant}
+          inputId={inputId}
+          value={value}
+          onChange={onChange}
+          invalid={invalid}
+          busy={busy}
+          level={level}
+          onLevel={onLevel}
+          inputRef={inputRef}
+          onClear={clear}
+          onPaste={() => void paste()}
+        />
+        <ComposerFeedback inputId={inputId} invalid={invalid} parsed={parsed} pasteFailed={pasteFailed} />
         {note}
-
-        {!bar && (
-          <div className="mt-3 border-t border-white/[0.07] pt-4 sm:mt-4 sm:pt-5">
-            <div className="mb-3 flex flex-col gap-1 text-left sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
-              <Caption as="h2" className="text-neutral-200">
-                Who is reading?
-              </Caption>
-              <p className="text-[13px] text-neutral-400">Everyone starts somewhere. Pick the voice that fits you today.</p>
-            </div>
-            <LevelCards value={level} onChange={onLevel} />
-            <LevelSample level={level} />
-          </div>
-        )}
+        <ComposerReaderLevel variant={variant} level={level} onLevel={onLevel} />
       </div>
     </form>
   )
@@ -1927,24 +2006,24 @@ function Composer({
 function Hero({ composer }: { composer: ReactNode }) {
   return (
     <div className="mx-auto max-w-3xl text-center">
-      <div className="gl-rise inline-flex items-center gap-2.5 rounded-full border border-white/10 bg-white/[0.03] py-1 pl-1 pr-3.5">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0d0d10] ring-1 ring-[#a8ff3e]/35">
+      <div className="gl-rise inline-flex items-center gap-2.5 rounded-[4px] border border-white/10 bg-white/[0.03] py-1 pl-1 pr-3.5">
+        <span className="flex h-7 w-7 items-center justify-center rounded-[4px] bg-[#161b22] ring-1 ring-[#39d353]/35">
           <GitLenseMark className="h-4 w-4" />
         </span>
-        <span className="text-[13.5px] font-semibold tracking-tight text-white">GitLense</span>
+        <span className="text-[13px] font-semibold tracking-normal text-white">GitLense</span>
         <span aria-hidden="true" className="h-3.5 w-px bg-white/15" />
-        <span className="text-[12.5px] text-neutral-300">Open-source onboarding</span>
+        <span className="text-[12px] text-neutral-300">Open-source onboarding</span>
       </div>
-      <h1 className="gl-blur mt-5 text-balance text-[34px] font-semibold leading-[1.06] tracking-tight text-white sm:text-[50px] lg:text-[60px]" style={cssVars({ "--d": "40ms" })}>
+      <h1 className="gl-blur mt-5 text-balance text-[30px] font-semibold leading-[1.06] tracking-normal text-white sm:text-[44px] lg:text-[52px]" style={cssVars({ "--d": "40ms" })}>
         Understand any repo.
-        <br className="hidden sm:block" /> <span className="gl-gradtext">Ship your first PR.</span>
+        <br className="hidden sm:block" /> <span className="gl-accent">Ship your first PR.</span>
       </h1>
-      <p className="gl-rise mx-auto mt-4 max-w-xl text-pretty text-[15.5px] leading-relaxed text-neutral-400 sm:text-[17px]" style={cssVars({ "--d": "130ms" })}>
+      <p className="gl-rise mx-auto mt-4 max-w-xl text-pretty text-[14.5px] leading-relaxed text-neutral-400 sm:text-[16px]" style={cssVars({ "--d": "130ms" })}>
         Paste a GitHub URL. GitLense reads the real files and maps every step from fork to merged pull request, written for your level.
       </p>
       <div className="gl-rise mt-7 sm:mt-9" style={cssVars({ "--d": "210ms" })}>
         {composer}
-        <ul className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-2 text-[12.5px] text-neutral-400">
+        <ul className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-2 text-[12px] text-neutral-400">
           {TRUST.map((t) => (
             <li key={t.text} className="flex items-center gap-1.5">
               <t.icon aria-hidden="true" className={cn("h-3.5 w-3.5 shrink-0", TONES[t.tone].text)} strokeWidth={2} />
@@ -1961,39 +2040,32 @@ function Hero({ composer }: { composer: ReactNode }) {
 
 function PopularCard({ repo, desc, lang, tag, index, onPick }: PopularRepo & { index: number; onPick: (repo: string) => void }) {
   const [owner, name] = repo.split("/")
-  const tone = TAG_TONE[tag] ?? "sky"
   return (
     <li className="gl-rise" style={cssVars({ "--d": `${index * 45}ms` })}>
       <button
         type="button"
         onClick={() => onPick(repo)}
-        onPointerMove={trackPointer}
-        className="gl-spot group relative flex h-full w-full flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0d0d10] p-4 text-left outline-none transition-[transform,border-color] duration-300 ease-out hover:-translate-y-0.5 hover:border-white/[0.18] focus-visible:ring-2 focus-visible:ring-white/50 active:translate-y-0 active:scale-[0.99] sm:p-5"
+        className="group flex w-full items-center gap-3 rounded-[4px] p-2.5 text-left outline-none transition-colors hover:bg-white/[0.04] focus-visible:ring-2 focus-visible:ring-white/50 active:bg-white/[0.07]"
       >
-        <span aria-hidden="true" className={cn("absolute inset-x-5 top-0 h-px opacity-60 transition-opacity duration-300 group-hover:opacity-100", TONES[tone].bar)} />
-        <span className="relative z-10 flex items-start gap-3">
-          <RepoAvatar owner={owner} size={40} />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15px] font-semibold tracking-tight">
+        <RepoAvatar owner={owner} size={36} />
+        <span className="min-w-0 flex-1">
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className="truncate text-[14px] font-semibold">
               <span className="text-neutral-400">{owner}/</span>
               <span className="text-neutral-50">{name}</span>
             </span>
-            <span className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-neutral-400">
-              {desc}
-              <span className="sr-only">. Fills in the URL field.</span>
-            </span>
+            <span className="shrink-0 text-[11px] text-neutral-500">{tag}</span>
+          </span>
+          <span className="mt-0.5 block truncate text-[12.5px] text-neutral-400">
+            {desc}
+            <span className="sr-only">. Fills in the URL field.</span>
           </span>
         </span>
-        <span className="relative z-10 mt-auto flex items-center justify-between gap-2 pt-4">
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
-            <ToneChip tone={tone}>{tag}</ToneChip>
-            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium uppercase tracking-wider text-neutral-400">
-              <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: langColor(lang) }} />
-              {lang}
-            </span>
-          </span>
-          <ArrowUpRight aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-500 transition-[transform,color] duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-neutral-100" />
+        <span className="hidden shrink-0 items-center gap-1.5 text-[11.5px] text-neutral-400 sm:inline-flex">
+          <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ background: langColor(lang) }} />
+          {lang}
         </span>
+        <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-600 transition-colors group-hover:text-neutral-200" />
       </button>
     </li>
   )
@@ -2007,9 +2079,9 @@ function PopularRepos({ onPick }: { onPick: (repo: string) => void }) {
       <SectionHead
         id="gl-popular"
         eyebrow="Popular"
-        title="Start with a repo people love"
-        desc="A fresh set every visit. Pick one to fill in the URL."
-        tone="violet"
+        title="Start with a repo people use"
+        desc="A new set each visit. Pick one to fill in the URL, then press Analyze."
+        tone="lime"
         aside={
           <button
             type="button"
@@ -2025,16 +2097,16 @@ function PopularRepos({ onPick }: { onPick: (repo: string) => void }) {
         }
       />
       {picks ? (
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-x-3 gap-y-0.5 rounded-[6px] border border-white/[0.08] bg-[#161b22] p-2 sm:grid-cols-2">
           {picks.map((r, i) => (
             <PopularCard key={r.repo} {...r} index={i} onPick={onPick} />
           ))}
         </ul>
       ) : (
-        <ul aria-hidden="true" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ul aria-hidden="true" className="grid grid-cols-1 gap-x-3 gap-y-0.5 rounded-[6px] border border-white/[0.08] bg-[#161b22] p-2 sm:grid-cols-2">
           {Array.from({ length: 6 }, (_, i) => (
             <li key={i}>
-              <Skeleton className="h-[132px] rounded-2xl" />
+              <Skeleton className="h-[58px] rounded-[4px]" />
             </li>
           ))}
         </ul>
@@ -2049,13 +2121,13 @@ function PopularRepos({ onPick }: { onPick: (repo: string) => void }) {
 // ── How it works ─────────────────────────────────────────────────────────────
 
 function MiniFrame({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn("rounded-xl border border-white/[0.07] bg-[#07070a] p-2.5 font-mono text-[11px] text-neutral-300", className)}>{children}</div>
+  return <div className={cn("rounded-[6px] border border-white/[0.07] bg-[#0d1117] p-2.5 font-mono text-[11px] text-neutral-300", className)}>{children}</div>
 }
 
 /** Four tiny pictures of the product, one per step. They are decoration, so assistive tech skips them. */
 const HOW_VISUALS: ReactNode[] = [
   <MiniFrame key="paste">
-    <div className="flex items-center gap-2 rounded-lg border border-sky-400/30 bg-sky-400/[0.07] px-2 py-1.5">
+    <div className="flex items-center gap-2 rounded-[6px] border border-sky-400/30 bg-sky-400/[0.07] px-2 py-1.5">
       <SiGithub className="h-3 w-3 shrink-0 text-neutral-300" />
       <span className="gl-caret min-w-0 truncate text-neutral-100">github.com/vercel/next.js</span>
     </div>
@@ -2066,7 +2138,7 @@ const HOW_VISUALS: ReactNode[] = [
         ))}
         your level
       </span>
-      <span className="shrink-0 rounded-md bg-[#65a30d] px-2 py-1 text-[10.5px] font-semibold text-neutral-950">Analyze</span>
+      <span className="shrink-0 rounded-[4px] bg-[#39d353] px-2 py-1 text-[11px] font-semibold text-neutral-950">Analyze</span>
     </div>
   </MiniFrame>,
   <MiniFrame key="read">
@@ -2086,7 +2158,7 @@ const HOW_VISUALS: ReactNode[] = [
         <span key={p.label} className={cn("h-1.5 flex-1 rounded-full", TONES[p.tone].bar)} />
       ))}
     </div>
-    <div className="mt-2 grid grid-cols-4 gap-1 text-[9.5px] font-semibold uppercase tracking-wider">
+    <div className="mt-2 grid grid-cols-4 gap-1 text-[11px] font-semibold uppercase tracking-wider">
       {PHASES.map((p) => (
         <span key={p.label} className={TONES[p.tone].text}>
           {p.label}
@@ -2096,8 +2168,8 @@ const HOW_VISUALS: ReactNode[] = [
     <p className="mt-2 text-neutral-400">9 steps, fork to merged PR</p>
   </MiniFrame>,
   <MiniFrame key="chat">
-    <p className="ml-auto w-fit max-w-full truncate rounded-lg rounded-br-sm bg-white/[0.09] px-2 py-1 text-neutral-100">How do I run the tests?</p>
-    <div className="mt-1.5 rounded-lg border border-[#a8ff3e]/25 bg-[#a8ff3e]/[0.06] p-2">
+    <p className="ml-auto w-fit max-w-full truncate rounded-[6px] rounded-br-sm bg-white/[0.09] px-2 py-1 text-neutral-100">How do I run the tests?</p>
+    <div className="mt-1.5 rounded-[6px] border border-[#39d353]/25 bg-[#39d353]/[0.06] p-2">
       <p className="font-sans text-[11.5px] font-medium text-neutral-100">Run the suite from the repo root.</p>
       <div className="mt-1.5 flex flex-wrap gap-1">
         <span className="rounded border border-white/10 bg-black/30 px-1.5 py-0.5">$ pnpm test</span>
@@ -2117,16 +2189,16 @@ function HowItWorks() {
           return (
             <li key={s.title} className="h-full">
               <Reveal delay={i * 80} className="h-full">
-                <div className="relative flex h-full flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0d0d10] p-4 sm:p-5">
+                <div className="relative flex h-full flex-col overflow-hidden rounded-[6px] border border-white/[0.08] bg-[#161b22] p-4 sm:p-5">
                   <span aria-hidden="true" className={cn("absolute inset-x-5 top-0 h-px opacity-70", t.bar)} />
                   <div className="flex items-center justify-between">
                     <ToneIcon icon={HOW_ICONS[i]} tone={s.tone} className="h-10 w-10" />
-                    <span aria-hidden="true" className={cn("font-mono text-[30px] font-semibold leading-none tabular-nums", t.text)}>
+                    <span aria-hidden="true" className={cn("font-mono text-[27px] font-semibold leading-none tabular-nums", t.text)}>
                       {String(i + 1).padStart(2, "0")}
                     </span>
                   </div>
-                  <h3 className="mt-4 text-[15.5px] font-semibold tracking-tight text-white">{s.title}</h3>
-                  <p className="mt-1.5 text-[13.5px] leading-relaxed text-neutral-400">{s.desc}</p>
+                  <h3 className="mt-4 text-[14.5px] font-semibold tracking-normal text-white">{s.title}</h3>
+                  <p className="mt-1.5 text-[13px] leading-relaxed text-neutral-400">{s.desc}</p>
                   <div aria-hidden="true" className="mt-4 flex flex-1 flex-col justify-end">
                     {HOW_VISUALS[i]}
                   </div>
@@ -2142,80 +2214,33 @@ function HowItWorks() {
 
 // ── Next step: Hunt ──────────────────────────────────────────────────────────
 
-const HUNT_LABELS: { label: string; tone: Tone }[] = [
-  { label: "good first issue", tone: "lime" },
-  { label: "help wanted", tone: "sky" },
-  { label: "docs", tone: "violet" },
-]
-
 function HuntCta({ repo }: { repo?: string }) {
   return (
     <Reveal>
       <aside
-        className="gl-gborder relative overflow-hidden rounded-3xl p-5 sm:p-8 lg:p-10"
-        style={cssVars({ "--gb-fill": "#0a0a0f", "--gb-a": 0.55 })}
+        className="flex flex-col gap-4 rounded-[6px] border border-white/[0.08] bg-[#161b22] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
         aria-labelledby="gl-hunt"
       >
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-          <i className="absolute -right-10 -top-16 h-64 w-64 rounded-full bg-violet-500/25 blur-[80px]" />
-          <i className="absolute -bottom-20 left-1/3 h-56 w-72 rounded-full bg-sky-500/20 blur-[80px]" />
+        <div className="min-w-0">
+          <Caption as="span" className="flex items-center gap-2">
+            <Compass aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.25} />
+            Next
+          </Caption>
+          <h2 id="gl-hunt" className="mt-2 text-[14px] font-semibold leading-snug text-white [overflow-wrap:anywhere]">
+            {repo ? `Pick an issue in ${repo}` : "Pick an issue to work on"}
+          </h2>
+          <p className="mt-1.5 max-w-md text-[12.5px] leading-relaxed text-neutral-400">
+            Hunt lists open issues you can take on. Paste one back here and GitLense explains it.
+          </p>
         </div>
-        <div className="relative grid items-center gap-8 md:grid-cols-[minmax(0,1fr)_280px]">
-          <div>
-            <Caption as="span" className="flex items-center gap-2 text-sky-300">
-              <Compass aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.25} />
-              Your next step
-            </Caption>
-            <h2 id="gl-hunt" className="mt-3 text-balance text-[26px] font-semibold leading-[1.1] tracking-tight text-white sm:text-[34px]">
-              {repo ? (
-                <>
-                  You know {repo}. <span className="gl-gradtext">Now find the issue to fix.</span>
-                </>
-              ) : (
-                <>
-                  Know the repo? <span className="gl-gradtext">Find the issue to fix.</span>
-                </>
-              )}
-            </h2>
-            <p className="mt-3 max-w-lg text-[14.5px] leading-relaxed text-neutral-300">
-              Hunt lists open issues that match your stack, with the repository details beside each one, so you can pick work you will actually finish.
-            </p>
-            <ul aria-label="Labels Hunt looks for" className="mt-4 flex flex-wrap gap-1.5 md:hidden">
-              {HUNT_LABELS.map((l) => (
-                <li key={l.label}>
-                  <ToneChip tone={l.tone}>{l.label}</ToneChip>
-                </li>
-              ))}
-            </ul>
-            <Button asChild className={cn(LIME_BTN, "mt-6 h-12 w-full px-6 text-[14.5px] sm:w-auto")}>
-              {/* A new tab, so the analysis on this page is still here when you come back. */}
-              <a href="/hunt" target="_blank" rel="noopener noreferrer">
-                Hunt issues
-                <ArrowUpRight aria-hidden="true" className="h-4 w-4" strokeWidth={2.25} />
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-            </Button>
-          </div>
-
-          <div aria-hidden="true" className="relative hidden h-[190px] md:block">
-            {HUNT_LABELS.map((l, i) => (
-              <div
-                key={l.label}
-                className="gl-float absolute w-[236px] rounded-xl border border-white/10 bg-[#101016] p-3 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.9)]"
-                style={{ top: i * 56, left: i % 2 === 0 ? 24 : 0, transform: `rotate(${i % 2 === 0 ? -2 : 2}deg)`, animationDelay: `${i * 0.6}s`, zIndex: 3 - i }}
-              >
-                <div className="flex items-center gap-2">
-                  <CircleDot className={cn("h-3.5 w-3.5 shrink-0", TONES[l.tone].text)} strokeWidth={2.25} />
-                  <span className="h-2 flex-1 rounded-full bg-white/[0.12]" />
-                  <ToneChip tone={l.tone} className="h-5 px-1.5 text-[10px]">
-                    {l.label}
-                  </ToneChip>
-                </div>
-                <span className="mt-2 block h-1.5 w-2/3 rounded-full bg-white/[0.07]" />
-              </div>
-            ))}
-          </div>
-        </div>
+        <Button asChild className={cn(LIME_BTN, "w-full shrink-0 sm:w-auto")}>
+          {/* A new tab, so the analysis on this page is still here when you come back. */}
+          <a href="/hunt" target="_blank" rel="noopener noreferrer">
+            Open Hunt
+            <ArrowUpRight aria-hidden="true" className="h-4 w-4" strokeWidth={2.25} />
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        </Button>
       </aside>
     </Reveal>
   )
@@ -2223,13 +2248,15 @@ function HuntCta({ repo }: { repo?: string }) {
 
 function StatePanel({ title, message, children }: { title: string; message: ReactNode; children?: ReactNode }) {
   return (
-    <div role="alert" className="gl-rise mx-auto flex max-w-xl flex-col items-center rounded-2xl border border-white/[0.08] bg-[#0d0d0f] px-6 py-12 text-center sm:py-14">
-      <span className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl border border-rose-500/25 bg-rose-500/10 text-rose-400">
-        <AlertIcon className="h-5 w-5" />
+    <div role="alert" className="gl-rise mx-auto flex max-w-xl items-start gap-4 rounded-[6px] border border-white/[0.08] bg-[#161b22] p-5 sm:p-6">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border border-rose-500/25 bg-rose-500/10 text-rose-400">
+        <AlertIcon className="h-[18px] w-[18px]" />
       </span>
-      <h2 className="mb-1.5 text-[17px] font-semibold tracking-tight text-neutral-100">{title}</h2>
-      <p className="mb-6 text-[13.5px] leading-relaxed text-neutral-400">{message}</p>
-      {children && <div className="flex flex-wrap items-center justify-center gap-2.5">{children}</div>}
+      <div className="min-w-0 flex-1">
+        <h2 className="text-[14px] font-semibold leading-snug text-neutral-100">{title}</h2>
+        <p className="mt-1 text-[12.5px] leading-relaxed text-neutral-400">{message}</p>
+        {children && <div className="mt-4 flex flex-wrap items-center gap-2.5">{children}</div>}
+      </div>
     </div>
   )
 }
@@ -2259,9 +2286,9 @@ interface Progress {
 const SIZE_LABEL: Record<Facts["size"], string> = { tiny: "Tiny repo", small: "Small repo", medium: "Medium repo", large: "Large repo", huge: "Huge repo" }
 
 const STAGES: { label: string; tone: Tone }[] = [
-  { label: "Tree", tone: "sky" },
-  { label: "Scan", tone: "violet" },
-  { label: "Overview", tone: "amber" },
+  { label: "Tree", tone: "lime" },
+  { label: "Scan", tone: "lime" },
+  { label: "Overview", tone: "lime" },
   { label: "Roadmap", tone: "lime" },
 ]
 
@@ -2284,7 +2311,7 @@ function LanguageBar({ languages, animate = false }: { languages: Facts["languag
           <span key={l.name} className="h-full transition-[width] duration-700 ease-out" style={{ width: grown ? `${Math.max(l.pct, 1.5)}%` : 0, background: langColor(l.name) }} />
         ))}
       </div>
-      <ul aria-hidden="true" className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-[12px] text-neutral-300">
+      <ul aria-hidden="true" className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-[11.5px] text-neutral-300">
         {languages.map((l) => (
           <li key={l.name} className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full" style={{ background: langColor(l.name) }} />
@@ -2297,15 +2324,15 @@ function LanguageBar({ languages, animate = false }: { languages: Facts["languag
   )
 }
 
-function LogRow({ icon: Icon, tone, label, status, children }: { icon: LucideIcon; tone: Tone; label: string; status?: ReactNode; children: ReactNode }) {
+function LogRow({ icon: Icon, label, status, children }: { icon: LucideIcon; label: string; status?: ReactNode; children: ReactNode }) {
   return (
     <li className="gl-line flex items-start gap-3 py-1.5">
-      <span aria-hidden="true" className={cn("mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border", TONES[tone].icon)}>
+      <span aria-hidden="true" className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border border-white/10 bg-white/[0.03] text-neutral-400">
         <Icon className="h-3.5 w-3.5" strokeWidth={2} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.12em] text-neutral-400">{label}</p>
-        <p className="text-[13.5px] leading-snug text-neutral-100 [overflow-wrap:anywhere]">{children}</p>
+        <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-400">{label}</p>
+        <p className="text-[13px] leading-snug text-neutral-100 [overflow-wrap:anywhere]">{children}</p>
       </div>
       {status && <span className="mt-1 flex h-5 w-5 shrink-0 items-center justify-center">{status}</span>}
     </li>
@@ -2315,7 +2342,189 @@ function LogRow({ icon: Icon, tone, label, status, children }: { icon: LucideIco
 const SPINNER = (
   <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/15 border-t-white motion-reduce:[animation-duration:3s]" />
 )
-const TICK = <Check aria-hidden="true" className="gl-pop h-4 w-4 text-[#a8ff3e]" strokeWidth={2.75} />
+const TICK = <Check aria-hidden="true" className="gl-pop h-4 w-4 text-[#39d353]" strokeWidth={2.75} />
+
+interface ProgressWrite {
+  id: string
+  icon: LucideIcon
+  tone: Tone
+  label: string
+  state: PartState
+  text: Record<PartState, string>
+}
+
+function progressWrites(p: Progress): ProgressWrite[] {
+  return [
+    {
+      id: "overview",
+      icon: BookOpen,
+      tone: "amber",
+      label: "Overview",
+      state: p.overview,
+      text: { wait: "", write: `Explaining the project for the ${p.level} level`, done: "Purpose, architecture, stack and areas written", fallback: "" },
+    },
+    {
+      id: "roadmap",
+      icon: Route,
+      tone: "lime",
+      label: "Roadmap",
+      state: p.roadmap,
+      text: { wait: "", write: "Writing nine steps from fork to merged pull request", done: "Nine steps written for this repository", fallback: "Standard steps, filled in from the facts above" },
+    },
+  ]
+}
+
+function analysisProgressState(p: Progress, facts: Facts | null, lines: LogLine[], shown: number, elapsed: number) {
+  const scanning = Boolean(facts) && shown < lines.length
+  const stages: StageState[] = [
+    facts ? "done" : "active",
+    !facts ? "pending" : scanning ? "active" : "done",
+    partStage(p.overview),
+    partStage(p.roadmap),
+  ]
+  const writing = p.overview !== "done" || (p.roadmap !== "done" && p.roadmap !== "fallback")
+  const status = !facts
+    ? "Fetching the file tree"
+    : scanning
+      ? "Reading the structure"
+      : writing
+        ? "Writing the overview and the roadmap"
+        : "Checking every file path"
+
+  return { scanning, stages, status, slow: elapsed > 30_000 }
+}
+
+function AnalysisProgressHeader({ p, facts, meta, files, elapsed }: {
+  p: Progress
+  facts: Facts | null
+  meta: RepoMeta
+  files: number
+  elapsed: number
+}) {
+  return (
+    <div className="flex items-center gap-3 border-b border-white/[0.06] px-4 py-3.5 sm:px-5">
+      <RepoAvatar key={p.owner} owner={p.owner} size={40} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[14px] font-semibold tracking-normal text-white">
+          <span className="text-neutral-400">{p.owner}/</span>
+          {p.repo}
+        </p>
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-neutral-400">
+          {facts ? (
+            <span className="gl-fade text-neutral-200">
+              {SIZE_LABEL[facts.size]} · <span className="font-mono tabular-nums">{grouped(files)}</span> {files === 1 ? "file" : "files"}
+            </span>
+          ) : (
+            <span>Connecting to GitHub</span>
+          )}
+          {typeof meta.stars === "number" && (
+            <span className="gl-fade inline-flex items-center gap-1">
+              <Star className="h-3 w-3 text-amber-300" strokeWidth={2.25} />
+              {compact(meta.stars)}
+            </span>
+          )}
+          {meta.primaryLanguage && (
+            <span className="gl-fade inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full" style={{ background: langColor(meta.primaryLanguage) }} />
+              {meta.primaryLanguage}
+            </span>
+          )}
+        </p>
+      </div>
+      <span className="shrink-0 rounded-[4px] border border-white/10 bg-white/[0.03] px-2 py-1 font-mono text-[11.5px] tabular-nums text-neutral-300">{formatElapsed(elapsed)}</span>
+    </div>
+  )
+}
+
+function AnalysisProgressStages({ stages }: { stages: StageState[] }) {
+  return (
+    <ol className="grid grid-cols-4 gap-1.5 px-4 pt-4 sm:gap-2 sm:px-5">
+      {STAGES.map((stage, index) => {
+        const state = stages[index]
+        return (
+          <li key={stage.label}>
+            <span className={cn("block h-1.5 rounded-full", state === "pending" ? "bg-white/10" : cn(TONES[stage.tone].bar, state === "active" && "gl-beam gl-beam-x opacity-70"))} />
+            <span className={cn("mt-1.5 flex items-center gap-1 font-mono text-[11px] font-semibold uppercase tracking-wider sm:text-[11px]", state === "pending" ? "text-neutral-400" : TONES[stage.tone].text)}>
+              {state === "done" && <Check className="h-3 w-3 shrink-0" strokeWidth={3} />}
+              <span className="truncate">{stage.label}</span>
+            </span>
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+function AnalysisProgressLanguages({ facts }: { facts: Facts | null }) {
+  if (!facts || facts.languages.length === 0) return null
+  return (
+    <div className="gl-fade px-4 pt-4 sm:px-5">
+      <LanguageBar languages={facts.languages} animate />
+    </div>
+  )
+}
+
+function AnalysisProgressLog({ facts, lines, shown, scanning, writes, repoName }: {
+  facts: Facts | null
+  lines: LogLine[]
+  shown: number
+  scanning: boolean
+  writes: ProgressWrite[]
+  repoName: string
+}) {
+  return (
+    <ul className="px-4 pb-3 pt-3 sm:px-5">
+      {!facts && (
+        <LogRow icon={FolderTree} label="File tree" status={SPINNER}>
+          Fetching every path in {repoName}
+        </LogRow>
+      )}
+      {lines.slice(0, shown).map(line => (
+        <LogRow key={line.id} icon={line.icon} label={line.label}>
+          {line.value}
+        </LogRow>
+      ))}
+      {facts && !scanning && writes.map(write => (
+        <LogRow
+          key={write.id}
+          icon={write.icon}
+          label={write.label}
+          status={write.state === "write" ? SPINNER : write.state === "wait" ? undefined : write.state === "fallback" ? <TriangleAlert aria-hidden="true" className="h-4 w-4 text-amber-300" strokeWidth={2.25} /> : TICK}
+        >
+          {write.text[write.state] || "Waiting to start"}
+        </LogRow>
+      ))}
+    </ul>
+  )
+}
+
+function AnalysisProgressNote({ facts, scanning }: { facts: Facts | null; scanning: boolean }) {
+  if (!facts || scanning) return null
+  const note = facts.size === "huge" || facts.size === "large"
+    ? `A big repository: the most relevant files are read first${facts.skipped ? ` and ${grouped(facts.skipped)} generated or vendored paths are skipped` : ""}.`
+    : facts.size === "tiny"
+      ? "A small repository: everything fits, so every file can be considered."
+      : "Real files are read, not just the README."
+
+  return (
+    <p className="gl-fade mx-4 mb-3 rounded-[6px] border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[12px] leading-relaxed text-neutral-400 sm:mx-5">
+      {note}
+    </p>
+  )
+}
+
+function AnalysisProgressFooter({ slow, status, onCancel }: { slow: boolean; status: string; onCancel: () => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] px-4 py-2.5 sm:px-5">
+      <p aria-hidden="true" className="min-w-0 text-[12px] text-neutral-400">
+        {slow ? "Large repositories take longer. Still working." : status}
+      </p>
+      <Button type="button" variant="outline" onClick={onCancel} className={cn(OUTLINE_BTN, "h-9 shrink-0 px-3 text-[12.5px]")}>
+        Cancel
+      </Button>
+    </div>
+  )
+}
 
 function AnalysisProgress({ p, onCancel }: { p: Progress; onCancel: () => void }) {
   const { facts, meta } = p
@@ -2348,130 +2557,126 @@ function AnalysisProgress({ p, onCancel }: { p: Progress; onCancel: () => void }
   }, [lines])
 
   const files = useCountUp(facts?.files ?? 0, Boolean(facts))
-  const scanning = Boolean(facts) && shown < lines.length
-  const stages: StageState[] = [facts ? "done" : "active", !facts ? "pending" : scanning ? "active" : "done", partStage(p.overview), partStage(p.roadmap)]
-  const writing = p.overview !== "done" || (p.roadmap !== "done" && p.roadmap !== "fallback")
-  const status = !facts ? "Fetching the file tree" : scanning ? "Reading the structure" : writing ? "Writing the overview and the roadmap" : "Checking every file path"
-  const slow = elapsed > 30_000
-
-  const writes: { id: string; icon: LucideIcon; tone: Tone; label: string; state: PartState; text: Record<PartState, string> }[] = [
-    {
-      id: "overview",
-      icon: BookOpen,
-      tone: "amber",
-      label: "Overview",
-      state: p.overview,
-      text: { wait: "", write: `Explaining the project for the ${p.level} level`, done: "Purpose, architecture, stack and areas written", fallback: "" },
-    },
-    {
-      id: "roadmap",
-      icon: Route,
-      tone: "lime",
-      label: "Roadmap",
-      state: p.roadmap,
-      text: { wait: "", write: "Writing nine steps from fork to merged pull request", done: "Nine steps written for this repository", fallback: "Standard steps, filled in from the facts above" },
-    },
-  ]
+  const view = analysisProgressState(p, facts, lines, shown, elapsed)
+  const writes = progressWrites(p)
 
   return (
     <div className={cn("gl-fade overflow-hidden", PANEL)}>
       <span role="status" className="sr-only">
-        Analyzing {p.owner}/{p.repo}. {status}.
+        Analyzing {p.owner}/{p.repo}. {view.status}.
       </span>
 
       <div aria-hidden="true">
-        <div className="flex items-center gap-3 border-b border-white/[0.06] px-4 py-3.5 sm:px-5">
-          <RepoAvatar key={p.owner} owner={p.owner} size={40} />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[15px] font-semibold tracking-tight text-white">
-              <span className="text-neutral-400">{p.owner}/</span>
-              {p.repo}
-            </p>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12.5px] text-neutral-400">
-              {facts ? (
-                <span className="gl-fade text-neutral-200">
-                  {SIZE_LABEL[facts.size]} · <span className="font-mono tabular-nums">{grouped(files)}</span> {files === 1 ? "file" : "files"}
-                </span>
-              ) : (
-                <span>Connecting to GitHub</span>
-              )}
-              {typeof meta.stars === "number" && (
-                <span className="gl-fade inline-flex items-center gap-1">
-                  <Star className="h-3 w-3 text-amber-300" strokeWidth={2.25} />
-                  {compact(meta.stars)}
-                </span>
-              )}
-              {meta.primaryLanguage && (
-                <span className="gl-fade inline-flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full" style={{ background: langColor(meta.primaryLanguage) }} />
-                  {meta.primaryLanguage}
-                </span>
-              )}
-            </p>
-          </div>
-          <span className="shrink-0 rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 font-mono text-[12px] tabular-nums text-neutral-300">{formatElapsed(elapsed)}</span>
-        </div>
-
-        <ol className="grid grid-cols-4 gap-1.5 px-4 pt-4 sm:gap-2 sm:px-5">
-          {STAGES.map((s, i) => {
-            const st = stages[i]
-            return (
-              <li key={s.label}>
-                <span className={cn("block h-1.5 rounded-full", st === "pending" ? "bg-white/10" : cn(TONES[s.tone].bar, st === "active" && "gl-beam gl-beam-x opacity-70"))} />
-                <span className={cn("mt-1.5 flex items-center gap-1 font-mono text-[10px] font-semibold uppercase tracking-wider sm:text-[10.5px]", st === "pending" ? "text-neutral-400" : TONES[s.tone].text)}>
-                  {st === "done" && <Check className="h-3 w-3 shrink-0" strokeWidth={3} />}
-                  <span className="truncate">{s.label}</span>
-                </span>
-              </li>
-            )
-          })}
-        </ol>
-
-        {facts && facts.languages.length > 0 && (
-          <div className="gl-fade px-4 pt-4 sm:px-5">
-            <LanguageBar languages={facts.languages} animate />
-          </div>
-        )}
-
-        <ul className="px-4 pb-3 pt-3 sm:px-5">
-          {!facts && (
-            <LogRow icon={FolderTree} tone="sky" label="File tree" status={SPINNER}>
-              Fetching every path in {p.owner}/{p.repo}
-            </LogRow>
-          )}
-          {lines.slice(0, shown).map((l) => (
-            <LogRow key={l.id} icon={l.icon} tone={l.tone} label={l.label}>
-              {l.value}
-            </LogRow>
-          ))}
-          {facts &&
-            !scanning &&
-            writes.map((w) => (
-              <LogRow key={w.id} icon={w.icon} tone={w.state === "fallback" ? "amber" : w.tone} label={w.label} status={w.state === "write" ? SPINNER : w.state === "wait" ? undefined : w.state === "fallback" ? <TriangleAlert aria-hidden="true" className="h-4 w-4 text-amber-300" strokeWidth={2.25} /> : TICK}>
-                {w.text[w.state] || "Waiting to start"}
-              </LogRow>
-            ))}
-        </ul>
-
-        {facts && !scanning && (
-          <p className="gl-fade mx-4 mb-3 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[12.5px] leading-relaxed text-neutral-400 sm:mx-5">
-            {facts.size === "huge" || facts.size === "large"
-              ? `A big repository: the most relevant files are read first${facts.skipped ? ` and ${grouped(facts.skipped)} generated or vendored paths are skipped` : ""}.`
-              : facts.size === "tiny"
-                ? "A small repository: everything fits, so every file can be considered."
-                : "Real files are read, not just the README."}
-          </p>
-        )}
+        <AnalysisProgressHeader p={p} facts={facts} meta={meta} files={files} elapsed={elapsed} />
+        <AnalysisProgressStages stages={view.stages} />
+        <AnalysisProgressLanguages facts={facts} />
+        <AnalysisProgressLog facts={facts} lines={lines} shown={shown} scanning={view.scanning} writes={writes} repoName={`${p.owner}/${p.repo}`} />
+        <AnalysisProgressNote facts={facts} scanning={view.scanning} />
       </div>
 
-      <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] px-4 py-2.5 sm:px-5">
-        <p aria-hidden="true" className="min-w-0 text-[12.5px] text-neutral-400">
-          {slow ? "Large repositories take longer. Still working." : status}
+      <AnalysisProgressFooter slow={view.slow} status={view.status} onCancel={onCancel} />
+    </div>
+  )
+}
+
+type IssueProgressStage = { label: string; tone: Tone; state: StageState }
+
+function getIssueProgressStages(kind: "issue" | "pull", issue: IssueFacts | null | undefined, facts: Facts | null, brief: PartState): IssueProgressStage[] {
+  return [
+    { label: kind === "pull" ? "Pull request" : "Issue", tone: "lime", state: issue ? "done" : "active" },
+    { label: "Files", tone: "lime", state: !issue ? "pending" : facts ? "done" : "active" },
+    { label: "Brief", tone: "lime", state: !facts ? "pending" : partStage(brief) },
+  ]
+}
+
+function getIssueProgressStatus(noun: string, issue: IssueFacts | null | undefined, facts: Facts | null, brief: PartState, level: Level): string {
+  if (!issue) return `Reading the ${noun} and its comments`
+  if (!facts) return "Matching its words to file names"
+  if (brief === "done") return "Checking every file path"
+  return `Writing the brief for the ${level} level`
+}
+
+function getIssueThreadSummary(issue: IssueFacts | null | undefined): string {
+  if (!issue) return ""
+  const state = stateOf(issue)
+  const labels = issue.labels.length ? issue.labels.slice(0, 3).map(label => label.name).join(", ") : ""
+  return [state?.label, plural(issue.comments, "comment"), labels].filter(Boolean).join(" · ")
+}
+
+function IssueProgressHeader({ p, issue, number, elapsed }: { p: Progress; issue: IssueFacts | null | undefined; number: number; elapsed: number }) {
+  return (
+    <div className="flex items-center gap-3 border-b border-white/[0.06] px-4 py-3.5 sm:px-5">
+      <RepoAvatar key={p.owner} owner={p.owner} size={40} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[14px] font-semibold tracking-normal text-white">
+          <span className="text-neutral-400">{p.owner}/</span>{p.repo}
+          <span className="ml-1.5 font-mono font-medium text-neutral-300">#{number}</span>
         </p>
-        <Button type="button" variant="outline" onClick={onCancel} className={cn(OUTLINE_BTN, "h-9 shrink-0 px-3 text-[13px]")}>
-          Cancel
-        </Button>
+        <p className="mt-0.5 truncate text-[12px] text-neutral-400">{issue ? <span className="gl-fade text-neutral-200">{issue.title}</span> : "Connecting to GitHub"}</p>
       </div>
+      <span className="shrink-0 rounded-[4px] border border-white/10 bg-white/[0.03] px-2 py-1 font-mono text-[11.5px] tabular-nums text-neutral-300">{formatElapsed(elapsed)}</span>
+    </div>
+  )
+}
+
+function IssueProgressStages({ stages }: { stages: IssueProgressStage[] }) {
+  return (
+    <ol className="grid grid-cols-3 gap-1.5 px-4 pt-4 sm:gap-2 sm:px-5">
+      {stages.map(stage => (
+        <li key={stage.label}>
+          <span className={cn("block h-1.5 rounded-full", stage.state === "pending" ? "bg-white/10" : cn(TONES[stage.tone].bar, stage.state === "active" && "gl-beam gl-beam-x opacity-70"))} />
+          <span className={cn("mt-1.5 flex items-center gap-1 font-mono text-[11px] font-semibold uppercase tracking-wider sm:text-[11px]", stage.state === "pending" ? "text-neutral-400" : TONES[stage.tone].text)}>
+            {stage.state === "done" ? <Check className="h-3 w-3 shrink-0" strokeWidth={3} /> : null}
+            <span className="truncate">{stage.label}</span>
+          </span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+function IssueProgressItemRow({ kind, number, issue }: { kind: "issue" | "pull"; number: number; issue: IssueFacts | null | undefined }) {
+  const isPull = kind === "pull"
+  return (
+    <LogRow icon={isPull ? GitPullRequest : CircleDot} label={isPull ? "Pull request" : "Issue"} status={issue ? TICK : SPINNER}>
+      {issue ? `#${issue.number} ${issue.title}` : `Reading #${number} and its comments`}
+    </LogRow>
+  )
+}
+
+function IssueProgressThreadRow({ issue, thread }: { issue: IssueFacts | null | undefined; thread: string }) {
+  if (!issue) return null
+  return <LogRow icon={MessageSquare} label="Thread">{thread}</LogRow>
+}
+
+function IssueProgressFilesRow({ issue, facts, noun }: { issue: IssueFacts | null | undefined; facts: Facts | null; noun: string }) {
+  if (!issue) return null
+  return <LogRow icon={FolderTree} label="Files" status={facts ? TICK : SPINNER}>{facts ? `${plural(facts.files, "file")} in the repository, matched against the ${noun}` : "Fetching the file tree"}</LogRow>
+}
+
+function IssueProgressBriefRow({ facts, brief, level }: { facts: Facts | null; brief: PartState; level: Level }) {
+  if (!facts) return null
+  const status = brief === "write" ? SPINNER : brief === "done" || brief === "fallback" ? TICK : undefined
+  const content = brief === "write" || brief === "wait" ? `Writing it for the ${level} level` : "Brief written"
+  return <LogRow icon={Sparkles} label="Brief" status={status}>{content}</LogRow>
+}
+
+function IssueProgressLog({ kind, noun, number, issue, facts, brief, thread, level }: { kind: "issue" | "pull"; noun: string; number: number; issue: IssueFacts | null | undefined; facts: Facts | null; brief: PartState; thread: string; level: Level }) {
+  return (
+    <ul className="px-4 pb-3 pt-3 sm:px-5">
+      <IssueProgressItemRow kind={kind} number={number} issue={issue} />
+      <IssueProgressThreadRow issue={issue} thread={thread} />
+      <IssueProgressFilesRow issue={issue} facts={facts} noun={noun} />
+      <IssueProgressBriefRow facts={facts} brief={brief} level={level} />
+    </ul>
+  )
+}
+
+function IssueProgressFooter({ slow, status, onCancel }: { slow: boolean; status: string; onCancel: () => void }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] px-4 py-2.5 sm:px-5">
+      <p aria-hidden="true" className="min-w-0 text-[12px] text-neutral-400">{slow ? "Taking longer than usual. Still working." : status}</p>
+      <Button type="button" variant="outline" onClick={onCancel} className={cn(OUTLINE_BTN, "h-9 shrink-0 px-3 text-[12.5px]")}>Cancel</Button>
     </div>
   )
 }
@@ -2491,84 +2696,20 @@ function IssueProgress({ p, onCancel }: { p: Progress; onCancel: () => void }) {
     return () => window.clearInterval(id)
   }, [])
 
-  const stages: StageState[] = [issue ? "done" : "active", !issue ? "pending" : facts ? "done" : "active", !facts ? "pending" : partStage(brief)]
-  const stageTones: { label: string; tone: Tone }[] = [
-    { label: kind === "pull" ? "Pull request" : "Issue", tone: "sky" },
-    { label: "Files", tone: "violet" },
-    { label: "Brief", tone: "lime" },
-  ]
-  const status = !issue ? `Reading the ${noun} and its comments` : !facts ? "Matching its words to file names" : brief === "done" ? "Checking every file path" : `Writing the brief for the ${p.level} level`
+  const stages = getIssueProgressStages(kind, issue, facts, brief)
+  const status = getIssueProgressStatus(noun, issue, facts, brief, p.level)
+  const thread = getIssueThreadSummary(issue)
   const slow = elapsed > 30_000
-  const state = issue ? stateOf(issue) : null
-  const thread = issue
-    ? [state?.label, plural(issue.comments, "comment"), issue.labels.length ? issue.labels.slice(0, 3).map((l) => l.name).join(", ") : ""].filter(Boolean).join(" · ")
-    : ""
 
   return (
     <div className={cn("gl-fade overflow-hidden", PANEL)}>
-      <span role="status" className="sr-only">
-        Reading {noun} {number} in {p.owner}/{p.repo}. {status}.
-      </span>
-
+      <span role="status" className="sr-only">Reading {noun} {number} in {p.owner}/{p.repo}. {status}.</span>
       <div aria-hidden="true">
-        <div className="flex items-center gap-3 border-b border-white/[0.06] px-4 py-3.5 sm:px-5">
-          <RepoAvatar key={p.owner} owner={p.owner} size={40} />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[15px] font-semibold tracking-tight text-white">
-              <span className="text-neutral-400">{p.owner}/</span>
-              {p.repo}
-              <span className="ml-1.5 font-mono font-medium text-neutral-300">#{number}</span>
-            </p>
-            <p className="mt-0.5 truncate text-[12.5px] text-neutral-400">{issue ? <span className="gl-fade text-neutral-200">{issue.title}</span> : "Connecting to GitHub"}</p>
-          </div>
-          <span className="shrink-0 rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 font-mono text-[12px] tabular-nums text-neutral-300">{formatElapsed(elapsed)}</span>
-        </div>
-
-        <ol className="grid grid-cols-3 gap-1.5 px-4 pt-4 sm:gap-2 sm:px-5">
-          {stageTones.map((s, i) => {
-            const st = stages[i]
-            return (
-              <li key={s.label}>
-                <span className={cn("block h-1.5 rounded-full", st === "pending" ? "bg-white/10" : cn(TONES[s.tone].bar, st === "active" && "gl-beam gl-beam-x opacity-70"))} />
-                <span className={cn("mt-1.5 flex items-center gap-1 font-mono text-[10px] font-semibold uppercase tracking-wider sm:text-[10.5px]", st === "pending" ? "text-neutral-400" : TONES[s.tone].text)}>
-                  {st === "done" && <Check className="h-3 w-3 shrink-0" strokeWidth={3} />}
-                  <span className="truncate">{s.label}</span>
-                </span>
-              </li>
-            )
-          })}
-        </ol>
-
-        <ul className="px-4 pb-3 pt-3 sm:px-5">
-          <LogRow icon={kind === "pull" ? GitPullRequest : CircleDot} tone="sky" label={kind === "pull" ? "Pull request" : "Issue"} status={issue ? TICK : SPINNER}>
-            {issue ? `#${issue.number} ${issue.title}` : `Reading #${number} and its comments`}
-          </LogRow>
-          {issue && (
-            <LogRow icon={MessageSquare} tone="amber" label="Thread">
-              {thread}
-            </LogRow>
-          )}
-          {issue && (
-            <LogRow icon={FolderTree} tone="violet" label="Files" status={facts ? TICK : SPINNER}>
-              {facts ? `${plural(facts.files, "file")} in the repository, matched against the ${noun}` : "Fetching the file tree"}
-            </LogRow>
-          )}
-          {facts && (
-            <LogRow icon={Sparkles} tone="lime" label="Brief" status={brief === "write" ? SPINNER : brief === "done" || brief === "fallback" ? TICK : undefined}>
-              {brief === "write" || brief === "wait" ? `Writing it for the ${p.level} level` : "Brief written"}
-            </LogRow>
-          )}
-        </ul>
+        <IssueProgressHeader p={p} issue={issue} number={number} elapsed={elapsed} />
+        <IssueProgressStages stages={stages} />
+        <IssueProgressLog kind={kind} noun={noun} number={number} issue={issue} facts={facts} brief={brief} thread={thread} level={p.level} />
       </div>
-
-      <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] px-4 py-2.5 sm:px-5">
-        <p aria-hidden="true" className="min-w-0 text-[12.5px] text-neutral-400">
-          {slow ? "Taking longer than usual. Still working." : status}
-        </p>
-        <Button type="button" variant="outline" onClick={onCancel} className={cn(OUTLINE_BTN, "h-9 shrink-0 px-3 text-[13px]")}>
-          Cancel
-        </Button>
-      </div>
+      <IssueProgressFooter slow={slow} status={status} onCancel={onCancel} />
     </div>
   )
 }
@@ -2579,7 +2720,7 @@ function ResultSkeleton() {
     <div aria-hidden="true" className="mt-5 space-y-4 sm:mt-6">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-[62px] rounded-xl" />
+          <Skeleton key={i} className="h-[62px] rounded-[6px]" />
         ))}
       </div>
       {[0, 1].map((i) => (
@@ -2598,7 +2739,7 @@ function ResultSkeleton() {
 // Result: header · at a glance · roadmap · areas · files · stack
 // ────────────────────────────────────────────────────────────────────────────
 
-const BODY_TEXT = "max-w-[68ch] text-[15px] leading-[1.7] text-neutral-200"
+const BODY_TEXT = "max-w-[68ch] text-[14px] leading-[1.7] text-neutral-200"
 const TONE_CYCLE: Tone[] = ["sky", "violet", "amber", "lime"]
 
 /** A stable tone per name, so a technology keeps its colour from one visit to the next. */
@@ -2611,7 +2752,7 @@ function toneFor(name: string): Tone {
 function Monogram({ name, tone, className }: { name: string; tone: Tone; className?: string }) {
   const letters = name.replace(/[^A-Za-z0-9]/g, "").slice(0, 2) || "?"
   return (
-    <span aria-hidden="true" className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border font-mono text-[13px] font-semibold", GRAD[tone], className)}>
+    <span aria-hidden="true" className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border font-mono text-[12.5px] font-semibold", GRAD[tone], className)}>
       {letters.charAt(0).toUpperCase() + letters.slice(1).toLowerCase()}
     </span>
   )
@@ -2619,9 +2760,9 @@ function Monogram({ name, tone, className }: { name: string; tone: Tone; classNa
 
 function Callout({ tone, icon: Icon, label, children }: { tone: Tone; icon: LucideIcon; label: string; children: ReactNode }) {
   return (
-    <div className={cn("flex gap-2.5 rounded-xl border px-3 py-2.5", TONES[tone].icon, "text-neutral-100")}>
+    <div className={cn("flex gap-2.5 rounded-[6px] border px-3 py-2.5", TONES[tone].icon, "text-neutral-100")}>
       <Icon aria-hidden="true" className={cn("mt-0.5 h-4 w-4 shrink-0", TONES[tone].text)} strokeWidth={2.25} />
-      <p className="min-w-0 text-[13.5px] leading-relaxed [overflow-wrap:anywhere]">
+      <p className="min-w-0 text-[13px] leading-relaxed [overflow-wrap:anywhere]">
         <span className={cn("mr-1.5 font-semibold", TONES[tone].text)}>{label}.</span>
         {children}
       </p>
@@ -2634,11 +2775,11 @@ function Commands({ commands, className }: { commands: string[]; className?: str
   return (
     <ul className={cn("space-y-2", className)}>
       {commands.map((c) => (
-        <li key={c} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2 rounded-lg border border-white/[0.08] bg-[#07070a] pl-3 pr-1">
-          <span aria-hidden="true" className="select-none py-2.5 font-mono text-[12.5px] leading-snug text-[#a8ff3e]">
+        <li key={c} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2 rounded-[6px] border border-white/[0.08] bg-[#0d1117] pl-3 pr-1">
+          <span aria-hidden="true" className="select-none py-2.5 font-mono text-[12px] leading-snug text-[#39d353]">
             $
           </span>
-          <code className="py-2.5 font-mono text-[12.5px] leading-snug text-neutral-100 [overflow-wrap:anywhere]">{c}</code>
+          <code className="py-2.5 font-mono text-[12px] leading-snug text-neutral-100 [overflow-wrap:anywhere]">{c}</code>
           <CopyButton text={c} label={`Copy command ${c}`} className="mt-0.5 border-transparent bg-transparent" />
         </li>
       ))}
@@ -2655,23 +2796,23 @@ function FileRow({ path, why, tone = "sky", onOpen, bare }: { path: string; why?
       onClick={onOpen}
       className={cn(
         "group flex min-w-0 items-start gap-3 p-3 text-left outline-none transition-[border-color,background-color] focus-visible:ring-2 focus-visible:ring-white/50",
-        bare ? "w-full flex-1 rounded-xl hover:bg-white/[0.04] focus-visible:ring-inset" : "w-full rounded-xl border border-white/[0.08] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]"
+        bare ? "w-full flex-1 rounded-[6px] hover:bg-white/[0.04] focus-visible:ring-inset" : "w-full rounded-[6px] border border-white/[0.08] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]"
       )}
     >
-      <span aria-hidden="true" className={cn("mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border", TONES[tone].icon)}>
+      <span aria-hidden="true" className={cn("mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border", TONES[tone].icon)}>
         <FileCode2 className="h-4 w-4" strokeWidth={2} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="sr-only">Explain </span>
-        <span className="block font-mono text-[12.5px] leading-snug [overflow-wrap:anywhere]">
+        <span className="block font-mono text-[12px] leading-snug [overflow-wrap:anywhere]">
           <span className="text-neutral-400">
             <Breakable text={dir} />
           </span>
           <span className="font-semibold text-neutral-50">{file}</span>
         </span>
-        {why && <span className="mt-1 block text-[13px] leading-relaxed text-neutral-300">{withInlineCode(why)}</span>}
+        {why && <span className="mt-1 block text-[12.5px] leading-relaxed text-neutral-300">{withInlineCode(why)}</span>}
       </span>
-      <span aria-hidden="true" className="mt-0.5 hidden shrink-0 items-center gap-1 rounded-md border border-white/10 px-2 py-1 text-[11.5px] font-medium text-neutral-300 transition-colors group-hover:border-white/25 group-hover:text-white sm:inline-flex">
+      <span aria-hidden="true" className="mt-0.5 hidden shrink-0 items-center gap-1 rounded-[4px] border border-white/10 px-2 py-1 text-[11.5px] font-medium text-neutral-300 transition-colors group-hover:border-white/25 group-hover:text-white sm:inline-flex">
         <Sparkles className="h-3 w-3" strokeWidth={2.25} />
         Explain
       </span>
@@ -2688,7 +2829,7 @@ function FileChips({ files, onFile, label }: { files: string[]; onFile: (path: s
             type="button"
             onClick={() => onFile(p)}
             aria-label={`Explain ${p}`}
-            className="group inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-lg border border-sky-400/20 bg-sky-400/[0.06] px-2.5 py-1 font-mono text-[12px] text-sky-100 outline-none transition-colors hover:border-sky-400/40 hover:bg-sky-400/[0.12] focus-visible:ring-2 focus-visible:ring-white/50"
+            className="group inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-[6px] border border-sky-400/20 bg-sky-400/[0.06] px-2.5 py-1 font-mono text-[11.5px] text-sky-100 outline-none transition-colors hover:border-sky-400/40 hover:bg-sky-400/[0.12] focus-visible:ring-2 focus-visible:ring-white/50"
           >
             <FileCode2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0" strokeWidth={2} />
             <span className="min-w-0 truncate">{p}</span>
@@ -2707,6 +2848,135 @@ function CountStat({ icon, tone, label, n, hint }: { icon: LucideIcon; tone: Ton
   return <Stat icon={icon} tone={tone} label={label} value={compact(v)} hint={hint} />
 }
 
+function RepoHeaderIdentity({ a, level, headingRef }: {
+  a: Analysis
+  level: Level
+  headingRef: RefObject<HTMLHeadingElement | null>
+}) {
+  const lv = LEVELS.find((l) => l.id === a.level) ?? LEVELS[1]
+
+  return (
+    <>
+      <RepoAvatar key={a.owner} owner={a.owner} size={52} className="rounded-[6px]" />
+      <div className="min-w-0 flex-1">
+        <h2 ref={headingRef} tabIndex={-1} className="text-[20px] font-semibold leading-tight tracking-normal outline-none [overflow-wrap:anywhere] sm:text-[26px]">
+          <span className="text-neutral-400">{a.owner}/</span>
+          <wbr />
+          <span className="text-white">{a.repo}</span>
+        </h2>
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-neutral-400">
+          <span>Written for</span>
+          <ToneChip tone={lv.tone} icon={lv.icon}>
+            {a.level}
+          </ToneChip>
+        </p>
+      </div>
+    </>
+  )
+}
+
+function RepoHeaderActions({ a, onAsk }: { a: Analysis; onAsk: () => void }) {
+  return (
+    <div className="flex shrink-0 items-center gap-2">
+      {/* The chat sits at the bottom of the page until xl, where it moves beside the result. */}
+      <button type="button" onClick={onAsk} aria-label="Ask about this repo" className={cn(ACTION_BTN, "w-10 px-0 sm:w-auto sm:px-3 xl:hidden")}>
+        <MessageSquare aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+        <span className="hidden sm:inline">Ask</span>
+      </button>
+      <a href={a.url} target="_blank" rel="noopener noreferrer" aria-label="Open on GitHub (opens in a new tab)" className={cn(ACTION_BTN, "w-10 px-0 sm:w-auto sm:px-3")}>
+        <ExternalLink aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+        <span className="hidden sm:inline">GitHub</span>
+      </a>
+    </div>
+  )
+}
+
+function RepoStaleNotice({ stale, a, level, onRerun }: {
+  stale: boolean
+  a: Analysis
+  level: Level
+  onRerun: () => void
+}) {
+  if (!stale) return null
+
+  return (
+    <div className="flex flex-col gap-2.5 rounded-[6px] border border-white/[0.08] bg-white/[0.03] px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-[12.5px] leading-snug text-neutral-300">
+        This breakdown is written for {a.level}. Your level is now {level}.
+      </p>
+      <Button type="button" variant="outline" onClick={onRerun} className={cn(OUTLINE_BTN, "h-10 shrink-0 px-3 text-[12.5px] lg:h-9")}>
+        <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
+        Re-run as {level}
+      </Button>
+    </div>
+  )
+}
+
+function RepoHeaderStats({ meta }: { meta: RepoMeta }) {
+  const pushed = timeAgo(meta.lastPushed)
+  const hasStats = typeof meta.stars === "number" || typeof meta.forks === "number" || typeof meta.openIssues === "number" || Boolean(pushed)
+  if (!hasStats) return null
+
+  return (
+    <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {typeof meta.stars === "number" && <CountStat icon={Star} tone="amber" label="Stars" n={meta.stars} hint={`${grouped(meta.stars)} stars`} />}
+      {typeof meta.forks === "number" && <CountStat icon={GitFork} tone="sky" label="Forks" n={meta.forks} hint={`${grouped(meta.forks)} forks`} />}
+      {typeof meta.openIssues === "number" && <CountStat icon={CircleDot} tone="violet" label="Open issues" n={meta.openIssues} hint={`${grouped(meta.openIssues)} open issues`} />}
+      {pushed && <Stat icon={Clock} tone="lime" label="Last push" value={pushed} hint={formatExactDate(meta.lastPushed)} />}
+    </dl>
+  )
+}
+
+function RepoDetailChips({ meta }: { meta: RepoMeta }) {
+  const topics = meta.topics ?? []
+  const hasChips = Boolean(meta.primaryLanguage || meta.framework || meta.repositoryType || meta.license || topics.length)
+  if (!hasChips) return null
+
+  return (
+    <ul aria-label="Repository details" className="flex flex-wrap gap-1.5">
+      {meta.primaryLanguage && (
+        <li>
+          <span className={cn(CHIP, "border-white/10 bg-white/[0.04] text-neutral-100")}>
+            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ background: langColor(meta.primaryLanguage) }} />
+            {meta.primaryLanguage}
+          </span>
+        </li>
+      )}
+      {meta.framework && (
+        <li>
+          <ToneChip tone="violet" icon={Layers}>
+            {meta.framework}
+          </ToneChip>
+        </li>
+      )}
+      {meta.repositoryType && (
+        <li>
+          <ToneChip tone="sky" icon={Boxes}>
+            {meta.repositoryType === "monorepo" ? "Monorepo" : "Single package"}
+          </ToneChip>
+        </li>
+      )}
+      {meta.license && (
+        <li>
+          <ToneChip tone="amber" icon={Scale}>
+            {meta.license}
+          </ToneChip>
+        </li>
+      )}
+      {topics.slice(0, 6).map((t) => (
+        <li key={t}>
+          <span className={cn(CHIP, "border-white/10 text-neutral-300")}>{t}</span>
+        </li>
+      ))}
+      {topics.length > 6 && (
+        <li>
+          <span className={cn(CHIP, "border-white/10 text-neutral-300")}>+{topics.length - 6}</span>
+        </li>
+      )}
+    </ul>
+  )
+}
+
 function RepoHeader({
   a,
   level,
@@ -2720,109 +2990,18 @@ function RepoHeader({
   onAsk: () => void
   headingRef: RefObject<HTMLHeadingElement | null>
 }) {
-  const { meta } = a
   const stale = a.level !== level
-  const lv = LEVELS.find((l) => l.id === a.level) ?? LEVELS[1]
-  const pushed = timeAgo(meta.lastPushed)
-  const topics = meta.topics ?? []
-  const hasChips = Boolean(meta.primaryLanguage || meta.framework || meta.repositoryType || meta.license || topics.length)
 
   return (
-    <header className="gl-rise relative overflow-hidden rounded-3xl border border-white/[0.08] bg-[#0d0d10] p-4 sm:p-6">
-      <div aria-hidden="true" className="gl-wash" />
+    <header className="gl-rise relative overflow-hidden rounded-[6px] border border-white/[0.08] bg-[#161b22] p-4 sm:p-6">
       <div className="relative space-y-5">
         <div className="flex items-start gap-3.5">
-          <RepoAvatar key={a.owner} owner={a.owner} size={52} className="rounded-xl" />
-          <div className="min-w-0 flex-1">
-            <h2 ref={headingRef} tabIndex={-1} className="text-[22px] font-semibold leading-tight tracking-tight outline-none [overflow-wrap:anywhere] sm:text-[28px]">
-              <span className="text-neutral-400">{a.owner}/</span>
-              <wbr />
-              <span className="text-white">{a.repo}</span>
-            </h2>
-            <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-neutral-400">
-              <span>Written for</span>
-              <ToneChip tone={lv.tone} icon={lv.icon}>
-                {a.level}
-              </ToneChip>
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {/* The chat sits at the bottom of the page until xl, where it moves beside the result. */}
-            <button type="button" onClick={onAsk} aria-label="Ask about this repo" className={cn(ACTION_BTN, "w-10 px-0 sm:w-auto sm:px-3 xl:hidden")}>
-              <MessageSquare aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-              <span className="hidden sm:inline">Ask</span>
-            </button>
-            <a href={a.url} target="_blank" rel="noopener noreferrer" aria-label="Open on GitHub (opens in a new tab)" className={cn(ACTION_BTN, "w-10 px-0 sm:w-auto sm:px-3")}>
-              <ExternalLink aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-              <span className="hidden sm:inline">GitHub</span>
-            </a>
-          </div>
+          <RepoHeaderIdentity a={a} level={level} headingRef={headingRef} />
+          <RepoHeaderActions a={a} onAsk={onAsk} />
         </div>
-
-        {stale && (
-          <div className="flex flex-col gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-[13px] leading-snug text-neutral-300">
-              This breakdown is written for {a.level}. Your level is now {level}.
-            </p>
-            <Button type="button" variant="outline" onClick={onRerun} className={cn(OUTLINE_BTN, "h-10 shrink-0 px-3 text-[13px] lg:h-9")}>
-              <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-              Re-run as {level}
-            </Button>
-          </div>
-        )}
-
-        {(typeof meta.stars === "number" || typeof meta.forks === "number" || typeof meta.openIssues === "number" || pushed) && (
-          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {typeof meta.stars === "number" && <CountStat icon={Star} tone="amber" label="Stars" n={meta.stars} hint={`${grouped(meta.stars)} stars`} />}
-            {typeof meta.forks === "number" && <CountStat icon={GitFork} tone="sky" label="Forks" n={meta.forks} hint={`${grouped(meta.forks)} forks`} />}
-            {typeof meta.openIssues === "number" && <CountStat icon={CircleDot} tone="violet" label="Open issues" n={meta.openIssues} hint={`${grouped(meta.openIssues)} open issues`} />}
-            {pushed && <Stat icon={Clock} tone="lime" label="Last push" value={pushed} hint={formatExactDate(meta.lastPushed)} />}
-          </dl>
-        )}
-
-        {hasChips && (
-          <ul aria-label="Repository details" className="flex flex-wrap gap-1.5">
-            {meta.primaryLanguage && (
-              <li>
-                <span className={cn(CHIP, "border-white/10 bg-white/[0.04] text-neutral-100")}>
-                  <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ background: langColor(meta.primaryLanguage) }} />
-                  {meta.primaryLanguage}
-                </span>
-              </li>
-            )}
-            {meta.framework && (
-              <li>
-                <ToneChip tone="violet" icon={Layers}>
-                  {meta.framework}
-                </ToneChip>
-              </li>
-            )}
-            {meta.repositoryType && (
-              <li>
-                <ToneChip tone="sky" icon={Boxes}>
-                  {meta.repositoryType === "monorepo" ? "Monorepo" : "Single package"}
-                </ToneChip>
-              </li>
-            )}
-            {meta.license && (
-              <li>
-                <ToneChip tone="amber" icon={Scale}>
-                  {meta.license}
-                </ToneChip>
-              </li>
-            )}
-            {topics.slice(0, 6).map((t) => (
-              <li key={t}>
-                <span className={cn(CHIP, "border-white/10 text-neutral-300")}>{t}</span>
-              </li>
-            ))}
-            {topics.length > 6 && (
-              <li>
-                <span className={cn(CHIP, "border-white/10 text-neutral-300")}>+{topics.length - 6}</span>
-              </li>
-            )}
-          </ul>
-        )}
+        <RepoStaleNotice stale={stale} a={a} level={level} onRerun={onRerun} />
+        <RepoHeaderStats meta={a.meta} />
+        <RepoDetailChips meta={a.meta} />
       </div>
     </header>
   )
@@ -2836,7 +3015,7 @@ function JumpNav({ items }: { items: { id: string; label: string; icon: LucideIc
           key={i.id}
           href={`#${i.id}`}
           className={cn(
-            "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium outline-none transition-colors hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-white/60 lg:h-9",
+            "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-[4px] border px-3.5 text-[12.5px] font-medium outline-none transition-colors hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-white/60 lg:h-9",
             TONES[i.tone].chip
           )}
         >
@@ -2889,17 +3068,17 @@ function signalsOf(f: Facts, repoUrl: string): Signal[] {
 }
 
 function SignalTile({ s }: { s: Signal }) {
-  const cls = "flex h-full items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-2.5 outline-none"
+  const cls = "flex h-full items-center gap-3 rounded-[6px] border border-white/[0.08] bg-white/[0.02] p-2.5 outline-none"
   const body = (
     <>
-      <span aria-hidden="true" className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border", TONES[s.on ? "lime" : "amber"].icon)}>
+      <span aria-hidden="true" className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] border", TONES[s.on ? "lime" : "amber"].icon)}>
         <s.icon className="h-4 w-4" strokeWidth={2} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[13px] font-medium text-neutral-100">{s.label}</span>
+        <span className="block text-[12.5px] font-medium text-neutral-100">{s.label}</span>
         <span className="block truncate font-mono text-[11.5px] text-neutral-400">{s.detail}</span>
       </span>
-      {s.on ? <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-[#a8ff3e]" strokeWidth={2.5} /> : <Minus aria-hidden="true" className="h-4 w-4 shrink-0 text-amber-300" strokeWidth={2.5} />}
+      {s.on ? <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-[#39d353]" strokeWidth={2.5} /> : <Minus aria-hidden="true" className="h-4 w-4 shrink-0 text-amber-300" strokeWidth={2.5} />}
       <span className="sr-only">{s.on ? "Found" : "Not found"}</span>
     </>
   )
@@ -2925,18 +3104,18 @@ function Glance({ a }: { a: Analysis }) {
       icon={ScanSearch}
       tone="violet"
       aside={
-        <span className="hidden text-[12px] text-neutral-400 sm:inline">
+        <span className="hidden text-[11.5px] text-neutral-400 sm:inline">
           {plural(f.files, "file")} · {plural(f.folders, "folder")}
         </span>
       }
     >
       <div className="space-y-5">
         <LanguageBar languages={f.languages} />
-        <div className="flex items-center gap-3.5 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3">
+        <div className="flex items-center gap-3.5 rounded-[6px] border border-white/[0.08] bg-white/[0.02] p-3">
           <Ring value={found} max={signals.length} tone={found >= 5 ? "lime" : found >= 3 ? "sky" : "amber"} label={`${found} of ${signals.length} contribution signals found`} />
           <div className="min-w-0">
-            <p className="text-[14.5px] font-semibold tracking-tight text-white">{verdict}</p>
-            <p className="text-[12.5px] text-neutral-400">
+            <p className="text-[14px] font-semibold tracking-normal text-white">{verdict}</p>
+            <p className="text-[12px] text-neutral-400">
               {found} of {signals.length} contribution signals found in the tree
             </p>
           </div>
@@ -2993,7 +3172,7 @@ function StepCard({
   const t = TONES[tone]
   const panelId = useId()
   return (
-    <li className={cn("rounded-2xl border transition-colors duration-300", done ? "border-[#a8ff3e]/20 bg-[#a8ff3e]/[0.03]" : open ? cn(t.border, "bg-white/[0.02]") : "border-white/[0.08] bg-[#0d0d10]")}>
+    <li className={cn("rounded-[6px] border transition-colors duration-300", done ? "border-[#39d353]/20 bg-[#39d353]/[0.03]" : open ? cn(t.border, "bg-white/[0.02]") : "border-white/[0.08] bg-[#161b22]")}>
       <div className="flex items-start gap-3 p-3.5 sm:p-4">
         <button
           type="button"
@@ -3001,24 +3180,24 @@ function StepCard({
           aria-label={`Mark done: ${meta.title}`}
           onClick={onMark}
           className={cn(
-            "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border outline-none transition-[background-color,border-color,transform] duration-200 focus-visible:ring-2 focus-visible:ring-white/60 active:scale-90",
-            done ? "border-[#a8ff3e] bg-[#a8ff3e] text-neutral-950" : cn(t.icon, "hover:bg-white/10")
+            "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] border outline-none transition-[background-color,border-color,transform] duration-200 focus-visible:ring-2 focus-visible:ring-white/60 active:scale-90",
+            done ? "border-[#39d353] bg-[#39d353] text-neutral-950" : cn(t.icon, "hover:bg-white/10")
           )}
         >
-          {done ? <Check aria-hidden="true" className="gl-pop h-4 w-4" strokeWidth={3} /> : <span aria-hidden="true" className="font-mono text-[12.5px] font-semibold">{index}</span>}
+          {done ? <Check aria-hidden="true" className="gl-pop h-4 w-4" strokeWidth={3} /> : <span aria-hidden="true" className="font-mono text-[12px] font-semibold">{index}</span>}
         </button>
-        <button type="button" aria-expanded={open} aria-controls={panelId} onClick={onToggle} className="flex min-h-9 min-w-0 flex-1 items-start gap-3 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-white/50">
+        <button type="button" aria-expanded={open} aria-controls={panelId} onClick={onToggle} className="flex min-h-9 min-w-0 flex-1 items-start gap-3 rounded-[6px] text-left outline-none focus-visible:ring-2 focus-visible:ring-white/50">
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <meta.icon aria-hidden="true" className={cn("h-4 w-4 shrink-0", t.text)} strokeWidth={2.25} />
-              <span className={cn("text-[15px] font-semibold tracking-tight", done ? "text-neutral-400 line-through decoration-white/25" : "text-white")}>{meta.title}</span>
+              <span className={cn("text-[14px] font-semibold tracking-normal", done ? "text-neutral-400 line-through decoration-white/25" : "text-white")}>{meta.title}</span>
               {step.generic && (
-                <span title="Built from the repository's file tree, not written for this repository" className={cn(CHIP, "h-5 border-white/10 px-1.5 text-[10.5px] text-neutral-400")}>
+                <span title="Built from the repository's file tree, not written for this repository" className={cn(CHIP, "h-5 border-white/10 px-1.5 text-[11px] text-neutral-400")}>
                   From repo facts
                 </span>
               )}
             </span>
-            <span className={cn("mt-1 text-[13.5px] leading-relaxed text-neutral-400", !open && "line-clamp-2")}>{withInlineCode(step.summary)}</span>
+            <span className={cn("mt-1 text-[13px] leading-relaxed text-neutral-400", !open && "line-clamp-2")}>{withInlineCode(step.summary)}</span>
           </span>
           <ChevronDown aria-hidden="true" className={cn("mt-1 h-4 w-4 shrink-0 text-neutral-400 transition-transform duration-300", open && "rotate-180")} />
         </button>
@@ -3030,8 +3209,8 @@ function StepCard({
             {step.actions.length > 0 && (
               <ol className="space-y-2">
                 {step.actions.map((x, i) => (
-                  <li key={x} className="flex gap-2.5 text-[14px] leading-relaxed text-neutral-200">
-                    <span aria-hidden="true" className={cn("mt-[3px] flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border font-mono text-[10.5px] font-semibold", t.icon)}>
+                  <li key={x} className="flex gap-2.5 text-[13.5px] leading-relaxed text-neutral-200">
+                    <span aria-hidden="true" className={cn("mt-[3px] flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border font-mono text-[11px] font-semibold", t.icon)}>
                       {i + 1}
                     </span>
                     <span className="min-w-0 [overflow-wrap:anywhere]">{withInlineCode(x)}</span>
@@ -3067,9 +3246,8 @@ function Roadmap({ a, onFile }: { a: Analysis; onFile: (path: string, why?: stri
     const first = steps.find((s) => !doneSet.has(s.id))
     return first ? [first.id] : []
   })
-  if (!r || steps.length === 0) return null
-
   const openSet = useMemo(() => new Set(open), [open])
+  if (!r || steps.length === 0) return null
   const count = steps.filter((s) => doneSet.has(s.id)).length
   const allOpen = open.length >= steps.length
   const toggleOpen = (id: string) => setOpen((o) => (openSet.has(id) ? o.filter((x) => x !== id) : [...o, id]))
@@ -3109,7 +3287,7 @@ function Roadmap({ a, onFile }: { a: Analysis; onFile: (path: string, why?: stri
         }
       />
       {r.roadmapSource !== "ai" && (
-        <p className="mb-4 flex items-start gap-2 text-[12.5px] leading-relaxed text-neutral-400">
+        <p className="mb-4 flex items-start gap-2 text-[12px] leading-relaxed text-neutral-400">
           <Lightbulb aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300" />
           {r.roadmapSource === "default"
             ? "The written roadmap wasn't usable this time, so these are standard steps built from the repository's files."
@@ -3126,7 +3304,7 @@ function Roadmap({ a, onFile }: { a: Analysis; onFile: (path: string, why?: stri
               <div className="h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
                 <div className={cn("h-full rounded-full transition-[width] duration-500", TONES[p.tone].bar)} style={{ width: inPhase.length ? `${(d / inPhase.length) * 100}%` : 0 }} />
               </div>
-              <p className={cn("mt-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-wider", TONES[p.tone].text)}>{p.label}</p>
+              <p className={cn("mt-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider", TONES[p.tone].text)}>{p.label}</p>
             </div>
           )
         })}
@@ -3140,7 +3318,7 @@ function Roadmap({ a, onFile }: { a: Analysis; onFile: (path: string, why?: stri
             <div key={p.label}>
               <p className="mb-2.5 flex items-center gap-2">
                 <ToneChip tone={p.tone}>{p.label}</ToneChip>
-                <span className="text-[12px] text-neutral-400">
+                <span className="text-[11.5px] text-neutral-400">
                   {inPhase.filter((s) => doneSet.has(s.id)).length} of {inPhase.length} done
                 </span>
               </p>
@@ -3169,7 +3347,7 @@ function Roadmap({ a, onFile }: { a: Analysis; onFile: (path: string, why?: stri
 // ── Areas · files · stack ────────────────────────────────────────────────────
 
 const CARD_BTN =
-  "gl-spot group relative flex h-full w-full overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0d0d10] p-4 text-left outline-none transition-[transform,border-color] duration-300 ease-out hover:-translate-y-0.5 hover:border-white/[0.18] focus-visible:ring-2 focus-visible:ring-white/50 active:translate-y-0 active:scale-[0.99] sm:p-5"
+  "gl-spot group relative flex h-full w-full overflow-hidden rounded-[6px] border border-white/[0.08] bg-[#161b22] p-4 text-left outline-none transition-[transform,border-color] duration-300 ease-out hover:-translate-y-0.5 hover:border-white/[0.18] focus-visible:ring-2 focus-visible:ring-white/50 active:translate-y-0 active:scale-[0.99] sm:p-5"
 
 function AreaGrid({ areas, onOpen }: { areas: Area[]; onOpen: (a: Area) => void }) {
   if (areas.length === 0) return null
@@ -3184,17 +3362,17 @@ function AreaGrid({ areas, onOpen }: { areas: Area[]; onOpen: (a: Area) => void 
               <button type="button" onClick={() => onOpen(ar)} onPointerMove={trackPointer} className={cn(CARD_BTN, "flex-col")}>
                 <span aria-hidden="true" className={cn("absolute inset-x-5 top-0 h-px opacity-70", TONES[m.tone].bar)} />
                 <span className="relative z-10 flex items-start gap-3">
-                  <span aria-hidden="true" className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border", GRAD[m.tone])}>
+                  <span aria-hidden="true" className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border", GRAD[m.tone])}>
                     <m.icon className="h-5 w-5" strokeWidth={2} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15.5px] font-semibold tracking-tight text-white">{ar.title}</span>
-                    <span className="mt-0.5 block truncate font-mono text-[12px] text-neutral-400">{ar.path}/</span>
+                    <span className="block text-[14.5px] font-semibold tracking-normal text-white">{ar.title}</span>
+                    <span className="mt-0.5 block truncate font-mono text-[11.5px] text-neutral-400">{ar.path}/</span>
                   </span>
                   <ToneChip tone={m.tone}>{m.label}</ToneChip>
                 </span>
-                <span className="relative z-10 mt-3 line-clamp-3 text-[13.5px] leading-relaxed text-neutral-300">{ar.summary}</span>
-                <span className="relative z-10 mt-4 flex items-center justify-between gap-2 text-[12px] text-neutral-400">
+                <span className="relative z-10 mt-3 line-clamp-3 text-[13px] leading-relaxed text-neutral-300">{ar.summary}</span>
+                <span className="relative z-10 mt-4 flex items-center justify-between gap-2 text-[11.5px] text-neutral-400">
                   <span className="inline-flex items-center gap-1.5">
                     <FolderTree aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
                     {plural(ar.files, "file")}
@@ -3226,17 +3404,17 @@ function StartFiles({ files, repoUrl, onFile }: { files: AnalysisResult["startFi
         aside={files.length > 0 ? <ToneChip tone="lime" icon={ShieldCheck} className="self-start sm:self-auto">Verified in repo</ToneChip> : undefined}
       />
       {files.length === 0 ? (
-        <p className="rounded-2xl border border-white/[0.08] bg-[#0d0d10] p-4 text-[14px] leading-relaxed text-neutral-400">
+        <p className="rounded-[6px] border border-white/[0.08] bg-[#161b22] p-4 text-[13.5px] leading-relaxed text-neutral-400">
           No specific files could be verified from what was fetched. Ask in the chat and it will look closer.
         </p>
       ) : (
         <ol className="space-y-2.5">
           {files.map((f) => (
-            <li key={f.path} className="overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.02] transition-colors hover:border-white/20 sm:flex sm:items-stretch">
+            <li key={f.path} className="overflow-hidden rounded-[6px] border border-white/[0.08] bg-white/[0.02] transition-colors hover:border-white/20 sm:flex sm:items-stretch">
               <FileRow bare path={f.path} why={f.why} onOpen={() => onFile(f.path, f.why)} />
               <div className="flex items-center justify-end gap-1.5 border-t border-white/[0.06] px-3 py-2 sm:border-l sm:border-t-0">
                 {/* Phones have no room for the Explain pill inside the row, so it sits here; the row button above is the accessible one. */}
-                <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => onFile(f.path, f.why)} className="mr-auto inline-flex h-10 items-center gap-1.5 rounded-lg pr-2 text-[12.5px] font-medium text-neutral-200 sm:hidden">
+                <button type="button" tabIndex={-1} aria-hidden="true" onClick={() => onFile(f.path, f.why)} className="mr-auto inline-flex h-10 items-center gap-1.5 rounded-[6px] pr-2 text-[12px] font-medium text-neutral-200 sm:hidden">
                   <Sparkles className="h-3.5 w-3.5 text-sky-300" strokeWidth={2.25} />
                   Explain this file
                 </button>
@@ -3267,14 +3445,14 @@ function TechGrid({ tech, onOpen }: { tech: TechItem[]; onOpen: (t: TechItem) =>
                 <Monogram name={t.name} tone={tone} className="relative z-10" />
                 <span className="relative z-10 min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="text-[14.5px] font-semibold tracking-tight text-neutral-50">{t.name}</span>
+                    <span className="text-[14px] font-semibold tracking-normal text-neutral-50">{t.name}</span>
                     {t.role && (
-                      <ToneChip tone={tone} className="h-5 px-1.5 text-[10.5px]">
+                      <ToneChip tone={tone} className="h-5 px-1.5 text-[11px]">
                         {t.role}
                       </ToneChip>
                     )}
                   </span>
-                  {t.note && <span className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-neutral-400">{t.note}</span>}
+                  {t.note && <span className="mt-1 line-clamp-2 text-[12.5px] leading-relaxed text-neutral-400">{t.note}</span>}
                 </span>
                 <ChevronRight aria-hidden="true" className="relative z-10 mt-2.5 h-4 w-4 shrink-0 text-neutral-500 transition-[transform,color] duration-300 group-hover:translate-x-0.5 group-hover:text-neutral-100" />
               </button>
@@ -3290,7 +3468,7 @@ function TechGrid({ tech, onOpen }: { tech: TechItem[]; onOpen: (t: TechItem) =>
 function RawAnswer({ text }: { text: string }) {
   return (
     <Panel title="Analysis" icon={BookOpen}>
-      <p className="mb-3 text-[12.5px] text-neutral-400">The structured breakdown didn&apos;t come through, so this is the plain answer.</p>
+      <p className="mb-3 text-[12px] text-neutral-400">The structured breakdown didn&apos;t come through, so this is the plain answer.</p>
       <Markdown>{text}</Markdown>
     </Panel>
   )
@@ -3337,15 +3515,147 @@ function DifficultyChip({ value }: { value: Difficulty }) {
   )
 }
 
-function IssueHeader({
-  a,
-  issue,
-  level,
-  onRerun,
-  onAsk,
-  headingRef,
-  showStale,
-}: {
+function buildIssueHeaderData(a: Analysis, issue: IssueState, level: Level, showStale: boolean) {
+  const facts = issue.facts
+  const opened = timeAgo(facts.createdAt)
+  const bits: { icon: LucideIcon; text: string }[] = [
+    ...(facts.author || opened ? [{ icon: Clock, text: `Opened${opened ? ` ${opened}` : ""}${facts.author ? ` by ${facts.author}` : ""}` }] : []),
+    { icon: MessageSquare, text: facts.comments > 0 ? plural(facts.comments, "comment") : "No comments yet" },
+    ...(facts.assignees.length || (facts.kind === "issue" && facts.state === "open") ? [{ icon: User, text: facts.assignees.length ? `Assigned to ${facts.assignees.join(", ")}` : "Nobody assigned" }] : []),
+    ...(facts.locked ? [{ icon: TriangleAlert, text: "Conversation locked" }] : []),
+  ]
+
+  return {
+    facts,
+    state: stateOf(facts),
+    kind: issue.brief ? BRIEF_KIND[issue.brief.kind] : null,
+    levelInfo: LEVELS.find((item) => item.id === a.level) ?? LEVELS[1],
+    stale: showStale && a.level !== level,
+    noun: facts.kind === "pull" ? "pull request" : "issue",
+    bits,
+  }
+}
+
+function IssueHeaderIdentity({ a, issue, headingRef, noun, onAsk }: {
+  a: Analysis
+  issue: IssueState
+  headingRef: RefObject<HTMLHeadingElement | null>
+  noun: string
+  onAsk: () => void
+}) {
+  return (
+    <div className="flex items-start gap-3.5">
+      <div className="min-w-0 flex-1">
+        <p className="flex min-w-0 items-center gap-2 text-[12.5px]">
+          <RepoAvatar key={a.owner} owner={a.owner} size={22} className="rounded-[4px]" />
+          <span className="min-w-0 truncate font-mono text-neutral-200">
+            <span className="text-neutral-400">{a.owner}/</span>
+            {a.repo}
+          </span>
+          <span className="shrink-0 font-mono text-neutral-300">#{issue.facts.number}</span>
+        </p>
+        <h2 ref={headingRef} tabIndex={-1} className="mt-2.5 text-[20px] font-semibold leading-tight tracking-normal text-white outline-none [overflow-wrap:anywhere] sm:text-[26px]">
+          {issue.facts.title}
+        </h2>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        {/* The chat sits at the bottom of the page until xl, where it moves beside the result. */}
+        <button type="button" onClick={onAsk} aria-label={`Ask about this ${noun}`} className={cn(ACTION_BTN, "w-10 px-0 sm:w-auto sm:px-3 xl:hidden")}>
+          <MessageSquare aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+          <span className="hidden sm:inline">Ask</span>
+        </button>
+        <a href={issueUrl(a)} target="_blank" rel="noopener noreferrer" aria-label="Open on GitHub (opens in a new tab)" className={cn(ACTION_BTN, "w-10 px-0 sm:w-auto sm:px-3")}>
+          <ExternalLink aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+          <span className="hidden sm:inline">GitHub</span>
+        </a>
+      </div>
+    </div>
+  )
+}
+
+function IssueHeaderBadges({ state, kind, difficulty }: {
+  state: ReturnType<typeof stateOf>
+  kind: (typeof BRIEF_KIND)[IssueBrief["kind"]] | null
+  difficulty: Difficulty | null
+}) {
+  return (
+    <ul aria-label="Issue status" className="flex flex-wrap items-center gap-1.5">
+      <li><ToneChip tone={state.tone} icon={state.icon}>{state.label}</ToneChip></li>
+      {kind ? <li><ToneChip tone={kind.tone} icon={kind.icon}>{kind.label}</ToneChip></li> : null}
+      {difficulty ? <li><DifficultyChip value={difficulty} /></li> : null}
+    </ul>
+  )
+}
+
+function IssueHeaderMetadata({ bits, level, levelInfo }: {
+  bits: { icon: LucideIcon; text: string }[]
+  level: Level
+  levelInfo: (typeof LEVELS)[number]
+}) {
+  return (
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px] text-neutral-300">
+      {bits.map((bit) => (
+        <li key={bit.text} className="flex min-w-0 items-center gap-1.5">
+          <bit.icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-neutral-500" strokeWidth={2} />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{bit.text}</span>
+        </li>
+      ))}
+      <li className="flex items-center gap-1.5 text-neutral-400">
+        Written for
+        <ToneChip tone={levelInfo.tone} icon={levelInfo.icon}>{level}</ToneChip>
+      </li>
+    </ul>
+  )
+}
+
+function IssueHeaderLabels({ labels }: { labels: IssueFacts["labels"] }) {
+  if (labels.length === 0) return null
+  return (
+    <ul aria-label="Labels" className="flex flex-wrap gap-1.5">
+      {labels.map((label) => (
+        <li key={label.name} className="min-w-0 max-w-full">
+          <span className={cn(CHIP, "max-w-full border-white/10 bg-white/[0.03] text-neutral-200")}>
+            <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ background: label.color ? `#${label.color}` : "#6b7280" }} />
+            <span className="min-w-0 truncate">{label.name}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function IssueHeaderChanges({ changes }: { changes: IssueFacts["changes"] }) {
+  if (!changes) return null
+  return (
+    <dl className="grid grid-cols-3 gap-2">
+      <Stat icon={FileCode2} tone="sky" label="Files" value={compact(changes.files)} hint={`${grouped(changes.files)} files changed`} />
+      <Stat icon={Plus} tone="lime" label="Added" value={compact(changes.additions)} hint={`${grouped(changes.additions)} lines added`} />
+      <Stat icon={Minus} tone="rose" label="Removed" value={compact(changes.deletions)} hint={`${grouped(changes.deletions)} lines removed`} />
+    </dl>
+  )
+}
+
+function IssueHeaderStaleNotice({ visible, writtenLevel, currentLevel, onRerun }: {
+  visible: boolean
+  writtenLevel: Level
+  currentLevel: Level
+  onRerun: () => void
+}) {
+  if (!visible) return null
+  return (
+    <div className="flex flex-col gap-2.5 rounded-[6px] border border-white/[0.08] bg-white/[0.03] px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-[12.5px] leading-snug text-neutral-300">
+        This brief is written for {writtenLevel}. Your level is now {currentLevel}.
+      </p>
+      <Button type="button" variant="outline" onClick={onRerun} className={cn(OUTLINE_BTN, "h-10 shrink-0 px-3 text-[12.5px] lg:h-9")}>
+        <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
+        Re-run as {currentLevel}
+      </Button>
+    </div>
+  )
+}
+
+function IssueHeader({ a, issue, level, onRerun, onAsk, headingRef, showStale }: {
   a: Analysis
   issue: IssueState
   level: Level
@@ -3355,118 +3665,17 @@ function IssueHeader({
   /** The level notice belongs to the brief only while the brief is the whole result. */
   showStale: boolean
 }) {
-  const f = issue.facts
-  const st = stateOf(f)
-  const kind = issue.brief ? BRIEF_KIND[issue.brief.kind] : null
-  const lv = LEVELS.find((l) => l.id === a.level) ?? LEVELS[1]
-  const stale = showStale && a.level !== level
-  const noun = f.kind === "pull" ? "pull request" : "issue"
-  const opened = timeAgo(f.createdAt)
-  const bits: { icon: LucideIcon; text: string }[] = [
-    ...(f.author || opened ? [{ icon: Clock, text: `Opened${opened ? ` ${opened}` : ""}${f.author ? ` by ${f.author}` : ""}` }] : []),
-    { icon: MessageSquare, text: f.comments > 0 ? plural(f.comments, "comment") : "No comments yet" },
-    ...(f.assignees.length || (f.kind === "issue" && f.state === "open") ? [{ icon: User, text: f.assignees.length ? `Assigned to ${f.assignees.join(", ")}` : "Nobody assigned" }] : []),
-    ...(f.locked ? [{ icon: TriangleAlert, text: "Conversation locked" }] : []),
-  ]
+  const header = buildIssueHeaderData(a, issue, level, showStale)
 
   return (
-    <header id="gl-issue" className="gl-rise relative scroll-mt-20 overflow-hidden rounded-3xl border border-white/[0.08] bg-[#0d0d10] p-4 sm:p-6">
-      <div aria-hidden="true" className="gl-wash" />
+    <header id="gl-issue" className="gl-rise relative scroll-mt-20 overflow-hidden rounded-[6px] border border-white/[0.08] bg-[#161b22] p-4 sm:p-6">
       <div className="relative space-y-4">
-        <div className="flex items-start gap-3.5">
-          <div className="min-w-0 flex-1">
-            <p className="flex min-w-0 items-center gap-2 text-[13px]">
-              <RepoAvatar key={a.owner} owner={a.owner} size={22} className="rounded-md" />
-              <span className="min-w-0 truncate font-mono text-neutral-200">
-                <span className="text-neutral-400">{a.owner}/</span>
-                {a.repo}
-              </span>
-              <span className="shrink-0 font-mono text-neutral-300">#{f.number}</span>
-            </p>
-            <h2 ref={headingRef} tabIndex={-1} className="mt-2.5 text-[22px] font-semibold leading-tight tracking-tight text-white outline-none [overflow-wrap:anywhere] sm:text-[28px]">
-              {f.title}
-            </h2>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {/* The chat sits at the bottom of the page until xl, where it moves beside the result. */}
-            <button type="button" onClick={onAsk} aria-label={`Ask about this ${noun}`} className={cn(ACTION_BTN, "w-10 px-0 sm:w-auto sm:px-3 xl:hidden")}>
-              <MessageSquare aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-              <span className="hidden sm:inline">Ask</span>
-            </button>
-            <a href={issueUrl(a)} target="_blank" rel="noopener noreferrer" aria-label="Open on GitHub (opens in a new tab)" className={cn(ACTION_BTN, "w-10 px-0 sm:w-auto sm:px-3")}>
-              <ExternalLink aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-              <span className="hidden sm:inline">GitHub</span>
-            </a>
-          </div>
-        </div>
-
-        <ul aria-label={`About this ${noun}`} className="flex flex-wrap items-center gap-1.5">
-          <li>
-            <ToneChip tone={st.tone} icon={st.icon}>
-              {st.label}
-            </ToneChip>
-          </li>
-          {kind && (
-            <li>
-              <ToneChip tone={kind.tone} icon={kind.icon}>
-                {kind.label}
-              </ToneChip>
-            </li>
-          )}
-          {issue.brief?.difficulty && (
-            <li>
-              <DifficultyChip value={issue.brief.difficulty} />
-            </li>
-          )}
-        </ul>
-
-        <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-neutral-300">
-          {bits.map((b) => (
-            <li key={b.text} className="flex min-w-0 items-center gap-1.5">
-              <b.icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-neutral-500" strokeWidth={2} />
-              <span className="min-w-0 [overflow-wrap:anywhere]">{b.text}</span>
-            </li>
-          ))}
-          <li className="flex items-center gap-1.5 text-neutral-400">
-            Written for
-            <ToneChip tone={lv.tone} icon={lv.icon}>
-              {a.level}
-            </ToneChip>
-          </li>
-        </ul>
-
-        {f.labels.length > 0 && (
-          <ul aria-label="Labels" className="flex flex-wrap gap-1.5">
-            {f.labels.map((l) => (
-              <li key={l.name} className="min-w-0 max-w-full">
-                <span className={cn(CHIP, "max-w-full border-white/10 bg-white/[0.03] text-neutral-200")}>
-                  <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ background: l.color ? `#${l.color}` : "#6b7280" }} />
-                  <span className="min-w-0 truncate">{l.name}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {f.changes && (
-          <dl className="grid grid-cols-3 gap-2">
-            <Stat icon={FileCode2} tone="sky" label="Files" value={compact(f.changes.files)} hint={`${grouped(f.changes.files)} files changed`} />
-            <Stat icon={Plus} tone="lime" label="Added" value={compact(f.changes.additions)} hint={`${grouped(f.changes.additions)} lines added`} />
-            <Stat icon={Minus} tone="rose" label="Removed" value={compact(f.changes.deletions)} hint={`${grouped(f.changes.deletions)} lines removed`} />
-          </dl>
-        )}
-
-        {stale && (
-          <div className="flex flex-col gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-[13px] leading-snug text-neutral-300">
-              This brief is written for {a.level}. Your level is now {level}.
-            </p>
-            <Button type="button" variant="outline" onClick={onRerun} className={cn(OUTLINE_BTN, "h-10 shrink-0 px-3 text-[13px] lg:h-9")}>
-              <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-              Re-run as {level}
-            </Button>
-          </div>
-        )}
+        <IssueHeaderIdentity a={a} issue={issue} headingRef={headingRef} noun={header.noun} onAsk={onAsk} />
+        <IssueHeaderBadges state={header.state} kind={header.kind} difficulty={issue.brief?.difficulty ?? null} />
+        <IssueHeaderMetadata bits={header.bits} level={a.level} levelInfo={header.levelInfo} />
+        <IssueHeaderLabels labels={header.facts.labels} />
+        <IssueHeaderChanges changes={header.facts.changes} />
+        <IssueHeaderStaleNotice visible={header.stale} writtenLevel={a.level} currentLevel={level} onRerun={onRerun} />
       </div>
     </header>
   )
@@ -3475,9 +3684,9 @@ function IssueHeader({
 /** One short fact in a tinted box: what happens today, what should happen. */
 function BriefFact({ tone, label, children }: { tone: Tone; label: string; children: ReactNode }) {
   return (
-    <div className={cn("rounded-xl border p-3", TONES[tone].icon, "text-neutral-100")}>
-      <dt className={cn("font-mono text-[10.5px] font-semibold uppercase tracking-[0.12em]", TONES[tone].text)}>{label}</dt>
-      <dd className="mt-1 text-[13.5px] leading-relaxed [overflow-wrap:anywhere]">{children}</dd>
+    <div className={cn("rounded-[6px] border p-3", TONES[tone].icon, "text-neutral-100")}>
+      <dt className={cn("font-mono text-[11px] font-semibold uppercase tracking-[0.12em]", TONES[tone].text)}>{label}</dt>
+      <dd className="mt-1 text-[13px] leading-relaxed [overflow-wrap:anywhere]">{children}</dd>
     </div>
   )
 }
@@ -3488,103 +3697,137 @@ const PR_STATE: Record<"open" | "merged" | "closed", { label: string; tone: Tone
   closed: { label: "Closed", tone: "rose", icon: GitPullRequest },
 }
 
+type IssueBriefFile = IssueBrief["where"][number]
+type MentionedPullRequest = IssueFacts["prs"][number]
+
+/** The issue/PR summary and the two optional facts that explain its context. */
+function IssueBriefSummary({ brief, pull }: { brief: IssueBrief; pull: boolean }) {
+  return (
+    <Panel title="In short" icon={BookOpen} tone="sky">
+      <p className={BODY_TEXT}>{withInlineCode(brief.summary)}</p>
+      {(brief.problem || brief.expected) && (
+        <dl className="mt-4 grid gap-2.5 sm:grid-cols-2">
+          {brief.problem && (
+            <BriefFact tone="rose" label={pull ? "Why" : "Today"}>
+              {withInlineCode(brief.problem)}
+            </BriefFact>
+          )}
+          {brief.expected && (
+            <BriefFact tone="lime" label={pull ? "After the merge" : "Expected"}>
+              {withInlineCode(brief.expected)}
+            </BriefFact>
+          )}
+        </dl>
+      )}
+      {brief.difficulty && (
+        <p className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px] leading-relaxed text-neutral-300">
+          <DifficultyChip value={brief.difficulty} />
+          {brief.difficultyWhy && <span className="min-w-0 [overflow-wrap:anywhere]">{withInlineCode(brief.difficultyWhy)}</span>}
+        </p>
+      )}
+    </Panel>
+  )
+}
+
+/** Files worth opening first, with the same color order and click behavior as before. */
+function IssueBriefFiles({ files, pull, onFile }: { files: IssueBriefFile[]; pull: boolean; onFile: (path: string, why?: string) => void }) {
+  if (files.length === 0) return null
+
+  return (
+    <Panel title={pull ? "Changed files" : "Where to look"} icon={FileSearch} tone="violet" delay={60}>
+      <ul className="space-y-2">
+        {files.map((file, index) => (
+          <li key={file.path}>
+            <FileRow path={file.path} why={file.why} tone={TONE_CYCLE[index % TONE_CYCLE.length]} onOpen={() => onFile(file.path, file.why)} />
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  )
+}
+
+/** The suggested next steps differ only in their heading for issues versus pull requests. */
+function IssueBriefPlan({ plan, pull }: { plan: string[]; pull: boolean }) {
+  if (plan.length === 0) return null
+
+  return (
+    <Panel title={pull ? "How to review it" : "How to approach it"} icon={Route} tone="lime" delay={120}>
+      <NumberedTips tips={plan} tone="lime" />
+    </Panel>
+  )
+}
+
+/** Optional cautions and completion guidance, shown only when the brief contains at least one. */
+function IssueBriefCallouts({ brief }: { brief: IssueBrief }) {
+  if (!brief.watchOut && !brief.doneWhen && !brief.askFirst) return null
+
+  return (
+    <div className="space-y-2.5">
+      {brief.watchOut && (
+        <Callout tone="amber" icon={TriangleAlert} label="Watch out">
+          {withInlineCode(brief.watchOut)}
+        </Callout>
+      )}
+      {brief.doneWhen && (
+        <Callout tone="lime" icon={CheckCheck} label="Done when">
+          {withInlineCode(brief.doneWhen)}
+        </Callout>
+      )}
+      {brief.askFirst && (
+        <Callout tone="sky" icon={MessageSquare} label="Ask first">
+          {withInlineCode(brief.askFirst)}
+        </Callout>
+      )}
+    </div>
+  )
+}
+
+/** GitHub pull requests that mention this issue or pull request. */
+function MentionedPullRequests({ repositoryUrl, pullRequests }: { repositoryUrl: string; pullRequests: MentionedPullRequest[] }) {
+  if (pullRequests.length === 0) return null
+
+  return (
+    <Panel title="Pull requests that mention it" icon={GitPullRequest} tone="violet" delay={180}>
+      <ul className="space-y-2">
+        {pullRequests.map((pullRequest) => {
+          const state = PR_STATE[pullRequest.state]
+          return (
+            <li key={pullRequest.number}>
+              <a
+                href={`${repositoryUrl}/pull/${pullRequest.number}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group flex min-w-0 items-center gap-3 rounded-[6px] border border-white/[0.08] bg-white/[0.02] p-3 outline-none transition-colors hover:border-white/20 hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-white/50"
+              >
+                <ToneChip tone={state.tone} icon={state.icon}>
+                  {state.label}
+                </ToneChip>
+                <span className="min-w-0 flex-1 truncate text-[13px] text-neutral-100">
+                  <span className="font-mono text-neutral-400">#{pullRequest.number}</span> {pullRequest.title}
+                </span>
+                <ArrowUpRight aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-500 transition-colors group-hover:text-neutral-100" />
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            </li>
+          )
+        })}
+      </ul>
+    </Panel>
+  )
+}
+
 function IssueBriefView({ a, issue, onFile }: { a: Analysis; issue: IssueState; onFile: (path: string, why?: string) => void }) {
-  const b = issue.brief
-  const f = issue.facts
-  if (!b) return <RawAnswer text={issue.raw} />
-  const pull = f.kind === "pull"
+  const brief = issue.brief
+  if (!brief) return <RawAnswer text={issue.raw} />
+
+  const pull = issue.facts.kind === "pull"
   return (
     <>
-      <Panel title="In short" icon={BookOpen} tone="sky">
-        <p className={BODY_TEXT}>{withInlineCode(b.summary)}</p>
-        {(b.problem || b.expected) && (
-          <dl className="mt-4 grid gap-2.5 sm:grid-cols-2">
-            {b.problem && (
-              <BriefFact tone="rose" label={pull ? "Why" : "Today"}>
-                {withInlineCode(b.problem)}
-              </BriefFact>
-            )}
-            {b.expected && (
-              <BriefFact tone="lime" label={pull ? "After the merge" : "Expected"}>
-                {withInlineCode(b.expected)}
-              </BriefFact>
-            )}
-          </dl>
-        )}
-        {b.difficulty && (
-          <p className="mt-4 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13.5px] leading-relaxed text-neutral-300">
-            <DifficultyChip value={b.difficulty} />
-            {b.difficultyWhy && <span className="min-w-0 [overflow-wrap:anywhere]">{withInlineCode(b.difficultyWhy)}</span>}
-          </p>
-        )}
-      </Panel>
-
-      {b.where.length > 0 && (
-        <Panel title={pull ? "Changed files" : "Where to look"} icon={FileSearch} tone="violet" delay={60}>
-          <ul className="space-y-2">
-            {b.where.map((w, i) => (
-              <li key={w.path}>
-                <FileRow path={w.path} why={w.why} tone={TONE_CYCLE[i % TONE_CYCLE.length]} onOpen={() => onFile(w.path, w.why)} />
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
-
-      {b.plan.length > 0 && (
-        <Panel title={pull ? "How to review it" : "How to approach it"} icon={Route} tone="lime" delay={120}>
-          <NumberedTips tips={b.plan} tone="lime" />
-        </Panel>
-      )}
-
-      {(b.watchOut || b.doneWhen || b.askFirst) && (
-        <div className="space-y-2.5">
-          {b.watchOut && (
-            <Callout tone="amber" icon={TriangleAlert} label="Watch out">
-              {withInlineCode(b.watchOut)}
-            </Callout>
-          )}
-          {b.doneWhen && (
-            <Callout tone="lime" icon={CheckCheck} label="Done when">
-              {withInlineCode(b.doneWhen)}
-            </Callout>
-          )}
-          {b.askFirst && (
-            <Callout tone="sky" icon={MessageSquare} label="Ask first">
-              {withInlineCode(b.askFirst)}
-            </Callout>
-          )}
-        </div>
-      )}
-
-      {f.prs.length > 0 && (
-        <Panel title="Pull requests that mention it" icon={GitPullRequest} tone="violet" delay={180}>
-          <ul className="space-y-2">
-            {f.prs.map((p) => {
-              const s = PR_STATE[p.state]
-              return (
-                <li key={p.number}>
-                  <a
-                    href={`${a.url}/pull/${p.number}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group flex min-w-0 items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 outline-none transition-colors hover:border-white/20 hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-white/50"
-                  >
-                    <ToneChip tone={s.tone} icon={s.icon}>
-                      {s.label}
-                    </ToneChip>
-                    <span className="min-w-0 flex-1 truncate text-[13.5px] text-neutral-100">
-                      <span className="font-mono text-neutral-400">#{p.number}</span> {p.title}
-                    </span>
-                    <ArrowUpRight aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-500 transition-colors group-hover:text-neutral-100" />
-                    <span className="sr-only"> (opens in a new tab)</span>
-                  </a>
-                </li>
-              )
-            })}
-          </ul>
-        </Panel>
-      )}
+      <IssueBriefSummary brief={brief} pull={pull} />
+      <IssueBriefFiles files={brief.where} pull={pull} onFile={onFile} />
+      <IssueBriefPlan plan={brief.plan} pull={pull} />
+      <IssueBriefCallouts brief={brief} />
+      <MentionedPullRequests repositoryUrl={a.url} pullRequests={issue.facts.prs} />
     </>
   )
 }
@@ -3593,26 +3836,22 @@ function IssueBriefView({ a, issue, onFile }: { a: Analysis; issue: IssueState; 
 function WholeRepoCta({ repo, noun, onWhole }: { repo: string; noun: string; onWhole: () => void }) {
   return (
     <Reveal>
-      <aside className="gl-gborder relative overflow-hidden rounded-3xl p-5 sm:p-7" style={cssVars({ "--gb-fill": "#0a0a0f", "--gb-a": 0.55 })} aria-labelledby="gl-whole">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-          <i className="absolute -right-10 -top-16 h-56 w-56 rounded-full bg-sky-500/20 blur-[80px]" />
-          <i className="absolute -bottom-20 left-1/3 h-48 w-64 rounded-full bg-violet-500/20 blur-[80px]" />
-        </div>
+      <aside className="gl-gborder relative overflow-hidden rounded-[6px] p-5 sm:p-7" style={cssVars({ "--gb-fill": "#161b22", "--gb-a": 0.55 })} aria-labelledby="gl-whole">
         <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <Caption as="span" className="flex items-center gap-2 text-sky-300">
               <Compass aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.25} />
               Your next step
             </Caption>
-            <h2 id="gl-whole" className="mt-2.5 text-balance text-[21px] font-semibold leading-tight tracking-tight text-white sm:text-[26px]">
+            <h2 id="gl-whole" className="mt-2.5 text-balance text-[19px] font-semibold leading-tight tracking-normal text-white sm:text-[24px]">
               Want the whole repository too?
             </h2>
-            <p className="mt-2 max-w-lg text-[14px] leading-relaxed text-neutral-300">
+            <p className="mt-2 max-w-lg text-[13.5px] leading-relaxed text-neutral-300">
               The overview, the files to open first and the nine-step roadmap for {repo}. The {noun} above stays on top.
             </p>
           </div>
           <div className="flex shrink-0 flex-col gap-2 sm:items-end">
-            <Button type="button" onClick={onWhole} className={cn(ANALYZE_BTN, "h-12 w-full px-5 text-[14px] sm:w-auto")}>
+            <Button type="button" onClick={onWhole} className={cn(ANALYZE_BTN, "h-12 w-full px-5 text-[13.5px] sm:w-auto")}>
               Read the whole repository
               <ArrowRight aria-hidden="true" className="h-4 w-4" strokeWidth={2.25} />
             </Button>
@@ -3679,12 +3918,30 @@ function issueSuggestions(f: IssueFacts, firstFile?: string): { icon: LucideIcon
 
 const diveCache = new Map<string, FileDive>()
 
+type DiveQueryKey = readonly [cacheKey: string, repoUrl: string, level: Level, path: string, context: string]
+
+async function fetchFileDive([cacheKey, repoUrl, level, path, context]: DiveQueryKey): Promise<FileDive> {
+  const res = await fetch("/api/gitlense/dive", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ repoUrl, path, expertiseLevel: level, context }),
+  })
+  if (!res.ok) throw await readError(res)
+
+  const parsed = parseDive(await res.json())
+  if (!parsed) throw new Error("Couldn't read the explanation. Try again.")
+
+  diveCache.set(cacheKey, parsed)
+  window.dispatchEvent(new CustomEvent("usage:updated"))
+  return parsed
+}
+
 function NumberedTips({ tips, tone }: { tips: string[]; tone: Tone }) {
   return (
     <ol className="space-y-2">
       {tips.map((tip, i) => (
-        <li key={tip} className="flex gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-3 text-[13.5px] leading-relaxed text-neutral-200">
-          <span aria-hidden="true" className={cn("mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full border font-mono text-[11px] font-semibold", TONES[tone].icon)}>
+        <li key={tip} className="flex gap-3 rounded-[6px] border border-white/[0.08] bg-white/[0.02] p-3 text-[13px] leading-relaxed text-neutral-200">
+          <span aria-hidden="true" className={cn("mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border font-mono text-[11px] font-semibold", TONES[tone].icon)}>
             {i + 1}
           </span>
           <span className="min-w-0 [overflow-wrap:anywhere]">{withInlineCode(tip)}</span>
@@ -3694,13 +3951,13 @@ function NumberedTips({ tips, tone }: { tips: string[]; tone: Tone }) {
   )
 }
 
-const SHEET_ACTION = cn(ACTION_BTN, "h-11 w-full justify-center text-[13px] lg:h-10")
+const SHEET_ACTION = cn(ACTION_BTN, "h-11 w-full justify-center text-[12.5px] lg:h-10")
 
 function AreaDetail({ a, area, onFile, onAsk }: { a: Analysis; area: Area; onFile: (path: string, why: string) => void; onAsk: (q: string) => void }) {
   const m = AREA_META[area.kind]
   return (
     <div className="space-y-6">
-      <p className="text-[15px] leading-relaxed text-neutral-100">{withInlineCode(area.summary)}</p>
+      <p className="text-[14px] leading-relaxed text-neutral-100">{withInlineCode(area.summary)}</p>
       <div className="flex flex-wrap gap-1.5">
         <ToneChip tone={m.tone} icon={m.icon}>
           {m.label}
@@ -3749,9 +4006,9 @@ function TechDetail({ tech, onFile, onAsk }: { tech: TechItem; onFile: (path: st
   return (
     <div className="space-y-6">
       {tech.note ? (
-        <p className="text-[15px] leading-relaxed text-neutral-100">{withInlineCode(tech.note)}</p>
+        <p className="text-[14px] leading-relaxed text-neutral-100">{withInlineCode(tech.note)}</p>
       ) : (
-        <p className="text-[14px] leading-relaxed text-neutral-400">No note was written about how this repository uses {tech.name}.</p>
+        <p className="text-[13.5px] leading-relaxed text-neutral-400">No note was written about how this repository uses {tech.name}.</p>
       )}
       {tech.role && (
         <div className="flex flex-wrap gap-1.5">
@@ -3780,55 +4037,28 @@ function TechDetail({ tech, onFile, onAsk }: { tech: TechItem; onFile: (path: st
 
 function FileDetail({ a, level, path, why, onAsk }: { a: Analysis; level: Level; path: string; why: string; onAsk: (q: string) => void }) {
   const key = `${a.url}|${level}|${path}`
-  const [state, setState] = useState<{ key: string; dive: FileDive | null; error: string } | null>(null)
-  const [attempt, setAttempt] = useState(0)
   const cached = diveCache.get(key) ?? null
-  const current = state && state.key === key ? state : null
-  const dive = cached ?? current?.dive ?? null
-  const error = cached ? "" : (current?.error ?? "")
-
-  useEffect(() => {
-    if (diveCache.has(key)) return
-    const controller = new AbortController()
-    void (async () => {
-      try {
-        const res = await fetch("/api/gitlense/dive", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            repoUrl: a.url,
-            path,
-            expertiseLevel: level,
-            context: [a.issue ? `Issue #${a.issue.facts.number}: ${a.issue.facts.title}.` : "", a.result?.purpose, a.result?.architecture, why].filter(Boolean).join(" ").slice(0, 2400),
-          }),
-          signal: controller.signal,
-        })
-        if (!res.ok) throw await readError(res)
-        const parsed = parseDive(await res.json())
-        if (!parsed) throw new Error("Couldn't read the explanation. Try again.")
-        diveCache.set(key, parsed)
-        window.dispatchEvent(new CustomEvent("usage:updated"))
-        setState({ key, dive: parsed, error: "" })
-      } catch (err) {
-        if (isAbort(err)) return
-        setState({ key, dive: null, error: describeError(err, "Couldn't explain this file. Try again.") })
-      }
-    })()
-    return () => controller.abort()
-  }, [a.url, a.result, a.issue, key, level, path, why, attempt])
+  const context = [a.issue ? `Issue #${a.issue.facts.number}: ${a.issue.facts.title}.` : "", a.result?.purpose, a.result?.architecture, why].filter(Boolean).join(" ").slice(0, 2400)
+  const requestKey: DiveQueryKey | null = cached ? null : [key, a.url, level, path, context]
+  const { data, error: requestError, mutate } = useSWR<FileDive>(requestKey, fetchFileDive, {
+    revalidateOnFocus: false,
+    revalidateOnReconnect: false,
+    shouldRetryOnError: false,
+  })
+  const dive = cached ?? data ?? null
+  const error = cached ? "" : requestError ? describeError(requestError, "Couldn't explain this file. Try again.") : ""
 
   if (error) {
     return (
-      <div role="alert" className="rounded-2xl border border-rose-500/25 bg-rose-500/[0.06] p-4">
-        <p className="flex items-start gap-2.5 text-[14px] leading-relaxed text-rose-100">
+      <div role="alert" className="rounded-[6px] border border-rose-500/25 bg-rose-500/[0.06] p-4">
+        <p className="flex items-start gap-2.5 text-[13.5px] leading-relaxed text-rose-100">
           <AlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
           {error}
         </p>
         <button
           type="button"
           onClick={() => {
-            setState(null)
-            setAttempt((n) => n + 1)
+            void mutate()
           }}
           className={cn(ACTION_BTN, "mt-3 px-3")}
         >
@@ -3842,16 +4072,16 @@ function FileDetail({ a, level, path, why, onAsk }: { a: Analysis; level: Level;
   if (!dive) {
     return (
       <div className="space-y-5">
-        <p role="status" className="flex items-center gap-2.5 text-[13.5px] text-neutral-300">
+        <p role="status" className="flex items-center gap-2.5 text-[13px] text-neutral-300">
           <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/15 border-t-white motion-reduce:[animation-duration:3s]" />
-          Reading <span className="min-w-0 truncate font-mono text-[12.5px] text-neutral-100">{path}</span>
+          Reading <span className="min-w-0 truncate font-mono text-[12px] text-neutral-100">{path}</span>
         </p>
         <div aria-hidden="true" className="space-y-2.5">
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-[94%]" />
           <Skeleton className="h-4 w-[70%]" />
-          <Skeleton className="mt-5 h-16 w-full rounded-xl" />
-          <Skeleton className="h-16 w-full rounded-xl" />
+          <Skeleton className="mt-5 h-16 w-full rounded-[6px]" />
+          <Skeleton className="h-16 w-full rounded-[6px]" />
         </div>
       </div>
     )
@@ -3860,7 +4090,7 @@ function FileDetail({ a, level, path, why, onAsk }: { a: Analysis; level: Level;
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[15px] leading-relaxed text-neutral-100">{withInlineCode(dive.summary)}</p>
+        <p className="text-[14px] leading-relaxed text-neutral-100">{withInlineCode(dive.summary)}</p>
         <div className="mt-3 flex flex-wrap gap-1.5">
           {dive.lines > 0 && (
             <ToneChip tone="sky" icon={FileCode2}>
@@ -3877,11 +4107,11 @@ function FileDetail({ a, level, path, why, onAsk }: { a: Analysis; level: Level;
       {dive.parts.length > 0 && (
         <section>
           <Caption as="h3">What is inside</Caption>
-          <ul className="mt-2.5 divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-white/[0.02]">
+          <ul className="mt-2.5 divide-y divide-white/[0.06] rounded-[6px] border border-white/[0.08] bg-white/[0.02]">
             {dive.parts.map((p) => (
               <li key={p.name} className="px-3 py-2.5">
-                <code className="font-mono text-[12.5px] font-semibold text-violet-200 [overflow-wrap:anywhere]">{p.name}</code>
-                {p.what && <p className="mt-0.5 text-[13px] leading-relaxed text-neutral-300">{withInlineCode(p.what)}</p>}
+                <code className="font-mono text-[12px] font-semibold text-violet-200 [overflow-wrap:anywhere]">{p.name}</code>
+                {p.what && <p className="mt-0.5 text-[12.5px] leading-relaxed text-neutral-300">{withInlineCode(p.what)}</p>}
               </li>
             ))}
           </ul>
@@ -3960,34 +4190,33 @@ function DetailSheet({ a, detail, level, onChange, onAsk }: { a: Analysis; detai
           }
         }}
         className={cn(
-          "gl-sheet gap-0 border-white/10 bg-[#0b0b0e] p-0 font-['Outfit','Inter',sans-serif] text-neutral-200",
-          wide ? "w-full sm:max-w-[540px]" : "max-h-[90dvh] rounded-t-3xl border-x-0"
+          "gl-sheet gap-0 border-white/10 bg-[#161b22] p-0 text-neutral-200",
+          wide ? "w-full sm:max-w-[540px]" : "max-h-[90dvh] rounded-t-[6px] border-x-0"
         )}
       >
         {!wide && <span aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-white/20" />}
         <SheetHeader className="relative gap-0 overflow-hidden border-b border-white/[0.07] p-4 sm:p-5">
-          <div aria-hidden="true" className={cn("pointer-events-none absolute inset-0", `gl-tw-${head?.tone ?? "sky"}`)} />
           <div className="relative flex items-center gap-3">
             {back && (
               <button
                 type="button"
                 onClick={() => onChange(back)}
                 aria-label="Back"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 text-neutral-300 outline-none transition-colors hover:border-white/20 hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border border-white/10 text-neutral-300 outline-none transition-colors hover:border-white/20 hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50"
               >
                 <ArrowLeft aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
               </button>
             )}
             {head?.icon}
             <div className="min-w-0 flex-1">
-              <SheetTitle className="truncate text-[17px] font-semibold tracking-tight text-white">{head?.title ?? "Details"}</SheetTitle>
-              <SheetDescription className="mt-0.5 truncate font-mono text-[12px] text-neutral-400">{head?.sub ?? ""}</SheetDescription>
+              <SheetTitle className="truncate text-[16px] font-semibold tracking-normal text-white">{head?.title ?? "Details"}</SheetTitle>
+              <SheetDescription className="mt-0.5 truncate font-mono text-[11.5px] text-neutral-400">{head?.sub ?? ""}</SheetDescription>
             </div>
             <SheetClose asChild>
               <button
                 type="button"
                 aria-label="Close"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-white/10 text-neutral-300 outline-none transition-colors hover:border-white/20 hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border border-white/10 text-neutral-300 outline-none transition-colors hover:border-white/20 hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50"
               >
                 <X aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
               </button>
@@ -4012,10 +4241,10 @@ function CodeBlock({ children }: { children: ReactNode }) {
   const text = nodeText(children).replace(/\n$/, "")
   return (
     <div className="group/code relative my-3">
-      <pre className="gl-scroll overflow-x-auto rounded-lg border border-white/[0.08] bg-[#07070a] p-3 pr-12 font-mono text-[12.5px] leading-relaxed text-neutral-100 [&_code]:border-0 [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-[inherit]">
+      <pre className="gl-scroll overflow-x-auto rounded-[6px] border border-white/[0.08] bg-[#0d1117] p-3 pr-12 font-mono text-[12px] leading-relaxed text-neutral-100 [&_code]:border-0 [&_code]:bg-transparent [&_code]:p-0 [&_code]:text-[inherit]">
         {children}
       </pre>
-      <CopyButton text={text} label="Copy code" className="absolute right-1.5 top-1.5 h-8 w-8 border-white/10 bg-[#0d0d10] lg:h-8" />
+      <CopyButton text={text} label="Copy code" className="absolute right-1.5 top-1.5 h-8 w-8 border-white/10 bg-[#161b22] lg:h-8" />
     </div>
   )
 }
@@ -4025,9 +4254,9 @@ const MD_COMPONENTS: Components = {
   ul: ({ children }) => <ul className="mb-3 list-disc space-y-1.5 pl-5 marker:text-neutral-500 last:mb-0">{children}</ul>,
   ol: ({ children }) => <ol className="mb-3 list-decimal space-y-1.5 pl-5 marker:text-neutral-400 last:mb-0">{children}</ol>,
   li: ({ children }) => <li className="pl-0.5">{children}</li>,
-  h1: ({ children }) => <h4 className="mb-2 mt-4 text-[15px] font-semibold text-white first:mt-0">{children}</h4>,
-  h2: ({ children }) => <h4 className="mb-2 mt-4 text-[15px] font-semibold text-white first:mt-0">{children}</h4>,
-  h3: ({ children }) => <h5 className="mb-1.5 mt-3 text-[14px] font-semibold text-white first:mt-0">{children}</h5>,
+  h1: ({ children }) => <h4 className="mb-2 mt-4 text-[14px] font-semibold text-white first:mt-0">{children}</h4>,
+  h2: ({ children }) => <h4 className="mb-2 mt-4 text-[14px] font-semibold text-white first:mt-0">{children}</h4>,
+  h3: ({ children }) => <h5 className="mb-1.5 mt-3 text-[13.5px] font-semibold text-white first:mt-0">{children}</h5>,
   strong: ({ children }) => <strong className="font-semibold text-white">{children}</strong>,
   a: ({ href, children }) => (
     <a href={href} target="_blank" rel="noopener noreferrer" className="text-neutral-50 underline decoration-white/35 underline-offset-2 transition-colors hover:decoration-white">
@@ -4044,7 +4273,7 @@ const MD_COMPONENTS: Components = {
 
 function Markdown({ children }: { children: string }) {
   return (
-    <div className="text-[14px] leading-[1.7] text-neutral-200 [overflow-wrap:anywhere]">
+    <div className="text-[13.5px] leading-[1.7] text-neutral-200 [overflow-wrap:anywhere]">
       <ReactMarkdown components={MD_COMPONENTS}>{children}</ReactMarkdown>
     </div>
   )
@@ -4052,7 +4281,7 @@ function Markdown({ children }: { children: string }) {
 
 function AssistantMark() {
   return (
-    <span aria-hidden="true" className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#a8ff3e]/25 bg-[#a8ff3e]/[0.07]">
+    <span aria-hidden="true" className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border border-[#39d353]/25 bg-[#39d353]/[0.07]">
       <GitLenseMark className="h-4 w-4" />
     </span>
   )
@@ -4072,11 +4301,11 @@ function Thinking() {
     <div className="gl-fade flex items-center gap-3">
       <AssistantMark />
       <span className="sr-only">GitLense is replying</span>
-      <span aria-hidden="true" className="flex items-center gap-2.5 text-[13px] text-neutral-300">
+      <span aria-hidden="true" className="flex items-center gap-2.5 text-[12.5px] text-neutral-300">
         <span className="flex items-center gap-1">
           <i className="gl-dot block h-1.5 w-1.5 rounded-full bg-sky-300" />
           <i className="gl-dot block h-1.5 w-1.5 rounded-full bg-violet-300" />
-          <i className="gl-dot block h-1.5 w-1.5 rounded-full bg-[#a8ff3e]" />
+          <i className="gl-dot block h-1.5 w-1.5 rounded-full bg-[#39d353]" />
         </span>
         <span key={text} className="gl-ph">
           {text}
@@ -4106,6 +4335,16 @@ function TypedLine({ text, animate, className }: { text: string; animate: boolea
   )
 }
 
+/** Content-derived keys keep answer bullets stable when other bullets are inserted, removed, or reordered. */
+function withStablePointKeys(points: readonly string[]) {
+  const occurrences = new Map<string, number>()
+  return points.map(point => {
+    const occurrence = occurrences.get(point) ?? 0
+    occurrences.set(point, occurrence + 1)
+    return { point, key: `${point}:${occurrence}` }
+  })
+}
+
 /** The structured answer: the direct answer first, then only the parts that help act on it. */
 function AnswerView({ answer, fresh, onSend, onFile }: { answer: Answer; fresh: boolean; onSend: (q: string) => void; onFile: (path: string, why: string) => void }) {
   const blocks: { key: string; node: ReactNode }[] = []
@@ -4115,8 +4354,8 @@ function AnswerView({ answer, fresh, onSend, onFile }: { answer: Answer; fresh: 
       node: (
         <ol className="space-y-2">
           {answer.steps.map((s, i) => (
-            <li key={s} className="flex gap-2.5 text-[13.5px] leading-relaxed text-neutral-200">
-              <span aria-hidden="true" className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-sky-400/30 bg-sky-400/15 font-mono text-[11px] font-semibold text-sky-200">
+            <li key={s} className="flex gap-2.5 text-[13px] leading-relaxed text-neutral-200">
+              <span aria-hidden="true" className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-[4px] border border-sky-400/30 bg-sky-400/15 font-mono text-[11px] font-semibold text-sky-200">
                 {i + 1}
               </span>
               <span className="min-w-0 [overflow-wrap:anywhere]">{withInlineCode(s)}</span>
@@ -4131,8 +4370,8 @@ function AnswerView({ answer, fresh, onSend, onFile }: { answer: Answer; fresh: 
       key: "points",
       node: (
         <ul className="space-y-1.5">
-          {answer.points.map((p, i) => (
-            <li key={s} className="flex gap-2.5 text-[13.5px] leading-relaxed text-neutral-200">
+          {withStablePointKeys(answer.points).map(({ point: p, key }) => (
+            <li key={key} className="flex gap-2.5 text-[13px] leading-relaxed text-neutral-200">
               <span aria-hidden="true" className="mt-[9px] h-1.5 w-1.5 shrink-0 rotate-45 rounded-[2px] bg-violet-400" />
               <span className="min-w-0 [overflow-wrap:anywhere]">{withInlineCode(p)}</span>
             </li>
@@ -4151,15 +4390,15 @@ function AnswerView({ answer, fresh, onSend, onFile }: { answer: Answer; fresh: 
               <button
                 type="button"
                 onClick={() => onFile(f.path, f.why)}
-                className="group flex w-full items-start gap-2.5 rounded-lg border border-sky-400/20 bg-sky-400/[0.05] px-2.5 py-2 text-left outline-none transition-colors hover:border-sky-400/40 hover:bg-sky-400/[0.1] focus-visible:ring-2 focus-visible:ring-white/50"
+                className="group flex w-full items-start gap-2.5 rounded-[6px] border border-sky-400/20 bg-sky-400/[0.05] px-2.5 py-2 text-left outline-none transition-colors hover:border-sky-400/40 hover:bg-sky-400/[0.1] focus-visible:ring-2 focus-visible:ring-white/50"
               >
                 <FileCode2 aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-300" strokeWidth={2} />
                 <span className="min-w-0 flex-1">
                   <span className="sr-only">Explain </span>
-                  <span className="block font-mono text-[12px] leading-snug text-sky-100 [overflow-wrap:anywhere]">
+                  <span className="block font-mono text-[11.5px] leading-snug text-sky-100 [overflow-wrap:anywhere]">
                     <Breakable text={f.path} />
                   </span>
-                  {f.why && <span className="mt-0.5 block text-[12.5px] leading-snug text-neutral-300">{withInlineCode(f.why)}</span>}
+                  {f.why && <span className="mt-0.5 block text-[12px] leading-snug text-neutral-300">{withInlineCode(f.why)}</span>}
                 </span>
                 <ChevronRight aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-300/70 transition-transform group-hover:translate-x-0.5" />
               </button>
@@ -4190,7 +4429,7 @@ function AnswerView({ answer, fresh, onSend, onFile }: { answer: Answer; fresh: 
               <button
                 type="button"
                 onClick={() => onSend(q)}
-                className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-left text-[12.5px] leading-snug text-neutral-200 outline-none transition-colors hover:border-sky-400/40 hover:bg-sky-400/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/50"
+                className="inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-[4px] border border-white/10 bg-white/[0.03] px-3 py-1.5 text-left text-[12px] leading-snug text-neutral-200 outline-none transition-colors hover:border-sky-400/40 hover:bg-sky-400/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/50"
               >
                 <CornerDownRight aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-sky-300" strokeWidth={2} />
                 <span className="min-w-0 [overflow-wrap:anywhere]">{q}</span>
@@ -4204,12 +4443,12 @@ function AnswerView({ answer, fresh, onSend, onFile }: { answer: Answer; fresh: 
 
   return (
     <div className="space-y-3">
-      <div className="rounded-xl border border-[#a8ff3e]/20 bg-[#a8ff3e]/[0.05] p-3">
-        <p className="mb-1 flex items-center gap-1.5 font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-[#c6ff7a]">
+      <div className="rounded-[6px] border border-[#39d353]/20 bg-[#39d353]/[0.05] p-3">
+        <p className="mb-1 flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7ee787]">
           <Zap aria-hidden="true" className="h-3 w-3" strokeWidth={2.5} />
           Short answer
         </p>
-        <TypedLine text={answer.tldr} animate={fresh} className="text-[14.5px] font-medium leading-relaxed text-neutral-50 [overflow-wrap:anywhere]" />
+        <TypedLine text={answer.tldr} animate={fresh} className="text-[14px] font-medium leading-relaxed text-neutral-50 [overflow-wrap:anywhere]" />
       </div>
       {blocks.map((b, i) => (
         <div key={b.key} className={fresh ? "gl-rise" : undefined} style={cssVars({ "--d": `${450 + i * 110}ms` })}>
@@ -4229,7 +4468,7 @@ function RotatingPlaceholder({ paused }: { paused: boolean }) {
     return () => window.clearInterval(id)
   }, [paused])
   return (
-    <span key={i} aria-hidden="true" className="gl-ph pointer-events-none absolute left-0 right-0 top-0 truncate py-2.5 text-base leading-snug text-[#9a9a9a] sm:text-[14px]">
+    <span key={i} aria-hidden="true" className="gl-ph pointer-events-none absolute left-0 right-0 top-0 truncate py-2.5 text-base leading-snug text-[#7d8590] sm:text-[13.5px]">
       {ASK_PLACEHOLDERS[i]}
     </span>
   )
@@ -4238,6 +4477,263 @@ function RotatingPlaceholder({ paused }: { paused: boolean }) {
 interface ChatApi {
   /** Puts a question in the input (send = false) or asks it straight away (send = true). */
   ask: (text: string, send: boolean) => void
+}
+
+type ChatSuggestion = { icon: LucideIcon; tone: Tone; q: string }
+
+function ChatPanelHeader() {
+  return (
+    <header className="flex min-h-[46px] items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-2 sm:px-5">
+      <h3 className="min-w-0 truncate text-[12px] font-semibold text-neutral-300">
+        gitlense <span className="text-neutral-500">·</span> <span className="text-[#39d353]">ask</span>
+      </h3>
+      <span className="shrink-0 text-[11px] text-neutral-500">short answers</span>
+    </header>
+  )
+}
+
+function ChatSuggestions({
+  subject,
+  suggestions,
+  onSend,
+}: {
+  subject: string
+  suggestions: ChatSuggestion[]
+  onSend: (text: string) => void
+}) {
+  return (
+    <div className="px-4 py-4 sm:px-5">
+      <p className="text-[13px] leading-relaxed text-neutral-400">
+        Ask anything about this {subject}. It already has what GitLense found, so answers start with the point and stay short. Add <span className="text-neutral-100">&quot;in detail&quot;</span> to a question for a longer one.
+      </p>
+      <ul className="mt-3 space-y-2">
+        {suggestions.map((suggestion) => (
+          <li key={suggestion.q}>
+            <button
+              type="button"
+              onClick={() => onSend(suggestion.q)}
+              className="group flex min-h-[44px] w-full items-center gap-2.5 rounded-[6px] border border-white/[0.08] bg-[#0d1117] px-3 py-2 text-left outline-none transition-colors hover:border-white/20 hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-white/50"
+            >
+              <span aria-hidden="true" className="shrink-0 text-neutral-500 transition-colors group-hover:text-[#39d353]">›</span>
+              <span className="min-w-0 flex-1 text-[12.5px] font-medium leading-snug text-neutral-100 [overflow-wrap:anywhere]">{suggestion.q}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function ChatMessageItem({
+  message,
+  isLast,
+  onRetry,
+  onSend,
+  onFile,
+}: {
+  message: ChatMessage
+  isLast: boolean
+  onRetry: () => void
+  onSend: (text: string) => void
+  onFile: (path: string, why?: string) => void
+}) {
+  if (message.role === "user") {
+    return (
+      <div data-msg={message.id} className="gl-rise flex justify-end">
+        <p className="max-w-[88%] whitespace-pre-wrap rounded-[6px] border border-[#39d353]/25 bg-[#39d353]/10 px-3.5 py-2.5 text-[13.5px] leading-relaxed text-neutral-50 [overflow-wrap:anywhere]">{message.content}</p>
+      </div>
+    )
+  }
+
+  if (message.failed) {
+    return (
+      <div data-msg={message.id} role="alert" className="gl-rise flex items-start gap-3">
+        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border border-rose-500/25 bg-rose-500/10 text-rose-400">
+          <AlertIcon className="h-3.5 w-3.5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[13px] leading-relaxed text-rose-200 [overflow-wrap:anywhere]">{message.content}</p>
+          {isLast && (
+            <button type="button" onClick={onRetry} className={cn(ACTION_BTN, "mt-2 px-2.5")}>
+              <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
+              Try again
+            </button>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div data-msg={message.id} className="gl-rise flex gap-3">
+      <AssistantMark />
+      <div className="min-w-0 flex-1">
+        {message.answer ? <AnswerView answer={message.answer} fresh={Boolean(message.fresh)} onSend={onSend} onFile={onFile} /> : <Markdown>{message.content}</Markdown>}
+        <div className="-ml-2 mt-2">
+          <CopyButton text={message.content} label="Copy answer" className="w-auto border-transparent bg-transparent px-2 text-neutral-400 lg:h-7">
+            <span>Copy</span>
+          </CopyButton>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function ChatMessageFeed({
+  messages,
+  waiting,
+  scrolls,
+  listRef,
+  onRetry,
+  onSend,
+  onFile,
+}: {
+  messages: ChatMessage[]
+  waiting: boolean
+  scrolls: boolean
+  listRef: RefObject<HTMLDivElement | null>
+  onRetry: () => void
+  onSend: (text: string) => void
+  onFile: (path: string, why?: string) => void
+}) {
+  return (
+    <div
+      ref={listRef}
+      role="log"
+      aria-label="Conversation"
+      tabIndex={scrolls ? 0 : undefined}
+      hidden={messages.length === 0}
+      className="gl-scroll relative min-h-0 max-h-[min(62dvh,560px)] flex-1 space-y-5 overflow-y-auto px-4 py-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/40 sm:px-5 xl:max-h-none"
+    >
+      {messages.map((message, index) => (
+        <ChatMessageItem
+          key={message.id}
+          message={message}
+          isLast={index === messages.length - 1}
+          onRetry={onRetry}
+          onSend={onSend}
+          onFile={onFile}
+        />
+      ))}
+      {waiting && <Thinking />}
+    </div>
+  )
+}
+
+function ChatComposer({
+  uid,
+  owner,
+  repo,
+  level,
+  onLevel,
+  input,
+  onInputChange,
+  focused,
+  onFocusChange,
+  textRef,
+  fit,
+  waiting,
+  onStop,
+  onSend,
+  onClear,
+  nearLimit,
+  hasMessages,
+}: {
+  uid: string
+  owner: string
+  repo: string
+  level: Level
+  onLevel: (level: Level) => void
+  input: string
+  onInputChange: (value: string) => void
+  focused: boolean
+  onFocusChange: (focused: boolean) => void
+  textRef: RefObject<HTMLTextAreaElement | null>
+  fit: () => void
+  waiting: boolean
+  onStop: () => void
+  onSend: () => void
+  onClear: () => void
+  nearLimit: boolean
+  hasMessages: boolean
+}) {
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (waiting) onStop()
+        else onSend()
+      }}
+      className="border-t border-white/[0.06] p-3 sm:p-4"
+    >
+      <div className="gl-ask flex items-end gap-2 rounded-[6px] border border-white/10 bg-[#0d1117] p-1.5 pl-3">
+        <label htmlFor={`${uid}-ask`} className="sr-only">
+          Ask a question about {owner}/{repo}
+        </label>
+        <span aria-hidden="true" className="select-none self-start pt-[11px] font-semibold leading-none text-[#39d353]">&gt;</span>
+        <div className="relative min-w-0 flex-1">
+          {!input && <RotatingPlaceholder paused={focused} />}
+          <textarea
+            id={`${uid}-ask`}
+            ref={textRef}
+            rows={1}
+            maxLength={CHAT_LIMIT}
+            value={input}
+            onChange={(event) => {
+              onInputChange(event.target.value)
+              fit()
+            }}
+            onFocus={() => onFocusChange(true)}
+            onBlur={() => onFocusChange(false)}
+            onKeyDown={(event) => {
+              // Enter sends on devices with a keyboard; on touch screens it stays a line break and the button sends.
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) {
+                event.preventDefault()
+                onSend()
+              }
+            }}
+            className="gl-scroll relative block max-h-36 min-h-[40px] w-full resize-none bg-transparent py-2.5 text-base leading-snug text-neutral-50 outline-none sm:text-[13.5px]"
+          />
+        </div>
+        {waiting ? (
+          <Button type="submit" aria-label="Stop" title="Stop" className="h-10 w-10 shrink-0 rounded-[6px] bg-neutral-100 p-0 text-neutral-900 hover:bg-white focus-visible:ring-2 focus-visible:ring-white/70 lg:h-9 lg:w-9">
+            <Square aria-hidden="true" className="h-3.5 w-3.5 fill-current" />
+          </Button>
+        ) : (
+          <Button
+            type="submit"
+            aria-label="Send"
+            title="Send"
+            disabled={!input.trim()}
+            className="h-10 w-10 shrink-0 rounded-[6px] bg-[#39d353] p-0 text-neutral-950 transition-[transform,filter] hover:brightness-110 focus-visible:ring-2 focus-visible:ring-white/70 active:scale-90 disabled:bg-[#39d353]/20 disabled:text-[#39d353]/60 lg:h-9 lg:w-9"
+          >
+            <CornerDownLeft aria-hidden="true" className="h-4 w-4" strokeWidth={2.25} />
+          </Button>
+        )}
+      </div>
+      <div className="mt-2 flex items-center justify-between gap-3 px-1 text-[11.5px] text-neutral-400">
+        <p className="min-w-0">
+          <span className="hidden [@media(pointer:fine)]:inline">Enter sends, Shift+Enter adds a line.</span>
+          <span className="[@media(pointer:fine)]:hidden">Answers use the analysis above</span>
+        </p>
+        <div className="flex shrink-0 items-center gap-3">
+          <LevelMenu value={level} onChange={onLevel} short className="h-8 px-2.5 text-[12px] lg:h-8" />
+          {nearLimit && (
+            <span className="font-mono tabular-nums text-amber-300">
+              {input.length}/{CHAT_LIMIT}
+            </span>
+          )}
+          {hasMessages && (
+            <button type="button" onClick={onClear} className="-my-1 inline-flex h-8 items-center gap-1.5 rounded-[4px] px-2 text-neutral-300 outline-none transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50">
+              <Trash2 aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
+              Clear chat
+            </button>
+          )}
+        </div>
+      </div>
+    </form>
+  )
 }
 
 function ChatPanel({
@@ -4278,9 +4774,9 @@ function ChatPanel({
     const last = messages[messages.length - 1]
     const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth"
     if (last.role === "assistant" && !last.failed) {
-      const el = list.querySelector<HTMLElement>(`[data-msg="${last.id}"]`)
-      if (el) {
-        list.scrollTo({ top: Math.max(0, el.offsetTop - 12), behavior })
+      const element = list.querySelector<HTMLElement>(`[data-msg="${last.id}"]`)
+      if (element) {
+        list.scrollTo({ top: Math.max(0, element.offsetTop - 12), behavior })
         return
       }
     }
@@ -4293,10 +4789,10 @@ function ChatPanel({
   }
 
   const fit = () => {
-    const el = textRef.current
-    if (!el) return
-    el.style.height = "auto"
-    el.style.height = `${Math.min(el.scrollHeight, 144)}px`
+    const element = textRef.current
+    if (!element) return
+    element.style.height = "auto"
+    element.style.height = `${Math.min(element.scrollHeight, 144)}px`
   }
 
   async function request(history: ChatMessage[]) {
@@ -4304,7 +4800,7 @@ function ChatPanel({
     abortRef.current = controller
     setWaiting(true)
     try {
-      const res = await fetch("/api/chat", {
+      const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -4315,16 +4811,18 @@ function ChatPanel({
         }),
         signal: controller.signal,
       })
-      if (!res.ok) throw await readError(res)
-      const data = rec(await res.json())
+      if (!response.ok) throw await readError(response)
+      const data = rec(await response.json())
       const answer = parseAnswer(data?.answer)
       const reply = typeof data?.reply === "string" ? data.reply.trim() : ""
       if (!answer && !reply) throw new Error("The reply came back empty. Try asking again.")
       window.dispatchEvent(new CustomEvent("usage:updated"))
-      setMessages((prev) => [...prev, { id: nextId(), role: "assistant", content: reply, answer, fresh: true }])
+      const assistantMessage: ChatMessage = { id: nextId(), role: "assistant", content: reply, answer, fresh: true }
+      setMessages((previous) => [...previous, assistantMessage])
     } catch (err) {
       if (isAbort(err)) return
-      setMessages((prev) => [...prev, { id: nextId(), role: "assistant", failed: true, content: describeError(err, "Couldn't get a reply. Try again.") }])
+      const errorMessage: ChatMessage = { id: nextId(), role: "assistant", failed: true, content: describeError(err, "Couldn't get a reply. Try again.") }
+      setMessages((previous) => [...previous, errorMessage])
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null
@@ -4336,7 +4834,7 @@ function ChatPanel({
   function send(text: string) {
     const content = text.trim().slice(0, CHAT_LIMIT)
     if (!content || waiting) return
-    const history = [...messages.filter((m) => !m.failed).map((m) => ({ ...m, fresh: false })), { id: nextId(), role: "user" as const, content }]
+    const history = [...messages.filter((message) => !message.failed).map((message) => ({ ...message, fresh: false })), { id: nextId(), role: "user" as const, content }]
     setMessages(history)
     setInput("")
     if (textRef.current) textRef.current.style.height = "auto"
@@ -4345,7 +4843,7 @@ function ChatPanel({
 
   function retry() {
     if (waiting) return
-    const history = messages.filter((m) => !m.failed)
+    const history = messages.filter((message) => !message.failed)
     setMessages(history)
     void request(history)
   }
@@ -4375,7 +4873,7 @@ function ChatPanel({
   const firstFile = a.result?.startFiles[0]?.path
   const issueOnly = Boolean(a.issue) && !a.result && !a.raw
   const subject = issueOnly && a.issue ? (a.issue.facts.kind === "pull" ? "pull request" : "issue") : "repo"
-  const suggestions: { icon: LucideIcon; tone: Tone; q: string }[] = a.issue
+  const suggestions: ChatSuggestion[] = a.issue
     ? issueSuggestions(a.issue.facts, a.issue.brief?.where[0]?.path)
     : [
         { icon: Play, tone: "sky", q: `How do I run ${a.repo} locally?` },
@@ -4386,155 +4884,29 @@ function ChatPanel({
 
   return (
     <Card id="gl-chat" className={cn("gl-rise relative flex min-w-0 scroll-mt-20 flex-col overflow-hidden", PANEL, "xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)]")} style={cssVars({ "--d": "120ms" })}>
-      <span aria-hidden="true" className="absolute inset-x-0 top-0 z-10 h-0.5 bg-gradient-to-r from-sky-400 via-violet-400 to-[#a8ff3e]" />
       <section aria-label={`Ask about ${a.owner}/${a.repo}${issueOnly && a.issue ? `#${a.issue.facts.number}` : ""}`} className="flex min-h-0 flex-1 flex-col">
-        <header className="flex min-h-[58px] items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-2 sm:px-5">
-          <h3 className="flex min-w-0 items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-300">
-            <MessageSquare aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-sky-300" strokeWidth={2.25} />
-            <span className="truncate">Ask about this {subject}</span>
-          </h3>
-          <LevelMenu value={level} onChange={onLevel} short className="shrink-0" />
-        </header>
-
-        {messages.length === 0 && (
-          <div className="px-4 py-4 sm:px-5">
-            <p className="text-[13.5px] leading-relaxed text-neutral-300">One question gets one complete answer: short, with the files and commands to act on it.</p>
-            <ul className="mt-3 space-y-2">
-              {suggestions.map((s) => (
-                <li key={s.q}>
-                  <button
-                    type="button"
-                    onClick={() => send(s.q)}
-                    className="group flex min-h-[48px] w-full items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] p-2 pr-3 text-left outline-none transition-colors hover:border-white/20 hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-white/50"
-                  >
-                    <ToneIcon icon={s.icon} tone={s.tone} className="h-8 w-8" iconClassName="h-4 w-4" />
-                    <span className="min-w-0 flex-1 text-[13.5px] leading-snug text-neutral-100 [overflow-wrap:anywhere]">{s.q}</span>
-                    <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-500 transition-[transform,color] group-hover:translate-x-0.5 group-hover:text-neutral-100" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        <div
-          ref={listRef}
-          role="log"
-          aria-label="Conversation"
-          tabIndex={scrolls ? 0 : undefined}
-          hidden={messages.length === 0}
-          className="gl-scroll relative min-h-0 max-h-[min(62dvh,560px)] flex-1 space-y-5 overflow-y-auto px-4 py-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/40 sm:px-5 xl:max-h-none"
-        >
-          {messages.map((m) =>
-            m.role === "user" ? (
-              <div key={m.id} data-msg={m.id} className="gl-rise flex justify-end">
-                <p className="max-w-[88%] whitespace-pre-wrap rounded-2xl rounded-br-md border border-white/10 bg-gradient-to-br from-sky-400/20 to-violet-400/20 px-3.5 py-2.5 text-[14px] leading-relaxed text-neutral-50 [overflow-wrap:anywhere]">{m.content}</p>
-              </div>
-            ) : m.failed ? (
-              <div key={m.id} data-msg={m.id} role="alert" className="gl-rise flex items-start gap-3">
-                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-rose-500/25 bg-rose-500/10 text-rose-400">
-                  <AlertIcon className="h-3.5 w-3.5" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[13.5px] leading-relaxed text-rose-200 [overflow-wrap:anywhere]">{m.content}</p>
-                  {m === messages[messages.length - 1] && (
-                    <button type="button" onClick={retry} className={cn(ACTION_BTN, "mt-2 px-2.5")}>
-                      <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-                      Try again
-                    </button>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div key={m.id} data-msg={m.id} className="gl-rise flex gap-3">
-                <AssistantMark />
-                <div className="min-w-0 flex-1">
-                  {m.answer ? <AnswerView answer={m.answer} fresh={Boolean(m.fresh)} onSend={send} onFile={(path, why) => onFile(path, why)} /> : <Markdown>{m.content}</Markdown>}
-                  <div className="-ml-2 mt-2">
-                    <CopyButton text={m.content} label="Copy answer" className="w-auto border-transparent bg-transparent px-2 text-neutral-400 lg:h-7">
-                      <span>Copy</span>
-                    </CopyButton>
-                  </div>
-                </div>
-              </div>
-            )
-          )}
-          {waiting && <Thinking />}
-        </div>
-
-        <form
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (waiting) abortRef.current?.abort()
-            else send(input)
-          }}
-          className="border-t border-white/[0.06] p-3 sm:p-4"
-        >
-          <div className="gl-ask flex items-end gap-2 rounded-xl border border-white/10 bg-[#07070a] p-1.5 pl-3">
-            <label htmlFor={`${uid}-ask`} className="sr-only">
-              Ask a question about {a.owner}/{a.repo}
-            </label>
-            <div className="relative min-w-0 flex-1">
-              {!input && <RotatingPlaceholder paused={focused} />}
-              <textarea
-                id={`${uid}-ask`}
-                ref={textRef}
-                rows={1}
-                maxLength={CHAT_LIMIT}
-                value={input}
-                onChange={(e) => {
-                  setInput(e.target.value)
-                  fit()
-                }}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                onKeyDown={(e) => {
-                  // Enter sends on devices with a keyboard; on touch screens it stays a line break and the button sends.
-                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) {
-                    e.preventDefault()
-                    send(input)
-                  }
-                }}
-                className="gl-scroll relative block max-h-36 min-h-[40px] w-full resize-none bg-transparent py-2.5 text-base leading-snug text-neutral-50 outline-none sm:text-[14px]"
-              />
-            </div>
-            {waiting ? (
-              <Button type="submit" aria-label="Stop" title="Stop" className="h-10 w-10 shrink-0 rounded-lg bg-neutral-100 p-0 text-neutral-900 hover:bg-white focus-visible:ring-2 focus-visible:ring-white/70 lg:h-9 lg:w-9">
-                <Square aria-hidden="true" className="h-3.5 w-3.5 fill-current" />
-              </Button>
-            ) : (
-              <Button
-                type="submit"
-                aria-label="Send"
-                title="Send"
-                disabled={!input.trim()}
-                className="h-10 w-10 shrink-0 rounded-lg bg-gradient-to-br from-sky-300 to-violet-300 p-0 text-neutral-950 transition-[transform,filter] hover:brightness-110 focus-visible:ring-2 focus-visible:ring-white/70 active:scale-90 disabled:bg-none disabled:bg-white/[0.08] disabled:text-neutral-400 lg:h-9 lg:w-9"
-              >
-                <ArrowUp aria-hidden="true" className="h-4 w-4" strokeWidth={2.5} />
-              </Button>
-            )}
-          </div>
-          <div className="mt-2 flex items-center justify-between gap-3 px-1 text-[12px] text-neutral-400">
-            <p className="min-w-0">
-              <span className="hidden [@media(pointer:fine)]:inline">Enter to send, Shift+Enter for a new line</span>
-              <span className="[@media(pointer:fine)]:hidden">Answers use the analysis above</span>
-            </p>
-            <div className="flex shrink-0 items-center gap-3">
-              {nearLimit && (
-                <span className="font-mono tabular-nums text-amber-300">
-                  {input.length}/{CHAT_LIMIT}
-                </span>
-              )}
-              {messages.length > 0 && (
-                <button type="button" onClick={clear} className="-my-1 inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-neutral-300 outline-none transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50">
-                  <Trash2 aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-                  Clear chat
-                </button>
-              )}
-            </div>
-          </div>
-        </form>
+        <ChatPanelHeader />
+        {messages.length === 0 ? <ChatSuggestions subject={subject} suggestions={suggestions} onSend={send} /> : null}
+        <ChatMessageFeed messages={messages} waiting={waiting} scrolls={scrolls} listRef={listRef} onRetry={retry} onSend={send} onFile={onFile} />
+        <ChatComposer
+          uid={uid}
+          owner={a.owner}
+          repo={a.repo}
+          level={level}
+          onLevel={onLevel}
+          input={input}
+          onInputChange={setInput}
+          focused={focused}
+          onFocusChange={setFocused}
+          textRef={textRef}
+          fit={fit}
+          waiting={waiting}
+          onStop={() => abortRef.current?.abort()}
+          onSend={() => send(input)}
+          onClear={clear}
+          nearLimit={nearLimit}
+          hasMessages={messages.length > 0}
+        />
       </section>
     </Card>
   )
@@ -4556,7 +4928,7 @@ function AskFab({ onClick, label = "Ask about this repo" }: { onClick: () => voi
       onClick={onClick}
       inert={!visible}
       className={cn(
-        "fixed bottom-4 right-4 z-40 inline-flex h-12 items-center gap-2 rounded-full bg-gradient-to-br from-sky-300 to-violet-300 px-4 text-[13.5px] font-semibold text-neutral-950 shadow-[0_10px_30px_-8px_rgba(56,189,248,0.55)] outline-none transition-[opacity,transform] duration-300 focus-visible:ring-2 focus-visible:ring-white xl:hidden",
+        "fixed bottom-4 right-4 z-40 inline-flex h-12 items-center gap-2 rounded-[6px] bg-[#39d353] px-4 text-[13px] font-semibold text-neutral-950 outline-none transition-[opacity,transform] duration-300 focus-visible:ring-2 focus-visible:ring-white xl:hidden",
         visible ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-3 opacity-0"
       )}
     >
@@ -4621,7 +4993,7 @@ function ResultView({
 
   return (
     <>
-      <div className="mt-6 grid gap-6 sm:mt-8 xl:grid-cols-[minmax(0,1fr)_400px] xl:items-start xl:gap-8">
+      <div className="mt-6 grid gap-6 sm:mt-8 xl:grid-cols-[minmax(0,1fr)_388px] xl:items-start xl:gap-8">
         <div className="min-w-0 space-y-6 sm:space-y-8">
           {issue && (
             <IssueSection a={a} issue={issue} level={level} onRerun={onRerun} onAsk={focusChat} headingRef={headingRef} onFile={openFile} onWhole={issueOnly ? onWhole : undefined} />
@@ -4830,7 +5202,7 @@ function GitLensePageContent() {
       onLevel={setLevel}
       note={
         fromHunt && (
-          <p role="status" className="mt-1.5 flex items-start gap-2 px-1.5 text-left text-[12.5px] leading-relaxed text-neutral-400">
+          <p role="status" className="mt-1.5 flex items-start gap-2 px-1.5 text-left text-[12px] leading-relaxed text-neutral-400">
             <CircleDot aria-hidden="true" className="mt-[3px] h-3.5 w-3.5 shrink-0 text-neutral-300" strokeWidth={2} />
             <span>
               From Hunt: <span className="font-mono text-neutral-200">{fromHunt.label}</span>.{" "}
@@ -4854,23 +5226,14 @@ function GitLensePageContent() {
 
   return (
     <div
-      className="gl-root relative isolate min-h-screen overflow-x-clip bg-[#090909] font-['Outfit','Inter',sans-serif] text-neutral-200 antialiased selection:bg-white/20"
+      className="gl-root relative isolate min-h-svh overflow-x-clip bg-[#0d1117] text-neutral-200 antialiased selection:bg-white/20"
       style={{ colorScheme: "dark" }}
     >
       <style>{GL_CSS}</style>
-      {hero && (
-        <>
-          <div aria-hidden="true" className="gl-aurora">
-            <i />
-            <i />
-            <i />
-          </div>
-          <div aria-hidden="true" className="gl-grid" />
-        </>
-      )}
+      {hero && <div aria-hidden="true" className="gl-grid" />}
       <Navbar />
 
-      <main aria-busy={phase === "loading"} className={cn("mx-auto w-full max-w-[1180px] px-4 pb-24 sm:px-6 lg:px-8", hero ? "pt-10 sm:pt-14 lg:pt-20" : "pt-6 sm:pt-8")}>
+      <main aria-busy={phase === "loading"} className={cn("mx-auto w-full max-w-[1244px] px-4 pb-24 sm:px-6 lg:px-8", hero ? "pt-10 sm:pt-14 lg:pt-20" : "pt-6 sm:pt-8")}>
         {hero ? (
           <Hero composer={composer} />
         ) : (

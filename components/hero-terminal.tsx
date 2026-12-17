@@ -136,7 +136,8 @@ export default function HeroLiveTerminal({ username = "torvalds" }: HeroLiveTerm
   const timeouts = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(() => {
-    let cancelled = false;
+    const controller = new AbortController();
+    const { signal } = controller;
 
     const prefersReducedMotion = reducedMotion;
 
@@ -144,78 +145,82 @@ export default function HeroLiveTerminal({ username = "torvalds" }: HeroLiveTerm
       return;
     }
 
-    const wait = (ms: number) =>
-      new Promise<void>((resolve) => {
-        const t = setTimeout(resolve, ms);
-        timeouts.current.push(t);
-      });
+    const schedule = (callback: () => void, ms: number) => {
+      const timeout = window.setTimeout(() => {
+        if (!signal.aborted) callback();
+      }, ms);
+      timeouts.current.push(timeout);
+    };
 
-    async function typeCommand() {
-      setCommandTyped("");
-      for (let i = 1; i <= COMMAND.length; i++) {
-        if (cancelled) return;
-        setCommandTyped(COMMAND.slice(0, i));
-        await wait(TYPE_SPEED);
-      }
-    }
+    const runStep = (index: number) => {
+      if (signal.aborted) return;
 
-    async function runLoop() {
-      while (!cancelled) {
-        timeouts.current = [];
-        setRows([]);
-        setSummaryVisible(false);
-        setIdlePrompt(false);
-        setFading(false);
-        setShowCmdCursor(true);
-
-        await typeCommand();
-        if (cancelled) return;
-        await wait(300);
-        if (cancelled) return;
-        setShowCmdCursor(false);
-
-        for (const step of STEPS) {
-          if (cancelled) return;
-          setRows((prev) => [
-            ...prev,
-            {
-              id: step.id,
-              label: step.label,
-              text: step.running,
-              status: "running",
-            },
-          ]);
-          await wait(HOLD_RUNNING);
-          if (cancelled) return;
-          setRows((prev) =>
-            prev.map((r) =>
-              r.id === step.id
-                ? { ...r, text: step.done, status: "done", ms: step.ms }
-                : r,
-            ),
-          );
-          await wait(HOLD_BETWEEN);
-          if (cancelled) return;
-        }
-
-        if (cancelled) return;
+      if (index >= STEPS.length) {
         setSummaryVisible(true);
-        await wait(500);
-        if (cancelled) return;
-        setIdlePrompt(true);
-
-        await wait(HOLD_FULL_LOG);
-        if (cancelled) return;
-        setFading(true);
-        await wait(FADE_MS);
-        if (cancelled) return;
+        schedule(() => {
+          setIdlePrompt(true);
+          schedule(() => {
+            setFading(true);
+            schedule(startLoop, FADE_MS);
+          }, HOLD_FULL_LOG);
+        }, 500);
+        return;
       }
+
+      const step = STEPS[index];
+      setRows((previous) => [
+        ...previous,
+        {
+          id: step.id,
+          label: step.label,
+          text: step.running,
+          status: "running",
+        },
+      ]);
+
+      schedule(() => {
+        setRows((previous) =>
+          previous.map((row) =>
+            row.id === step.id
+              ? { ...row, text: step.done, status: "done", ms: step.ms }
+              : row,
+          ),
+        );
+        schedule(() => runStep(index + 1), HOLD_BETWEEN);
+      }, HOLD_RUNNING);
+    };
+
+    const typeCommand = (index: number) => {
+      if (signal.aborted) return;
+      setCommandTyped(COMMAND.slice(0, index));
+
+      if (index < COMMAND.length) {
+        schedule(() => typeCommand(index + 1), TYPE_SPEED);
+        return;
+      }
+
+      schedule(() => {
+        setShowCmdCursor(false);
+        runStep(0);
+      }, TYPE_SPEED + 300);
+    };
+
+    function startLoop() {
+      if (signal.aborted) return;
+      timeouts.current = [];
+      setRows([]);
+      setSummaryVisible(false);
+      setIdlePrompt(false);
+      setFading(false);
+      setShowCmdCursor(true);
+      setCommandTyped("");
+      typeCommand(1);
     }
 
-    runLoop();
+    startLoop();
 
     return () => {
-      cancelled = true;
+      controller.abort();
       timeouts.current.forEach(clearTimeout);
       timeouts.current = [];
     };

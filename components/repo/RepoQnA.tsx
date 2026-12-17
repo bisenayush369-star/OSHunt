@@ -13,8 +13,11 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { GithubRepo } from "@/components/lib/github"
 import type { RepoQnaMessage } from "@/components/lib/repo-types"
-import { prefersReducedMotion } from "@/components/motion/FadeInView"
 import { ACTION_BUTTON, ACTION_SIZE, AlertIcon, ArrowUpIcon, BotIcon, RetryIcon, SendIcon, SparklesIcon, cx } from "./repo-ui"
+
+type RepoQnaDisplayMessage = RepoQnaMessage & {
+  id: string
+}
 
 type RepoCardLike = GithubRepo & {
   fullName?: string
@@ -26,6 +29,8 @@ type RepoCardLike = GithubRepo & {
 // Keep requests small: the server already gets the repo facts every time, so only the recent turns matter.
 const MAX_HISTORY = 10
 const MAX_QUESTION = 600
+const prefersReducedMotion = () =>
+  typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
 
 // The last few turns, starting on one of the user's. History always ends with the user's question, so it has an
 // odd length and a plain slice(-10) would open with an assistant message — which chat APIs reject.
@@ -43,17 +48,25 @@ function recentTurns(history: RepoQnaMessage[]): RepoQnaMessage[] {
 const INLINE = /(`[^`\n]+`|\*\*[^*\n]+\*\*|\[[^\]\n]+\]\(https?:\/\/[^\s)]+\))/g
 
 function renderInline(text: string) {
-  return text.split(INLINE).map((part, i) => {
+  const occurrences = new Map<string, number>()
+
+  return text.split(INLINE).map(part => {
+    // Inline tokens are immutable parts of a message. Content plus its occurrence
+    // distinguishes repeated identical tokens without relying on their array position.
+    const occurrence = occurrences.get(part) ?? 0
+    occurrences.set(part, occurrence + 1)
+    const key = `${part}:${occurrence}`
+
     if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
       return (
-        <code key={part} className="rounded bg-white/10 px-1 py-0.5 font-mono text-[0.9em] text-[#e5e5e5]">
+        <code key={key} className="rounded bg-white/10 px-1 py-0.5 font-mono text-[0.9em] text-[#e5e5e5]">
           {part.slice(1, -1)}
         </code>
       )
     }
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return (
-        <strong key={part} className="font-semibold text-white">
+        <strong key={key} className="font-semibold text-white">
           {part.slice(2, -2)}
         </strong>
       )
@@ -69,7 +82,7 @@ function renderInline(text: string) {
       }
       if (host) {
         return (
-          <Fragment key={label}>
+          <Fragment key={key}>
             <a
               href={href}
               target="_blank"
@@ -83,7 +96,7 @@ function renderInline(text: string) {
         )
       }
     }
-    return <Fragment key={label}>{part}</Fragment>
+    return <Fragment key={key}>{part}</Fragment>
   })
 }
 
@@ -130,7 +143,7 @@ function FormattedAnswer({ text }: { text: string }) {
 }
 
 export function RepoQnA({ repo, className }: { repo: GithubRepo; className?: string }) {
-  const [messages, setMessages] = useState<RepoQnaMessage[]>([])
+  const [messages, setMessages] = useState<RepoQnaDisplayMessage[]>([])
   const [input, setInput] = useState("")
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
@@ -155,7 +168,7 @@ export function RepoQnA({ repo, className }: { repo: GithubRepo; className?: str
   //
   // Not aborted if the card unmounts mid-request: the server is already counting that AI call, and the
   // "usage:updated" refresh below should still happen when it finishes (state updates after unmount are ignored).
-  const request = async (history: RepoQnaMessage[]) => {
+  const request = async (history: RepoQnaDisplayMessage[]) => {
     const question = history[history.length - 1]?.content ?? ""
     busyRef.current = true
     setLoading(true)
@@ -182,7 +195,7 @@ export function RepoQnA({ repo, className }: { repo: GithubRepo; className?: str
       const parsed = await res.json().catch(() => null)
       const data: { error?: unknown; answer?: unknown } = parsed && typeof parsed === "object" ? parsed : {}
       const answer = typeof data.answer === "string" && data.answer.trim() ? data.answer : "…"
-      setMessages([...history, { role: "assistant", content: answer }])
+      setMessages([...history, { id: crypto.randomUUID(), role: "assistant", content: answer }])
       // Notify dashboard to refresh usage after a successful AI call
       try {
         window.dispatchEvent(new CustomEvent("usage:updated"))
@@ -200,7 +213,7 @@ export function RepoQnA({ repo, className }: { repo: GithubRepo; className?: str
   const ask = (question: string) => {
     const q = question.trim().slice(0, MAX_QUESTION)
     if (!q || loading || busyRef.current) return
-    const next = [...messages, { role: "user" as const, content: q }]
+    const next = [...messages, { id: crypto.randomUUID(), role: "user" as const, content: q }]
     setMessages(next)
     setInput("")
     void request(next)
@@ -307,8 +320,8 @@ export function RepoQnA({ repo, className }: { repo: GithubRepo; className?: str
             </div>
           )}
 
-          {messages.map((m, i) => (
-            <div key={`${m.role}:${m.content}`} className={cx("flex flex-col gap-1", m.role === "user" ? "items-end" : "items-start")}>
+          {messages.map(m => (
+            <div key={m.id} className={cx("flex flex-col gap-1", m.role === "user" ? "items-end" : "items-start")}>
               <div className="px-1 text-[11px] font-medium text-[#8a8a8a]">{m.role === "user" ? "You" : "AI"}</div>
               <div
                 className={cx(

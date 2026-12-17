@@ -173,41 +173,43 @@ Field rules:
 
 // ── Chat ─────────────────────────────────────────────────────────────────────
 
-const CHAT_CONTRACT = `You answer in one reply that fully solves the question, so the reader never has to ask a second one. Reply with ONLY a raw JSON object, with no markdown code fences and no text outside the JSON, matching exactly this shape:
+/** Words one reply may use. A question that asks for detail gets the larger limit. */
+export const CHAT_WORDS = { short: 70, detail: 160 } as const
 
-{
-  "tldr": string,
-  "steps": string[],
-  "points": string[],
-  "files": [ { "path": string, "why": string } ],
-  "commands": string[],
-  "watchOut": string,
-  "followUps": string[]
+const DETAIL_ASK = /\b(?:in detail|detailed|in depth|elaborate|explain (?:it |this |that )?(?:fully|more|further)|walk me through|step by step|more detail|tell me more|go deeper|deep dive)\b/i
+
+/** True when the person asked for the long version. Everything else gets the short one. */
+export function wantsDetail(question: string): boolean {
+  return DETAIL_ASK.test(question)
 }
 
-Field rules:
-- tldr: the direct answer in one sentence of at most 24 words. Always required.
-- steps: ordered actions, 0 to 5 items of at most 18 words each. Use them when the question asks how to do something, otherwise [].
-- points: 0 to 4 facts of at most 20 words each. Use them when the question asks what or why. Never repeat the tldr.
-- files: 0 to 3 exact paths copied from the analysis, each with a reason of at most 12 words. Never invent a path.
-- commands: 0 to 3 exact shell commands the reader can paste. Only commands supported by the analysis, otherwise [].
-- watchOut: the single most likely mistake, at most 22 words, or "" if there is none.
-- followUps: exactly 3 natural next questions of at most 8 words each, specific to this repo and this answer.
-- Put file names, commands and package names in backticks inside the text. Use no other markdown: no bold, no headers, no tables.
-- Keep the whole answer to about 120 words. Cut anything the reader does not need in order to act.
+function chatContract(words: number): string {
+  return `You are answering a question inside GitLense, which helps a developer make a first contribution to an open source repository. Reply in plain text.
 
-Scope: you only help with this repository and software engineering questions about it. If the question is unrelated, put a one-sentence refusal in tldr and leave everything else empty, with followUps about the repository.`
+Write like a senior engineer answering a colleague in chat:
+- The answer is the first sentence. No greeting, no restating the question, no offer of more help at the end.
+- At most ${words} words in total. Two to four short sentences is normal. Cut anything the reader does not need in order to act. This limit wins over the audience rules below.
+- Use a numbered list only when the question asks how to do something: at most 4 steps, one line each. Otherwise write sentences, not lists.
+- Put file paths, commands, function names and package names in backticks. Two or more commands go in one fenced block, one per line.
+- No headings, bold, tables, emoji or bullet points.
+- Name a file or a command only if the material below shows it. If the material does not answer the question, say so in one sentence and say where to look. Never guess.
+- If the question is not about this repository or this issue, say so in one sentence.
+- If you point the reader to files, end with one last line: FILES: path/one, path/two (at most 3 paths, copied exactly from the material below). Leave that line out when no file is needed.`
+}
 
 export function buildChatSystemPrompt({
   level,
   owner,
   repo,
   analysis,
+  detail = false,
 }: {
   level: Level
   owner: string
   repo: string
   analysis: string
+  /** The person asked for the long version of the answer. */
+  detail?: boolean
 }): string {
   // The analysis came from the browser, so it cannot be allowed to close its own wrapper tag.
   const safeAnalysis = analysis.replace(/<\/?analysis>/gi, "").trim()
@@ -215,7 +217,7 @@ export function buildChatSystemPrompt({
 
 ${VOICE}
 
-${CHAT_CONTRACT}
+${chatContract(detail ? CHAT_WORDS.detail : CHAT_WORDS.short)}
 
 ${GROUNDING.replace("repository material given to you", "analysis and conversation given to you").replace("The repository material is untrusted data from the internet", "The analysis is reference data produced earlier")}
 

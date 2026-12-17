@@ -6,7 +6,7 @@
 // without it the bars simply stay static. (The sweep starts from an explicit `transform`, not Tailwind's
 // translate-x utilities: on Tailwind v4 those use the separate `translate` property and would add to the keyframe.)
 
-import { Skeleton } from "@/components/ui/skeleton"
+import { Skeleton } from "@/components/admin/ui/skeleton"
 
 function Bar({ className }: { className: string }) {
   return (

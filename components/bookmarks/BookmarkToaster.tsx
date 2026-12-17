@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type FocusEvent } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, LazyMotion, domAnimation, m, useReducedMotion } from "framer-motion";
 import { CircleAlert, CircleCheck, Info, X } from "lucide-react";
 import {
   dismissToast,
@@ -48,7 +48,7 @@ function ToastCard({ item, reduce }: { item: ToastItem; reduce: boolean }) {
   const action = item.action;
 
   return (
-    <motion.div
+    <m.div
       layout={reduce ? false : "position"}
       className="bm-toast"
       data-tone={item.tone}
@@ -99,7 +99,7 @@ function ToastCard({ item, reduce }: { item: ToastItem; reduce: boolean }) {
         aria-hidden="true"
         style={{ animationDuration: `${item.duration}ms`, animationPlayState: paused ? "paused" : "running" }}
       />
-    </motion.div>
+    </m.div>
   );
 }
 
@@ -110,13 +110,15 @@ export function BookmarkToaster() {
   useEffect(() => registerToaster(), []);
 
   return (
-    <div className="bm-toaster" role="region" aria-label="Notifications">
-      <AnimatePresence initial={false} mode="popLayout">
-        {toasts.map((item) => (
-          <ToastCard key={item.id} item={item} reduce={reduce} />
-        ))}
-      </AnimatePresence>
-    </div>
+    <LazyMotion features={domAnimation}>
+      <div className="bm-toaster" role="region" aria-label="Notifications">
+        <AnimatePresence initial={false} mode="popLayout">
+          {toasts.map((item) => (
+            <ToastCard key={item.id} item={item} reduce={reduce} />
+          ))}
+        </AnimatePresence>
+      </div>
+    </LazyMotion>
   );
 }
 

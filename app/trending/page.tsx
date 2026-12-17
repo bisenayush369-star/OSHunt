@@ -13,7 +13,8 @@
  */
 
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react"
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from "react"
+import useSWR from "swr"
 import {
   Archive,
   ArrowDown,
@@ -35,7 +36,6 @@ import {
   GitFork,
   GitPullRequest,
   LayoutGrid,
-  Link2,
   MessageSquare,
   Minus,
   PanelRight,
@@ -46,6 +46,7 @@ import {
   Search,
   SlidersHorizontal,
   Star,
+  Telescope,
   TrendingUp,
   TriangleAlert,
   X,
@@ -553,7 +554,8 @@ html{scrollbar-color:rgba(141,141,141,.32) transparent}
    One grid, three layouts, chosen by the board's own width (not the screen's), because the filter rail takes 300px
    of a wide screen. Narrow: a stacked row. Medium (860px, the narrowest that leaves the name 200px): a table without
    issues and growth. Wide (900px): every column. */
-.tr-board{container:tr-board/inline-size}
+.tr-board{container:tr-board/inline-size;display:block}
+.tr-board thead,.tr-board tbody{display:block}
 .tr-row{position:relative;display:grid;align-items:start;column-gap:12px;row-gap:6px;padding:14px 14px 14px 12px;border-top:1px solid var(--tr-line);
   grid-template-columns:28px minmax(0,1fr);grid-template-areas:"rank ident" ". desc" ". stars" ". meta" ". acts";transition:background-color .15s var(--ease),box-shadow .15s var(--ease),opacity .2s var(--ease)}
 .tr-row:first-child{border-top-color:transparent}
@@ -612,6 +614,12 @@ html{scrollbar-color:rgba(141,141,141,.32) transparent}
 .tr-card[data-hot]{border-color:var(--tr-line3);background:var(--tr-s2)}
 @media (hover:hover) and (pointer:fine){.tr-card:hover{border-color:var(--tr-line3);background:var(--tr-s2)}}
 .tr-card[data-flash]{animation:tr-flash 1.3s var(--ease) both}
+/* The name button covers the whole card, so a click anywhere opens it. The name (for its tooltip) and the other
+   actions sit above that area, and isolate stops these z-indexes painting over anything outside the card. */
+.tr-card{isolation:isolate}
+.tr-card-hit{cursor:pointer}
+.tr-card-hit::after{content:"";position:absolute;inset:0;z-index:1;border-radius:6px}
+.tr-card-hit>*,.tr-card .tr-act{position:relative;z-index:2}
 .tr-clamp1{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .tr-clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .tr-clamp3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
@@ -1024,45 +1032,48 @@ const suggestCache = new TtlCache<GithubRepo[]>(60 * 1000)
 function useSuggestions(text: string, language: string) {
   const q = text.trim()
   const active = q.length >= 2
-  const key = `${q.toLowerCase()}|${language}`
-  const [state, setState] = useState<{ key: string; items: GithubRepo[]; error: string }>({ key: "", items: [], error: "" })
+  const [settled, setSettled] = useState({ q: "", language: "" })
 
+  // Keep the existing 150 ms typing pause; this effect only updates the query key and never performs I/O.
   useEffect(() => {
-    if (!active) return
-    const cached = suggestCache.get(key)
-    if (cached) {
-      const id = window.setTimeout(() => setState({ key, items: cached, error: "" }), 0)
-      return () => window.clearTimeout(id)
-    }
-    const controller = new AbortController()
-    const id = window.setTimeout(async () => {
-      try {
-        const params = new URLSearchParams({ mode: "search", q, size: "6" })
-        if (language) params.set("language", language)
-        const data = await getJson<{ repos?: GithubRepo[] }>(`/api/trending?${params}`, controller.signal)
-        const items = Array.isArray(data.repos) ? data.repos : []
-        suggestCache.set(key, items)
-        setState({ key, items, error: "" })
-      } catch (err) {
-        if (controller.signal.aborted) return
-        setState({ key, items: [], error: err instanceof Error ? err.message : "Search failed." })
-      }
-    }, 150)
-    return () => {
-      window.clearTimeout(id)
-      controller.abort()
-    }
-  }, [active, key, q, language])
+    const id = window.setTimeout(() => setSettled({ q, language }), 150)
+    return () => window.clearTimeout(id)
+  }, [q, language])
+
+  const queryReady = settled.q === q && settled.language === language
+  const cacheKey = `${settled.q.toLowerCase()}|${settled.language}`
+  const params = new URLSearchParams({ mode: "search", q: settled.q, size: "6" })
+  if (settled.language) params.set("language", settled.language)
+  const requestKey = active && settled.q.length >= 2 ? `/api/trending?${params}` : null
+  const { data, error, isLoading, mutate } = useSWR<GithubRepo[]>(
+    requestKey,
+    async (url: string) => {
+      const cached = suggestCache.get(cacheKey)
+      if (cached) return cached
+      const response = await getJson<{ repos?: GithubRepo[] }>(url)
+      const items = Array.isArray(response.repos) ? response.repos : []
+      suggestCache.set(cacheKey, items)
+      return items
+    },
+    {
+      keepPreviousData: true,
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      shouldRetryOnError: false,
+    },
+  )
+
+  const retry = useCallback(() => {
+    suggestCache.clear()
+    void mutate()
+  }, [mutate])
 
   return {
     active,
-    items: active ? state.items : [],
-    loading: active && state.key !== key,
-    error: active && state.key === key ? state.error : "",
-    retry: () => {
-      suggestCache.clear()
-      setState({ key: "", items: [], error: "" })
-    },
+    items: active ? data ?? [] : [],
+    loading: active && (!queryReady || isLoading),
+    error: active && queryReady && error ? (error instanceof Error ? error.message : "Search failed.") : "",
+    retry,
   }
 }
 
@@ -1075,40 +1086,34 @@ const historyCache = new TtlCache<History>(10 * 60 * 1000)
 const extraCache = new TtlCache<Extra>(10 * 60 * 1000)
 
 function useRepoPart<T extends { partial: string[] }>(cache: TtlCache<T>, part: "core" | "history" | "extra", fullName: string, enabled: boolean) {
-  const [state, setState] = useState<{ key: string; data: T | null; error: FeedError | null }>({ key: "", data: null, error: null })
   const [nonce, setNonce] = useState(0)
   const key = `${part}:${fullName}:${nonce}`
   const valid = enabled && REPO_PATTERN.test(fullName)
+  const { data, error, isLoading } = useSWR<T>(
+    valid ? key : null,
+    async () => {
+      const cached = nonce === 0 ? cache.get(`${part}:${fullName}`) : undefined
+      if (cached) return cached
+      const [owner, repo] = fullName.split("/")
+      const result = await getJson<T>(`/api/trending/repo?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}&part=${part}`)
+      // Stats GitHub is still computing are not remembered, so "check again" really asks again.
+      const pending = (result as { commitActivity?: { pending?: boolean } | null }).commitActivity?.pending === true
+      if (!pending) cache.set(`${part}:${fullName}`, result)
+      return result
+    },
+    {
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      shouldRetryOnError: false,
+    },
+  )
 
-  useEffect(() => {
-    if (!valid) return
-    const cached = nonce === 0 ? cache.get(`${part}:${fullName}`) : undefined
-    if (cached) {
-      const id = window.setTimeout(() => setState({ key, data: cached, error: null }), 0)
-      return () => window.clearTimeout(id)
-    }
-    const controller = new AbortController()
-    const [owner, repo] = fullName.split("/")
-    getJson<T>(`/api/trending/repo?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(repo)}&part=${part}`, controller.signal)
-      .then(data => {
-        // Stats GitHub is still computing are not remembered, so "check again" really asks again.
-        const pending = (data as { commitActivity?: { pending?: boolean } | null }).commitActivity?.pending === true
-        if (!pending) cache.set(`${part}:${fullName}`, data)
-        setState({ key, data, error: null })
-      })
-      .catch(err => {
-        if (controller.signal.aborted) return
-        setState({ key, data: null, error: err instanceof FeedError ? err : new FeedError("Failed to load this repository.") })
-      })
-    return () => controller.abort()
-  }, [valid, fullName, key, part, nonce, cache])
-
-  const current = state.key === key
+  const reload = useCallback(() => setNonce(n => n + 1), [])
   return {
-    data: current ? state.data : null,
-    error: current ? state.error : null,
-    loading: valid && !current,
-    reload: useCallback(() => setNonce(n => n + 1), []),
+    data: valid ? data ?? null : null,
+    error: valid && error ? (error instanceof FeedError ? error : new FeedError("Failed to load this repository.")) : null,
+    loading: valid && isLoading,
+    reload,
   }
 }
 
@@ -1405,6 +1410,186 @@ function Highlight({ text, query }: { text: string; query: string }) {
 // A combobox: type two characters and matching repositories appear under the box while you keep typing (nothing waits
 // for the full query). Arrow keys move through them, Enter opens the highlighted one, or runs the full search when
 // none is highlighted. The full search replaces the board and pages with Load more, like the trending lists.
+function SearchBoxField({
+  inputRef,
+  text,
+  loading,
+  expanded,
+  listId,
+  activeDescendant,
+  onTextChange,
+  onFocus,
+  onKeyDown,
+  onClear,
+}: {
+  inputRef: RefObject<HTMLInputElement | null>
+  text: string
+  loading: boolean
+  expanded: boolean
+  listId: string
+  activeDescendant?: string
+  onTextChange: (value: string) => void
+  onFocus: () => void
+  onKeyDown: (event: ReactKeyboardEvent<HTMLInputElement>) => void
+  onClear: () => void
+}) {
+  return (
+    <div className="tr-search">
+      {loading ? <Spinner size={18} className="text-[var(--tr-ac)]" /> : <Search className="size-[18px] shrink-0 text-[var(--tr-dim)]" aria-hidden="true" />}
+      <input
+        ref={inputRef}
+        id={SEARCH_INPUT_ID}
+        type="search"
+        role="combobox"
+        aria-expanded={expanded}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={activeDescendant}
+        aria-label="Search GitHub repositories"
+        placeholder="Search GitHub repositories"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        enterKeyHint="search"
+        maxLength={100}
+        value={text}
+        onChange={e => onTextChange(e.target.value)}
+        onFocus={onFocus}
+        onKeyDown={onKeyDown}
+      />
+      {text ? (
+        <button type="button" onClick={onClear} aria-label="Clear search" className="tr-btn tr-btn--ghost tr-btn--icon tr-btn--sm -mr-1">
+          <X aria-hidden="true" />
+        </button>
+      ) : (
+        <span className="tr-kbd" aria-hidden="true">/</span>
+      )}
+    </div>
+  )
+}
+
+function SearchBoxAnnouncement({
+  show,
+  loading,
+  error,
+  count,
+}: {
+  show: boolean
+  loading: boolean
+  error: string
+  count: number
+}) {
+  const message = !show || loading
+    ? ""
+    : error
+      ? "Search failed."
+      : count === 0
+        ? "No matches."
+        : `${count} suggestions. Use the arrow keys to move through them.`
+
+  return <div className="sr-only" role="status" aria-live="polite">{message}</div>
+}
+
+function SearchSuggestionMenu({
+  listId,
+  rows,
+  query,
+  language,
+  active,
+  footerIndex,
+  loading,
+  error,
+  onRetry,
+  onPick,
+  onCommit,
+  onActivate,
+}: {
+  listId: string
+  rows: Row[]
+  query: string
+  language: string
+  active: number
+  footerIndex: number
+  loading: boolean
+  error: string
+  onRetry: () => void
+  onPick: (fullName: string) => void
+  onCommit: () => void
+  onActivate: (index: number) => void
+}) {
+  const optionId = (index: number) => `${listId}-o${index}`
+
+  return (
+    <div className="tr-pop tr-root" onMouseDown={e => e.preventDefault()}>
+      <div id={listId} role="listbox" aria-label="Matching repositories">
+        {rows.map((row, index) => (
+          <button
+            key={row.key}
+            id={optionId(index)}
+            type="button"
+            role="option"
+            tabIndex={-1}
+            aria-selected={active === index}
+            className="tr-sug"
+            onMouseMove={() => active !== index && onActivate(index)}
+            onClick={() => onPick(row.fullName)}
+          >
+            <Avatar src={row.avatar} name={row.owner} size={28} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] text-[var(--tr-mut)]">
+                <Highlight text={row.owner} query={query} />
+                <span className="text-[var(--tr-dim)]">/</span>
+                <span className="text-[var(--tr-fg)]"><Highlight text={row.name} query={query} /></span>
+              </span>
+              {row.description ? <span className="block truncate text-[12.5px] text-[var(--tr-dim)]">{row.description}</span> : null}
+            </span>
+            <span className="hidden shrink-0 items-center gap-3 sm:flex">
+              {row.language ? <LangLogo name={row.language} size={16} /> : null}
+              <span className="tr-num inline-flex items-center gap-1 text-[12.5px] text-[var(--tr-mut)]">
+                <Star className="size-3 fill-[var(--tr-amber)] text-[var(--tr-amber)]" aria-hidden="true" />
+                {compact(row.stars)}
+              </span>
+            </span>
+          </button>
+        ))}
+
+        {loading && rows.length === 0 ? (
+          <div className="flex items-center gap-3 px-4 py-4 text-[13px] text-[var(--tr-mut)]" role="presentation">
+            <Spinner size={14} /> Searching GitHub
+          </div>
+        ) : null}
+        {!loading && !error && rows.length === 0 ? <div className="px-4 py-4 text-[13px] text-[var(--tr-mut)]">No repositories match “{query}”.</div> : null}
+        {error ? (
+          <div role="alert" className="flex items-center justify-between gap-3 px-4 py-3 text-[13px] text-[var(--tr-rose)]">
+            <span className="min-w-0">{error}</span>
+            <button type="button" className="tr-btn tr-btn--sm shrink-0" onClick={onRetry}>Retry</button>
+          </div>
+        ) : null}
+
+        <button
+          id={optionId(footerIndex)}
+          type="button"
+          role="option"
+          tabIndex={-1}
+          aria-selected={active === footerIndex}
+          className="tr-sug whitespace-nowrap bg-[var(--tr-wash)]"
+          onMouseMove={() => active !== footerIndex && onActivate(footerIndex)}
+          onClick={onCommit}
+        >
+          <span className="grid size-7 shrink-0 place-items-center rounded-[6px] border border-[var(--tr-line2)] text-[var(--tr-mut)]">
+            <Search className="size-3.5" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1 truncate whitespace-nowrap text-[13.5px] text-[var(--tr-fg)]">
+            See all results for <span className="font-semibold">“{query}”</span>
+            {language ? <span className="text-[var(--tr-mut)]"> in {language}</span> : null}
+          </span>
+          <span className="tr-kbd" aria-hidden="true">Enter</span>
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function SearchBox({
   committed,
   language,
@@ -1429,21 +1614,17 @@ function SearchBox({
   }
 
   const suggest = useSuggestions(text, language)
-  const q = text.trim()
+  const query = text.trim()
   const show = open && suggest.active
-  const items = suggest.items.slice(0, 6)
-  const rows = items.map(r => toRow(r, 0))
-  // Options: the repositories, then "search all". The footer is always last.
-  const count = rows.length + 1
+  const rows = suggest.items.slice(0, 6).map(repo => toRow(repo, 0))
   const footerIndex = rows.length
-  const optionId = (i: number) => `${listId}-o${i}`
+  const optionId = (index: number) => `${listId}-o${index}`
 
   const commit = () => {
-    if (q.length >= 2) {
-      onCommit(q)
-      setOpen(false)
-      setActive(-1)
-    }
+    if (query.length < 2) return
+    onCommit(query)
+    setOpen(false)
+    setActive(-1)
   }
   const pick = (fullName: string) => {
     setOpen(false)
@@ -1457,27 +1638,30 @@ function SearchBox({
     if (committed) onCommit("")
     inputRef.current?.focus()
   }
-
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       if (!suggest.active) return
-      e.preventDefault()
+      event.preventDefault()
       if (!open) {
         setOpen(true)
         return
       }
-      setActive(a => (e.key === "ArrowDown" ? (a + 1) % count : a <= 0 ? count - 1 : a - 1))
-    } else if (e.key === "Enter") {
-      e.preventDefault()
+      setActive(current => (event.key === "ArrowDown" ? (current + 1) % (rows.length + 1) : current <= 0 ? rows.length : current - 1))
+      return
+    }
+    if (event.key === "Enter") {
+      event.preventDefault()
       if (show && active >= 0 && active < rows.length) pick(rows[active].fullName)
       else commit()
-    } else if (e.key === "Escape") {
+      return
+    }
+    if (event.key === "Escape") {
       if (open) {
-        e.preventDefault()
+        event.preventDefault()
         setOpen(false)
         setActive(-1)
       } else if (text) {
-        e.preventDefault()
+        event.preventDefault()
         clear()
       }
     }
@@ -1486,126 +1670,42 @@ function SearchBox({
   return (
     <div
       className="relative w-full max-w-2xl"
-      onBlur={e => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false)
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false)
       }}
     >
-      <div className="tr-search">
-        {suggest.loading ? <Spinner size={18} className="text-[var(--tr-ac)]" /> : <Search className="size-[18px] shrink-0 text-[var(--tr-dim)]" aria-hidden="true" />}
-        <input
-          ref={inputRef}
-          id={SEARCH_INPUT_ID}
-          type="search"
-          role="combobox"
-          aria-expanded={show}
-          aria-controls={listId}
-          aria-autocomplete="list"
-          aria-activedescendant={show && active >= 0 ? optionId(active) : undefined}
-          aria-label="Search GitHub repositories"
-          placeholder="Search GitHub repositories"
-          autoComplete="off"
-          autoCorrect="off"
-          spellCheck={false}
-          enterKeyHint="search"
-          maxLength={100}
-          value={text}
-          onChange={e => {
-            setText(e.target.value)
-            setOpen(true)
-            setActive(-1)
-          }}
-          onFocus={() => setOpen(true)}
-          onKeyDown={onKeyDown}
-        />
-        {text ? (
-          <button type="button" onClick={clear} aria-label="Clear search" className="tr-btn tr-btn--ghost tr-btn--icon tr-btn--sm -mr-1">
-            <X aria-hidden="true" />
-          </button>
-        ) : (
-          <span className="tr-kbd" aria-hidden="true">
-            /
-          </span>
-        )}
-      </div>
-
-      <div className="sr-only" role="status" aria-live="polite">
-        {show && !suggest.loading ? (suggest.error ? "Search failed." : items.length === 0 ? "No matches." : `${items.length} suggestions. Use the arrow keys to move through them.`) : ""}
-      </div>
-
+      <SearchBoxField
+        inputRef={inputRef}
+        text={text}
+        loading={suggest.loading}
+        expanded={show}
+        listId={listId}
+        activeDescendant={show && active >= 0 ? optionId(active) : undefined}
+        onTextChange={value => {
+          setText(value)
+          setOpen(true)
+          setActive(-1)
+        }}
+        onFocus={() => setOpen(true)}
+        onKeyDown={onKeyDown}
+        onClear={clear}
+      />
+      <SearchBoxAnnouncement show={show} loading={suggest.loading} error={suggest.error} count={rows.length} />
       {show ? (
-        <div className="tr-pop tr-root" onMouseDown={e => e.preventDefault()}>
-          <div id={listId} role="listbox" aria-label="Matching repositories">
-            {rows.map((row, i) => (
-              <button
-                key={row.key}
-                id={optionId(i)}
-                type="button"
-                role="option"
-                tabIndex={-1}
-                aria-selected={active === i}
-                className="tr-sug"
-                onMouseMove={() => active !== i && setActive(i)}
-                onClick={() => pick(row.fullName)}
-              >
-                <Avatar src={row.avatar} name={row.owner} size={28} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px] text-[var(--tr-mut)]">
-                    <Highlight text={row.owner} query={q} />
-                    <span className="text-[var(--tr-dim)]">/</span>
-                    <span className="text-[var(--tr-fg)]">
-                      <Highlight text={row.name} query={q} />
-                    </span>
-                  </span>
-                  {row.description ? <span className="block truncate text-[12.5px] text-[var(--tr-dim)]">{row.description}</span> : null}
-                </span>
-                <span className="hidden shrink-0 items-center gap-3 sm:flex">
-                  {row.language ? <LangLogo name={row.language} size={16} /> : null}
-                  <span className="tr-num inline-flex items-center gap-1 text-[12.5px] text-[var(--tr-mut)]">
-                    <Star className="size-3 fill-[var(--tr-amber)] text-[var(--tr-amber)]" aria-hidden="true" />
-                    {compact(row.stars)}
-                  </span>
-                </span>
-              </button>
-            ))}
-
-            {suggest.loading && rows.length === 0 ? (
-              <div className="flex items-center gap-3 px-4 py-4 text-[13px] text-[var(--tr-mut)]" role="presentation">
-                <Spinner size={14} /> Searching GitHub
-              </div>
-            ) : null}
-            {!suggest.loading && !suggest.error && rows.length === 0 ? <div className="px-4 py-4 text-[13px] text-[var(--tr-mut)]">No repositories match “{q}”.</div> : null}
-            {suggest.error ? (
-              <div role="alert" className="flex items-center justify-between gap-3 px-4 py-3 text-[13px] text-[var(--tr-rose)]">
-                <span className="min-w-0">{suggest.error}</span>
-                <button type="button" className="tr-btn tr-btn--sm shrink-0" onClick={suggest.retry}>
-                  Retry
-                </button>
-              </div>
-            ) : null}
-
-            <button
-              id={optionId(footerIndex)}
-              type="button"
-              role="option"
-              tabIndex={-1}
-              aria-selected={active === footerIndex}
-              className="tr-sug whitespace-nowrap bg-[var(--tr-wash)]"
-              onMouseMove={() => active !== footerIndex && setActive(footerIndex)}
-              onClick={commit}
-            >
-              <span className="grid size-7 shrink-0 place-items-center rounded-[6px] border border-[var(--tr-line2)] text-[var(--tr-mut)]">
-                <Search className="size-3.5" aria-hidden="true" />
-              </span>
-              <span className="min-w-0 flex-1 truncate whitespace-nowrap text-[13.5px] text-[var(--tr-fg)]">
-                See all results for <span className="font-semibold">“{q}”</span>
-                {language ? <span className="text-[var(--tr-mut)]"> in {language}</span> : null}
-              </span>
-              <span className="tr-kbd" aria-hidden="true">
-                Enter
-              </span>
-            </button>
-          </div>
-        </div>
+        <SearchSuggestionMenu
+          listId={listId}
+          rows={rows}
+          query={query}
+          language={language}
+          active={active}
+          footerIndex={footerIndex}
+          loading={suggest.loading}
+          error={suggest.error}
+          onRetry={suggest.retry}
+          onPick={pick}
+          onCommit={commit}
+          onActivate={setActive}
+        />
       ) : null}
     </div>
   )
@@ -1639,6 +1739,57 @@ function FilterGroup({ title, value, changed, children }: { title: string; value
   )
 }
 
+function LanguagePickerOptions({
+  value,
+  list,
+  pinned,
+  custom,
+  selectedVisible,
+  disabled,
+  onChange,
+}: {
+  value: string
+  list: readonly string[]
+  pinned: string
+  custom: string
+  selectedVisible: boolean
+  disabled?: boolean
+  onChange: (language: string) => void
+}) {
+  const tab = (checked: boolean, first = false) => (checked || (first && !selectedVisible) ? 0 : -1)
+
+  return (
+    <>
+      <button type="button" role="radio" aria-checked={value === ""} tabIndex={tab(value === "", true)} data-roving="" disabled={disabled} className="tr-pick col-span-2" onClick={() => onChange("")}>
+        <span className="grid size-4 place-items-center text-[var(--tr-mut)]" aria-hidden="true"><Code2 className="size-3.5" /></span>
+        Any language
+        {value === "" ? <Check className="ml-auto size-3.5 text-[var(--tr-ac)]" aria-hidden="true" /> : null}
+      </button>
+      {pinned ? (
+        <button type="button" role="radio" aria-checked tabIndex={0} data-roving="" disabled={disabled} className="tr-pick col-span-2" onClick={() => onChange(pinned)}>
+          <LangLogo name={pinned} size={16} />
+          <span className="truncate">{pinned}</span>
+          <Check className="ml-auto size-3.5 text-[var(--tr-ac)]" aria-hidden="true" />
+        </button>
+      ) : null}
+      {list.map(name => (
+        <button key={name} type="button" role="radio" aria-checked={value === name} tabIndex={tab(value === name)} data-roving="" disabled={disabled} className="tr-pick" onClick={() => onChange(name)}>
+          <LangLogo name={name} size={16} />
+          <span className="truncate">{name}</span>
+          {value === name ? <Check className="ml-auto size-3.5 shrink-0 text-[var(--tr-ac)]" aria-hidden="true" /> : null}
+        </button>
+      ))}
+      {custom ? (
+        <button type="button" role="radio" aria-checked={value === custom} tabIndex={tab(value === custom)} data-roving="" disabled={disabled} className="tr-pick col-span-2" onClick={() => onChange(custom)}>
+          <LangLogo name={custom} size={16} />
+          <span className="truncate">Use “{custom}”</span>
+        </button>
+      ) : null}
+      {list.length === 0 && !custom ? <p className="col-span-2 px-2 py-3 text-[12.5px] leading-relaxed text-[var(--tr-dim)]">No language matches. A name can use letters, numbers and # + . -</p> : null}
+    </>
+  )
+}
+
 function LanguagePicker({ value, onChange, disabled }: { value: string; onChange: (language: string) => void; disabled?: boolean }) {
   const [text, setText] = useState("")
   const t = text.trim().toLowerCase()
@@ -1648,7 +1799,6 @@ function LanguagePicker({ value, onChange, disabled }: { value: string; onChange
   const custom = typed && LANGUAGE_PATTERN.test(typed) && !LANGUAGES.some(l => l.toLowerCase() === typed.toLowerCase()) ? typed : ""
   const pinned = value && !(LANGUAGES as readonly string[]).includes(value) && value !== custom ? value : ""
   const selectedVisible = value === "" || list.some(l => l === value) || value === custom || value === pinned
-  const tab = (checked: boolean, first = false) => (checked || (first && !selectedVisible) ? 0 : -1)
 
   return (
     <div className={cx(disabled && "opacity-50")}>
@@ -1657,34 +1807,15 @@ function LanguagePicker({ value, onChange, disabled }: { value: string; onChange
         <input type="text" className="tr-input" placeholder="Find a language" aria-label="Find a language" value={text} onChange={e => setText(e.target.value)} maxLength={30} autoComplete="off" spellCheck={false} disabled={disabled} />
       </div>
       <div role="radiogroup" aria-label="Language" onKeyDown={rovingKeyDown} className="tr-scroll mt-2 grid max-h-[252px] grid-cols-2 gap-1 overflow-y-auto rounded-[6px] border border-[var(--tr-line)] bg-[var(--tr-bg)]/60 p-1">
-        <button type="button" role="radio" aria-checked={value === ""} tabIndex={tab(value === "", true)} data-roving="" disabled={disabled} className="tr-pick col-span-2" onClick={() => onChange("")}>
-          <span className="grid size-4 place-items-center text-[var(--tr-mut)]" aria-hidden="true">
-            <Code2 className="size-3.5" />
-          </span>
-          Any language
-          {value === "" ? <Check className="ml-auto size-3.5 text-[var(--tr-ac)]" aria-hidden="true" /> : null}
-        </button>
-        {pinned ? (
-          <button type="button" role="radio" aria-checked tabIndex={0} data-roving="" disabled={disabled} className="tr-pick col-span-2" onClick={() => onChange(pinned)}>
-            <LangLogo name={pinned} size={16} />
-            <span className="truncate">{pinned}</span>
-            <Check className="ml-auto size-3.5 text-[var(--tr-ac)]" aria-hidden="true" />
-          </button>
-        ) : null}
-        {list.map(name => (
-          <button key={name} type="button" role="radio" aria-checked={value === name} tabIndex={tab(value === name)} data-roving="" disabled={disabled} className="tr-pick" onClick={() => onChange(name)}>
-            <LangLogo name={name} size={16} />
-            <span className="truncate">{name}</span>
-            {value === name ? <Check className="ml-auto size-3.5 shrink-0 text-[var(--tr-ac)]" aria-hidden="true" /> : null}
-          </button>
-        ))}
-        {custom ? (
-          <button type="button" role="radio" aria-checked={value === custom} tabIndex={tab(value === custom)} data-roving="" disabled={disabled} className="tr-pick col-span-2" onClick={() => onChange(custom)}>
-            <LangLogo name={custom} size={16} />
-            <span className="truncate">Use “{custom}”</span>
-          </button>
-        ) : null}
-        {list.length === 0 && !custom ? <p className="col-span-2 px-2 py-3 text-[12.5px] leading-relaxed text-[var(--tr-dim)]">No language matches. A name can use letters, numbers and # + . -</p> : null}
+        <LanguagePickerOptions
+          value={value}
+          list={list}
+          pinned={pinned}
+          custom={custom}
+          selectedVisible={selectedVisible}
+          disabled={disabled}
+          onChange={onChange}
+        />
       </div>
     </div>
   )
@@ -2020,6 +2151,31 @@ const LEADER_ROW = 34
 const STACK_AT = 520 // px of chart width, the same number as the @container rule in the CSS
 const STACK_ROW = 58
 
+function LeaderTooltip({ row, now }: { row: Row | null; now: number }) {
+  if (!row) return null
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <LangLogo name={row.language} size={16} />
+        <span className="min-w-0 truncate text-[13px] font-semibold text-[var(--tr-fg)]">{row.fullName}</span>
+      </div>
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+        <dt className="text-[var(--tr-dim)]">Stars</dt>
+        <dd className="tr-num text-right text-[var(--tr-fg)]">{grouped(row.stars)}</dd>
+        <dt className="text-[var(--tr-dim)]">Per day</dt>
+        <dd className="tr-num text-right text-[var(--tr-fg)]">{row.pace === null ? "n/a" : `+${formatPace(row.pace)}`}</dd>
+        <dt className="text-[var(--tr-dim)]">Forks</dt>
+        <dd className="tr-num text-right text-[var(--tr-fg)]">{grouped(row.forks)}</dd>
+        <dt className="text-[var(--tr-dim)]">Age</dt>
+        <dd className="tr-num text-right text-[var(--tr-fg)]">{row.createdAt ? `${formatAge(row.ageDays)}, ${formatDate(Date.parse(row.createdAt))}` : "unknown"}</dd>
+        <dt className="text-[var(--tr-dim)]">Updated</dt>
+        <dd className="tr-num text-right text-[var(--tr-fg)]">{timeAgo(row.pushedAt, now)}</dd>
+      </dl>
+      <div className="mt-2 border-t border-[var(--tr-line)] pt-2 text-[12px] text-[var(--tr-dim)]">Click to open details</div>
+    </>
+  )
+}
+
 function Leaders({ m, rows, hotKey, onHot, onOpen, now }: { m: (typeof METRICS)[number]; rows: Row[]; hotKey: string | null; onHot: (key: string | null) => void; onOpen: (key: string) => void; now: number }) {
   const metric = m.value
   const reduce = useReducedMotion()
@@ -2139,27 +2295,7 @@ function Leaders({ m, rows, hotKey, onHot, onOpen, now }: { m: (typeof METRICS)[
         </div>
 
         <div className="tr-tip" data-off={tipRow ? undefined : ""} style={{ left: 0, top: 0, transform: `translate(${tipLeft}px, ${tipTop}px)` }} aria-hidden="true">
-          {tipRow ? (
-            <>
-              <div className="flex items-center gap-2">
-                <LangLogo name={tipRow.row.language} size={16} />
-                <span className="min-w-0 truncate text-[13px] font-semibold text-[var(--tr-fg)]">{tipRow.row.fullName}</span>
-              </div>
-              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-                <dt className="text-[var(--tr-dim)]">Stars</dt>
-                <dd className="tr-num text-right text-[var(--tr-fg)]">{grouped(tipRow.row.stars)}</dd>
-                <dt className="text-[var(--tr-dim)]">Per day</dt>
-                <dd className="tr-num text-right text-[var(--tr-fg)]">{tipRow.row.pace === null ? "n/a" : `+${formatPace(tipRow.row.pace)}`}</dd>
-                <dt className="text-[var(--tr-dim)]">Forks</dt>
-                <dd className="tr-num text-right text-[var(--tr-fg)]">{grouped(tipRow.row.forks)}</dd>
-                <dt className="text-[var(--tr-dim)]">Age</dt>
-                <dd className="tr-num text-right text-[var(--tr-fg)]">{tipRow.row.createdAt ? `${formatAge(tipRow.row.ageDays)}, ${formatDate(Date.parse(tipRow.row.createdAt))}` : "unknown"}</dd>
-                <dt className="text-[var(--tr-dim)]">Updated</dt>
-                <dd className="tr-num text-right text-[var(--tr-fg)]">{timeAgo(tipRow.row.pushedAt, now)}</dd>
-              </dl>
-              <div className="mt-2 border-t border-[var(--tr-line)] pt-2 text-[12px] text-[var(--tr-dim)]">Click to open details</div>
-            </>
-          ) : null}
+<LeaderTooltip row={tipRow?.row ?? null} now={now} />
         </div>
       </div>
       <p className="mt-2 text-[12px] leading-relaxed text-[var(--tr-dim)]">
@@ -2181,49 +2317,186 @@ const TIME_H = 300
 const TM = { t: 14, r: 16, b: 28, l: 48 }
 const TIME_STEPS_COUNT = 60
 
+type GrowthSeries = {
+  row: Row
+  color: string
+  sh: NonNullable<History["starHistory"]>
+  points: StarPoint[]
+}
+type GrowthReading = { s: GrowthSeries; n: number }
+
+function GrowthHistorySvg({
+  width, series, yTicks, xTicks, step, sx, sy, baseY, at, readings, tipX,
+}: {
+  width: number
+  series: GrowthSeries[]
+  yTicks: number[]
+  xTicks: number[]
+  step: number
+  sx: (time: number) => number
+  sy: (stars: number) => number
+  baseY: number
+  at: number | null
+  readings: GrowthReading[]
+  tipX: number
+}) {
+  if (width <= 0 || series.length === 0) return null
+  return (
+    <svg width={width} height={TIME_H} className="tr-chart absolute inset-0" aria-hidden="true">
+      {yTicks.map(v => (
+        <g key={v}>
+          <line className="tr-grid" x1={TM.l} x2={width - TM.r} y1={sy(v)} y2={sy(v)} />
+          <text className="tr-tick" x={TM.l - 8} y={sy(v) + 4} textAnchor="end">{formatTick(v)}</text>
+        </g>
+      ))}
+      {xTicks.map(t => {
+        const x = sx(t)
+        return <text key={t} className="tr-tick" x={x} y={TIME_H - 8} textAnchor={x < TM.l + 18 ? "start" : x > width - TM.r - 18 ? "end" : "middle"}>{timeLabel(t, step)}</text>
+      })}
+      <line className="tr-axis" x1={TM.l} x2={width - TM.r} y1={baseY} y2={baseY} />
+      {series.map(s => {
+        const pts = s.points.map(p => [sx(p.t), sy(p.n)] as const)
+        const solid = s.sh.limited ? pts.slice(0, -1) : pts
+        const faded = at !== null && !readings.some(r => r.s === s)
+        return (
+          <g key={s.row.key} className="tr-wipe" opacity={faded ? 0.35 : 1}>
+            <path d={monotonePath(solid)} fill="none" stroke={s.color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
+            {s.sh.limited ? <line x1={pts[pts.length - 2][0]} y1={pts[pts.length - 2][1]} x2={pts[pts.length - 1][0]} y2={pts[pts.length - 1][1]} stroke={s.color} strokeWidth="2" strokeDasharray="4 5" strokeLinecap="round" /> : null}
+          </g>
+        )
+      })}
+      {at !== null ? (
+        <g>
+          <line x1={tipX} x2={tipX} y1={TM.t} y2={baseY} stroke="rgba(239,239,239,.35)" strokeDasharray="2 3" />
+          {readings.map(r => <circle key={r.s.row.key} cx={tipX} cy={sy(r.n)} r="4.5" fill="var(--tr-bg)" stroke={r.s.color} strokeWidth="2" />)}
+        </g>
+      ) : null}
+    </svg>
+  )
+}
+
+function GrowthHistoryEmptyState({ pending }: { pending: boolean }) {
+  return (
+    <div className="absolute inset-0 grid place-items-center text-center">
+      {pending ? (
+        <div className="flex flex-col items-center gap-3 px-6">
+          <Spinner size={20} className="text-[var(--tr-ac)]" />
+          <p className="max-w-sm text-[13px] leading-relaxed text-[var(--tr-mut)]">Reading the star history of the five most-starred repositories. Large ones take a few seconds each.</p>
+        </div>
+      ) : (
+        <p className="max-w-sm px-6 text-[13px] leading-relaxed text-[var(--tr-mut)]">GitHub wouldn’t return star dates for these repositories just now. Try again in a moment, or open one for its own history.</p>
+      )}
+    </div>
+  )
+}
+
+function GrowthHistoryTooltip({ at, readings, spanDays, tipLeft, height }: {
+  at: number | null
+  readings: GrowthReading[]
+  spanDays: number
+  tipLeft: number
+  height: number
+}) {
+  const visible = at !== null && readings.length > 0
+  return (
+    <div className="tr-tip" data-off={visible ? undefined : ""} style={{ left: 0, top: 0, transform: `translate(${tipLeft}px, ${clamp(TM.t + 6, 4, height - 40 - readings.length * 22)}px)` }} aria-hidden="true">
+      {visible ? (
+        <>
+          <div className="text-[12.5px] font-semibold text-[var(--tr-fg)]">{formatMoment(at, spanDays)}</div>
+          <ul className="mt-1.5 space-y-1">
+            {readings.map(r => (
+              <li key={r.s.row.key} className="flex items-center gap-2">
+                <i aria-hidden="true" className="size-2 shrink-0 rounded-[2px]" style={{ background: r.s.color }} />
+                <span className="min-w-0 flex-1 truncate text-[var(--tr-mut)]">{r.s.row.name}</span>
+                <span className="tr-num text-[var(--tr-fg)]">{grouped(r.n)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
+function GrowthHistoryLegend({ top, parts, series, onOpen }: {
+  top: Row[]
+  parts: { data: History | null; loading: boolean; error: FeedError | null }[]
+  series: GrowthSeries[]
+  onOpen: (key: string) => void
+}) {
+  return (
+    <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2" aria-label="Repositories in the chart">
+      {top.map((row, index) => {
+        const part = parts[index]
+        const ok = series.some(s => s.row === row)
+        return (
+          <li key={row.key} className="min-w-0">
+            <button type="button" className="tr-f flex max-w-full items-center gap-2 rounded text-left text-[12.5px] text-[var(--tr-mut)] hover:text-[var(--tr-fg)]" onClick={() => onOpen(row.key)} title={`Open details for ${row.fullName}`}>
+              <i aria-hidden="true" className="size-2.5 shrink-0 rounded-[3px]" style={{ background: SERIES_COLORS[index] }} />
+              <span className="min-w-0 truncate">{row.fullName}</span>
+              <span className="tr-num shrink-0 text-[var(--tr-dim)]">{compact(row.stars)}</span>
+              {part?.loading ? <Spinner size={12} /> : !ok ? <span className="shrink-0 text-[var(--tr-dim)]">no dates</span> : null}
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function searchPartSettled(part: { data: History | null; error: FeedError | null }) {
+  return part.data !== null || part.error !== null
+}
+
+function useGrowthHistory(top: Row[]) {
+  const h0 = useRepoPart<History>(historyCache, "history", top[0]?.fullName ?? "", top.length > 0)
+  const h1 = useRepoPart<History>(historyCache, "history", top[1]?.fullName ?? "", top.length > 1)
+  const h2 = useRepoPart<History>(historyCache, "history", top[2]?.fullName ?? "", top.length > 2 && searchPartSettled(h0))
+  const h3 = useRepoPart<History>(historyCache, "history", top[3]?.fullName ?? "", top.length > 3 && searchPartSettled(h1))
+  const h4 = useRepoPart<History>(historyCache, "history", top[4]?.fullName ?? "", top.length > 4 && searchPartSettled(h2))
+  const parts = [h0, h1, h2, h3, h4].slice(0, top.length)
+  const series: GrowthSeries[] = top.flatMap((row, index) => {
+    const history = parts[index]?.data?.starHistory
+    return history && history.points.length >= 2 ? [{ row, color: SERIES_COLORS[index], sh: history, points: history.points }] : []
+  })
+  return { parts, series, pending: parts.some(part => part.loading) }
+}
+
+function buildGrowthChartModel(series: GrowthSeries[], now: number, width: number, cursor: number | null) {
+  const pw = Math.max(0, width - TM.l - TM.r)
+  const ph = TIME_H - TM.t - TM.b
+  const t0 = series.length ? Math.min(...series.map(item => item.points[0].t)) : now
+  const t1 = Math.max(now, ...series.map(item => item.points[item.points.length - 1].t))
+  const yTicks = niceTicks(Math.max(0, ...series.map(item => item.points[item.points.length - 1].n)), 4)
+  const yMax = yTicks[yTicks.length - 1] || 1
+  const sx = (time: number) => TM.l + (t1 === t0 ? 0 : ((time - t0) / (t1 - t0)) * pw)
+  const sy = (stars: number) => TM.t + ph - (stars / yMax) * ph
+  const baseY = TM.t + ph
+  const { ticks: xTicks, step } = timeTicks(t0, t1, Math.max(2, Math.floor(pw / 84)))
+  const at = cursor === null ? null : t0 + ((t1 - t0) * cursor) / TIME_STEPS_COUNT
+  const spanDays = (t1 - t0) / DAY_MS
+  const readings: GrowthReading[] = at === null
+    ? []
+    : series
+        .filter(item => at >= item.points[0].t)
+        .map(item => ({ s: item, n: starsAt(item.points, at) }))
+        .sort((a, b) => b.n - a.n)
+  const tipX = at === null ? 0 : sx(at)
+  const tipLeft = tipX > width - 270 ? tipX - 252 : tipX + 14
+  const valueText = at === null
+    ? `Star history of ${series.length} repositories`
+    : `${formatMoment(at, spanDays)}: ${readings.map(item => `${item.s.row.fullName} ${grouped(item.n)} stars`).join(", ")}`
+  const anyLimited = series.some(item => item.sh.limited)
+  return { pw, ph, t0, t1, yTicks, yMax, sx, sy, baseY, xTicks, step, at, spanDays, readings, tipX, tipLeft, valueText, anyLimited }
+}
+
 function GrowthOverTime({ rows, now, onOpen }: { rows: Row[]; now: number; onOpen: (key: string) => void }) {
   const top = useMemo(() => [...rows].sort((a, b) => b.stars - a.stars).slice(0, 5), [rows])
   const [ref, width] = useWidth<HTMLDivElement>()
-  // Five fixed hook calls; each starts when the one two places before it has finished, so two requests run at a time.
-  const h0 = useRepoPart<History>(historyCache, "history", top[0]?.fullName ?? "", top.length > 0)
-  const h1 = useRepoPart<History>(historyCache, "history", top[1]?.fullName ?? "", top.length > 1)
-  const settled = (h: { data: History | null; error: FeedError | null }) => h.data !== null || h.error !== null
-  const h2 = useRepoPart<History>(historyCache, "history", top[2]?.fullName ?? "", top.length > 2 && settled(h0))
-  const h3 = useRepoPart<History>(historyCache, "history", top[3]?.fullName ?? "", top.length > 3 && settled(h1))
-  const h4 = useRepoPart<History>(historyCache, "history", top[4]?.fullName ?? "", top.length > 4 && settled(h2))
-  const parts = [h0, h1, h2, h3, h4].slice(0, top.length)
-
-  const series = top.flatMap((row, i) => {
-    const sh = parts[i]?.data?.starHistory
-    return sh && sh.points.length >= 2 ? [{ row, color: SERIES_COLORS[i], sh, points: sh.points }] : []
-  })
-  const pending = parts.some(p => p.loading)
-
-  const pw = Math.max(0, width - TM.l - TM.r)
-  const ph = TIME_H - TM.t - TM.b
-  const t0 = series.length ? Math.min(...series.map(s => s.points[0].t)) : now
-  const t1 = Math.max(now, ...series.map(s => s.points[s.points.length - 1].t))
-  const yTicks = useMemo(() => niceTicks(Math.max(0, ...series.map(s => s.points[s.points.length - 1].n)), 4), [series])
-  const yMax = yTicks[yTicks.length - 1] || 1
-  const sx = (t: number) => TM.l + (t1 === t0 ? 0 : ((t - t0) / (t1 - t0)) * pw)
-  const sy = (n: number) => TM.t + ph - (n / yMax) * ph
-  const baseY = TM.t + ph
-  const { ticks: xTicks, step } = useMemo(() => timeTicks(t0, t1, Math.max(2, Math.floor(pw / 84))), [t0, t1, pw])
-  const [cursor, cursorProps] = useChartCursor(TIME_STEPS_COUNT + 1, x => Math.round(((x - TM.l) / Math.max(1, pw)) * TIME_STEPS_COUNT))
-  const at = cursor === null ? null : t0 + ((t1 - t0) * cursor) / TIME_STEPS_COUNT
-  const spanDays = (t1 - t0) / DAY_MS
-
-  const readings =
-    at === null
-      ? []
-      : series
-          .filter(s => at >= s.points[0].t)
-          .map(s => ({ s, n: starsAt(s.points, at) }))
-          .sort((a, b) => b.n - a.n)
-  const tipX = at === null ? 0 : sx(at)
-  const tipLeft = tipX > width - 270 ? tipX - 252 : tipX + 14
-  const valueText = at === null ? `Star history of ${series.length} repositories` : `${formatMoment(at, spanDays)}: ${readings.map(r => `${r.s.row.fullName} ${grouped(r.n)} stars`).join(", ")}`
-  const anyLimited = series.some(s => s.sh.limited)
+  const { parts, series, pending } = useGrowthHistory(top)
+  const plotWidth = Math.max(0, width - TM.l - TM.r)
+  const [cursor, cursorProps] = useChartCursor(TIME_STEPS_COUNT + 1, x => Math.round(((x - TM.l) / Math.max(1, plotWidth)) * TIME_STEPS_COUNT))
+  const model = buildGrowthChartModel(series, now, width, cursor)
 
   return (
     <div>
@@ -2232,100 +2505,22 @@ function GrowthOverTime({ rows, now, onOpen }: { rows: Row[]; now: number; onOpe
         className="tr-scrub relative select-none"
         style={{ height: TIME_H }}
         aria-label="Star history of the five most-starred repositories. Use the arrow keys to move through time."
-        aria-valuetext={valueText}
+        aria-valuetext={model.valueText}
         {...cursorProps}
       >
-        {width > 0 && series.length > 0 ? (
-          <svg width={width} height={TIME_H} className="tr-chart absolute inset-0" aria-hidden="true">
-            {yTicks.map(v => (
-              <g key={v}>
-                <line className="tr-grid" x1={TM.l} x2={width - TM.r} y1={sy(v)} y2={sy(v)} />
-                <text className="tr-tick" x={TM.l - 8} y={sy(v) + 4} textAnchor="end">{formatTick(v)}</text>
-              </g>
-            ))}
-            {xTicks.map(t => {
-              const x = sx(t)
-              return (
-                <text key={t} className="tr-tick" x={x} y={TIME_H - 8} textAnchor={x < TM.l + 18 ? "start" : x > width - TM.r - 18 ? "end" : "middle"}>
-                  {timeLabel(t, step)}
-                </text>
-              )
-            })}
-            <line className="tr-axis" x1={TM.l} x2={width - TM.r} y1={baseY} y2={baseY} />
-            {series.map(s => {
-              const pts = s.points.map(p => [sx(p.t), sy(p.n)] as const)
-              const solid = s.sh.limited ? pts.slice(0, -1) : pts
-              const faded = at !== null && !readings.some(r => r.s === s)
-              return (
-                <g key={s.row.key} className="tr-wipe" opacity={faded ? 0.35 : 1}>
-                  <path d={monotonePath(solid)} fill="none" stroke={s.color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
-                  {s.sh.limited ? <line x1={pts[pts.length - 2][0]} y1={pts[pts.length - 2][1]} x2={pts[pts.length - 1][0]} y2={pts[pts.length - 1][1]} stroke={s.color} strokeWidth="2" strokeDasharray="4 5" strokeLinecap="round" /> : null}
-                </g>
-              )
-            })}
-            {at !== null ? (
-              <g>
-                <line x1={tipX} x2={tipX} y1={TM.t} y2={baseY} stroke="rgba(239,239,239,.35)" strokeDasharray="2 3" />
-                {readings.map(r => (
-                  <circle key={r.s.row.key} cx={tipX} cy={sy(r.n)} r="4.5" fill="var(--tr-bg)" stroke={r.s.color} strokeWidth="2" />
-                ))}
-              </g>
-            ) : null}
-          </svg>
-        ) : null}
-        {series.length === 0 ? (
-          <div className="absolute inset-0 grid place-items-center text-center">
-            {pending ? (
-              <div className="flex flex-col items-center gap-3 px-6">
-                <Spinner size={20} className="text-[var(--tr-ac)]" />
-                <p className="max-w-sm text-[13px] leading-relaxed text-[var(--tr-mut)]">Reading the star history of the five most-starred repositories. Large ones take a few seconds each.</p>
-              </div>
-            ) : (
-              <p className="max-w-sm px-6 text-[13px] leading-relaxed text-[var(--tr-mut)]">GitHub wouldn’t return star dates for these repositories just now. Try again in a moment, or open one for its own history.</p>
-            )}
-          </div>
-        ) : null}
-        <div className="tr-tip" data-off={at !== null && readings.length > 0 ? undefined : ""} style={{ left: 0, top: 0, transform: `translate(${tipLeft}px, ${clamp(TM.t + 6, 4, TIME_H - 40 - readings.length * 22)}px)` }} aria-hidden="true">
-          {at !== null && readings.length > 0 ? (
-            <>
-              <div className="text-[12.5px] font-semibold text-[var(--tr-fg)]">{formatMoment(at, spanDays)}</div>
-              <ul className="mt-1.5 space-y-1">
-                {readings.map(r => (
-                  <li key={r.s.row.key} className="flex items-center gap-2">
-                    <i aria-hidden="true" className="size-2 shrink-0 rounded-[2px]" style={{ background: r.s.color }} />
-                    <span className="min-w-0 flex-1 truncate text-[var(--tr-mut)]">{r.s.row.name}</span>
-                    <span className="tr-num text-[var(--tr-fg)]">{grouped(r.n)}</span>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : null}
-        </div>
+        <GrowthHistorySvg width={width} series={series} yTicks={model.yTicks} xTicks={model.xTicks} step={model.step} sx={model.sx} sy={model.sy} baseY={model.baseY} at={model.at} readings={model.readings} tipX={model.tipX} />
+        {series.length === 0 ? <GrowthHistoryEmptyState pending={pending} /> : null}
+        <GrowthHistoryTooltip at={model.at} readings={model.readings} spanDays={model.spanDays} tipLeft={model.tipLeft} height={TIME_H} />
       </div>
-
-      <ul className="mt-3 flex flex-wrap gap-x-5 gap-y-2" aria-label="Repositories in the chart">
-        {top.map((row, i) => {
-          const part = parts[i]
-          const ok = series.some(s => s.row === row)
-          return (
-            <li key={row.key} className="min-w-0">
-              <button type="button" className="tr-f flex max-w-full items-center gap-2 rounded text-left text-[12.5px] text-[var(--tr-mut)] hover:text-[var(--tr-fg)]" onClick={() => onOpen(row.key)} title={`Open details for ${row.fullName}`}>
-                <i aria-hidden="true" className="size-2.5 shrink-0 rounded-[3px]" style={{ background: SERIES_COLORS[i] }} />
-                <span className="min-w-0 truncate">{row.fullName}</span>
-                <span className="tr-num shrink-0 text-[var(--tr-dim)]">{compact(row.stars)}</span>
-                {part?.loading ? <Spinner size={12} /> : !ok ? <span className="shrink-0 text-[var(--tr-dim)]">no dates</span> : null}
-              </button>
-            </li>
-          )
-        })}
-      </ul>
+      <GrowthHistoryLegend top={top} parts={parts} series={series} onOpen={onOpen} />
       <p className="mt-2 text-[12px] leading-relaxed text-[var(--tr-dim)]">
         Each line is one repository’s stars over time, from the dates GitHub keeps for every star.
-        {anyLimited ? " A dashed end is a straight line to today’s total, because GitHub would not serve the newest stars." : ""} Large repositories are sampled.
+        {model.anyLimited ? " A dashed end is a straight line to today’s total, because GitHub would not serve the newest stars." : ""} Large repositories are sampled.
       </p>
     </div>
   )
 }
+
 
 // One panel for every chart: the three leader charts need no request; the growth chart reads GitHub, so it waits until it is chosen.
 type ChartView = Metric | "time"
@@ -2532,15 +2727,15 @@ function timeTicks(t0: number, t1: number, max: number): { ticks: number[]; step
 
 function timeLabel(t: number, step: number): string {
   const d = new Date(t)
-  if (step < DAY_MS) return d.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false })
-  if (step < 30 * DAY_MS) return d.toLocaleDateString("en", { day: "numeric", month: "short" })
-  if (step < 365 * DAY_MS) return `${d.toLocaleDateString("en", { month: "short" })} ’${String(d.getFullYear()).slice(2)}`
-  return String(d.getFullYear())
+  if (step < DAY_MS) return d.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" })
+  if (step < 30 * DAY_MS) return d.toLocaleDateString("en", { day: "numeric", month: "short", timeZone: "UTC" })
+  if (step < 365 * DAY_MS) return `${d.toLocaleDateString("en", { month: "short", timeZone: "UTC" })} ’${String(d.getUTCFullYear()).slice(2)}`
+  return String(d.getUTCFullYear())
 }
 
 // A date for a tooltip. Under three days the hour is shown too, because the points are then hours apart.
 const formatMoment = (t: number, spanDays: number) =>
-  spanDays < 3 ? new Date(t).toLocaleString("en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }) : formatDate(t)
+  spanDays < 3 ? new Date(t).toLocaleString("en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }) : formatDate(t)
 
 // A smooth line through the points that never overshoots between them (monotone cubic), so a flat stretch stays flat.
 function monotonePath(pts: ReadonlyArray<readonly [number, number]>): string {
@@ -2699,121 +2894,69 @@ const CHART_H = 248
 const CM = { t: 12, r: 14, b: 28, l: 46 }
 
 // ─── Star history ───────────────────────────────────────────────────────────
-function StarHistoryChart({ history, createdAt, now }: { history: NonNullable<History["starHistory"]>; createdAt: string; now: number }) {
-  const [mode, setMode] = useState<"total" | "rate">("total")
-  const [ref, width] = useWidth<HTMLDivElement>()
-  const [viewRef, seen] = useInView<HTMLDivElement>()
-  const { points, exact, limited } = history
-  const segs = useMemo(() => segmentsOf(points, limited), [points, limited])
-
-  const t0 = points[0]?.t ?? now
-  const t1 = points[points.length - 1]?.t ?? now
-  const spanDays = (t1 - t0) / DAY_MS
-  const total = points[points.length - 1]?.n ?? 0
-  const pw = Math.max(0, width - CM.l - CM.r)
-  const ph = CHART_H - CM.t - CM.b
-  const yTicks = niceTicks(mode === "total" ? total : Math.max(...segs.map(s => s.rate), 0), mode === "total" ? 5 : 4)
-  const yMax = yTicks[yTicks.length - 1] || 1
-  const sx = (t: number) => CM.l + (t1 === t0 ? 0 : ((t - t0) / (t1 - t0)) * pw)
-  const sy = (v: number) => CM.t + ph - (v / yMax) * ph
-  const count = mode === "total" ? points.length : segs.length
-
-  const indexAt = (x: number) => {
-    if (mode === "total") {
-      let best = 0
-      let bestD = Infinity
-      points.forEach((p, i) => {
-        const d = Math.abs(sx(p.t) - x)
-        if (d < bestD) {
-          bestD = d
-          best = i
-        }
-      })
-      return best
-    }
-    const i = segs.findIndex(s => x <= sx(s.to.t))
-    return i === -1 ? segs.length - 1 : i
-  }
-  const [cursor, cursorProps] = useChartCursor(count, indexAt)
-
-  // Figures above the chart.
-  const created = Date.parse(createdAt)
-  const ageDays = Number.isFinite(created) ? Math.max(1, (now - created) / DAY_MS) : Math.max(1, spanDays)
-  const average = total / ageDays
-  const gain30 = limited ? null : total - starsAt(points, now - 30 * DAY_MS)
-  const best = segs.reduce<Segment | null>((b, s) => (!s.estimated && s.gained > 0 && (b === null || s.rate > b.rate) ? s : b), null)
-  const rangeText = (s: Segment) => (s.days < 1.5 ? formatMoment(s.from.t, spanDays) : `${formatDate(s.from.t, false)} to ${formatDate(s.to.t, false)}`)
-
-  let tip: Tip | null = null
-  let valueText = ""
-  if (cursor !== null) {
-    if (mode === "total") {
-      const p = points[cursor]
-      const prev = points[cursor - 1]
-      const seg = segs[cursor - 1]
-      tip = {
-        x: sx(p.t),
-        y: sy(p.n),
-        title: formatMoment(p.t, spanDays),
-        rows: [
-          ["Stars", grouped(p.n)],
-          ...(seg ? ([["Gained", `+${grouped(seg.gained)}`], ["Pace", `+${formatPace(seg.rate)}/day`]] as Array<[string, string]>) : []),
-        ],
-        note: seg ? `Since ${formatMoment(prev.t, spanDays)}${seg.estimated ? ". A straight line: GitHub would not date the newest stars." : ""}` : cursor === 0 ? (p.n === 0 ? "The repository was created." : "The first star.") : undefined,
-      }
-      valueText = `${formatMoment(p.t, spanDays)}: ${grouped(p.n)} ${p.n === 1 ? "star" : "stars"}${seg ? `, ${formatPace(seg.rate)} a day since the previous point` : ""}`
-    } else {
-      const s = segs[cursor]
-      tip = {
-        x: (sx(s.from.t) + sx(s.to.t)) / 2,
-        y: sy(s.rate),
-        title: rangeText(s),
-        rows: [
-          ["Per day", `+${formatPace(s.rate)}`],
-          ["Gained", `+${grouped(s.gained)}`],
-          ["Stars after", grouped(s.to.n)],
-        ],
-        note: s.estimated ? "A straight line: GitHub would not date the newest stars, so this is an average." : `An average over ${s.days < 1 ? "this hour or so" : `${Math.round(s.days)} day${Math.round(s.days) === 1 ? "" : "s"}`}.`,
-      }
-      valueText = `${rangeText(s)}: ${formatPace(s.rate)} stars a day, ${grouped(s.gained)} gained`
-    }
-  }
-
-  const { ticks: xTicks, step } = useMemo(() => timeTicks(t0, t1, Math.max(2, Math.floor(pw / 84))), [t0, t1, pw])
-  const linePoints = points.map(p => [sx(p.t), sy(p.n)] as const)
-  const solid = limited ? linePoints.slice(0, -1) : linePoints
-  const linePath = monotonePath(solid)
-  const baseY = CM.t + ph
-  const areaPath = solid.length > 0 ? `${linePath}L${solid[solid.length - 1][0]},${baseY}L${solid[0][0]},${baseY}Z` : ""
-
-  if (points.length < 2) {
-    return <p className="rounded-[6px] border border-[var(--tr-line)] bg-[var(--tr-s1)] px-4 py-6 text-center text-[13px] text-[var(--tr-mut)]">Too few dated stars to draw a history.</p>
-  }
-
+function StarHistoryStats({ total, created, t0, average, ageDays, gain30, exact, best, rangeText }: {
+  total: number
+  created: number
+  t0: number
+  average: number
+  ageDays: number
+  gain30: number | null
+  exact: boolean
+  best: Segment | null
+  rangeText: (segment: Segment) => string
+}) {
   return (
-    <div ref={viewRef}>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <ChartStat label="Stars now" value={grouped(total)} detail={`since ${formatDate(Number.isFinite(created) ? created : t0)}`} />
-        <ChartStat label="Average" value={`+${formatPace(average)}/day`} detail={`over ${formatAge(ageDays)}`} />
-        <ChartStat label="Last 30 days" value={gain30 === null ? "n/a" : `${exact ? "" : "about "}+${grouped(Math.max(0, gain30))}`} detail={gain30 === null ? "newest stars not dated" : exact ? "counted" : "from samples"} />
-        <ChartStat label="Fastest stretch" value={best ? `+${formatPace(best.rate)}/day` : "n/a"} detail={best ? rangeText(best) : "no gains found"} />
-      </div>
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <ChartStat label="Stars now" value={grouped(total)} detail={`since ${formatDate(Number.isFinite(created) ? created : t0)}`} />
+      <ChartStat label="Average" value={`+${formatPace(average)}/day`} detail={`over ${formatAge(ageDays)}`} />
+      <ChartStat label="Last 30 days" value={gain30 === null ? "n/a" : `${exact ? "" : "about "}+${grouped(Math.max(0, gain30))}`} detail={gain30 === null ? "newest stars not dated" : exact ? "counted" : "from samples"} />
+      <ChartStat label="Fastest stretch" value={best ? `+${formatPace(best.rate)}/day` : "n/a"} detail={best ? rangeText(best) : "no gains found"} />
+    </div>
+  )
+}
 
+function StarHistoryPlot({
+  chartRef, width, seen, mode, setMode, cursor, cursorProps, valueText, yTicks, xTicks, step,
+  sx, sy, baseY, modeKey, areaPath, linePath, linePoints, segs, limited, tip,
+}: {
+  chartRef: RefObject<HTMLDivElement | null>
+  width: number
+  seen: boolean
+  mode: "total" | "rate"
+  setMode: (mode: "total" | "rate") => void
+  cursor: number | null
+  cursorProps: ReturnType<typeof useChartCursor>[1]
+  valueText: string
+  yTicks: number[]
+  xTicks: number[]
+  step: number
+  sx: (time: number) => number
+  sy: (value: number) => number
+  baseY: number
+  modeKey: string
+  areaPath: string
+  linePath: string
+  linePoints: readonly (readonly [number, number])[]
+  segs: Segment[]
+  limited: boolean
+  tip: Tip | null
+}) {
+  return (
+    <>
       <div className="mb-2 mt-4 flex items-center justify-between gap-3">
         <h3 className="tr-title">Stars over time</h3>
         <Seg label="Star history view" value={mode} onChange={setMode} className="!p-[2px]" options={[{ value: "total", label: "Total" }, { value: "rate", label: "Per day" }]} />
       </div>
-
       <div
-        ref={ref}
+        ref={chartRef}
         className="tr-scrub relative select-none"
         style={{ height: CHART_H }}
         aria-label="Star history. Use the arrow keys to move through it."
-        aria-valuetext={valueText || `${grouped(total)} stars now`}
+        aria-valuetext={valueText}
         {...cursorProps}
       >
         {width > 0 ? (
-          <div key={mode} className={cx("absolute inset-0", seen && mode === "total" && "tr-wipe")} style={{ visibility: seen ? undefined : "hidden" }}>
+          <div key={modeKey} className={cx("absolute inset-0", seen && mode === "total" && "tr-wipe")} style={{ visibility: seen ? undefined : "hidden" }}>
             <svg width={width} height={CHART_H} className="tr-chart" aria-hidden="true">
               {yTicks.map(v => (
                 <g key={v}>
@@ -2823,26 +2966,20 @@ function StarHistoryChart({ history, createdAt, now }: { history: NonNullable<Hi
               ))}
               {xTicks.map(t => {
                 const x = sx(t)
-                return (
-                  <text key={t} className="tr-tick" x={x} y={CHART_H - 8} textAnchor={x < CM.l + 18 ? "start" : x > width - CM.r - 18 ? "end" : "middle"}>
-                    {timeLabel(t, step)}
-                  </text>
-                )
+                return <text key={t} className="tr-tick" x={x} y={CHART_H - 8} textAnchor={x < CM.l + 18 ? "start" : x > width - CM.r - 18 ? "end" : "middle"}>{timeLabel(t, step)}</text>
               })}
               <line className="tr-axis" x1={CM.l} x2={width - CM.r} y1={baseY} y2={baseY} />
               {mode === "total" ? (
                 <>
                   <path d={areaPath} fill="var(--tr-ac)" fillOpacity=".1" />
                   <path d={linePath} fill="none" stroke="var(--tr-ac)" strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" />
-                  {limited ? (
-                    <line x1={linePoints[linePoints.length - 2][0]} y1={linePoints[linePoints.length - 2][1]} x2={linePoints[linePoints.length - 1][0]} y2={linePoints[linePoints.length - 1][1]} stroke="var(--tr-ac)" strokeWidth="2.25" strokeDasharray="4 5" strokeLinecap="round" />
-                  ) : null}
+                  {limited ? <line x1={linePoints[linePoints.length - 2][0]} y1={linePoints[linePoints.length - 2][1]} x2={linePoints[linePoints.length - 1][0]} y2={linePoints[linePoints.length - 1][1]} stroke="var(--tr-ac)" strokeWidth="2.25" strokeDasharray="4 5" strokeLinecap="round" /> : null}
                 </>
               ) : (
-                segs.map((s, i) => {
-                  const x0 = sx(s.from.t)
-                  const w = Math.max(1.5, sx(s.to.t) - x0 - (segs.length > 60 ? 0 : 1.5))
-                  const h = Math.max(1, (s.rate / yMax) * ph)
+                segs.map((segment, i) => {
+                  const x0 = sx(segment.from.t)
+                  const w = Math.max(1.5, sx(segment.to.t) - x0 - (segs.length > 60 ? 0 : 1.5))
+                  const h = Math.max(1, (segment.rate / (yTicks[yTicks.length - 1] || 1)) * (CHART_H - CM.t - CM.b))
                   return (
                     <rect
                       key={i}
@@ -2853,10 +2990,10 @@ function StarHistoryChart({ history, createdAt, now }: { history: NonNullable<Hi
                       width={w}
                       height={h}
                       rx="1.5"
-                      fill={s.estimated ? "none" : "var(--tr-ac)"}
+                      fill={segment.estimated ? "none" : "var(--tr-ac)"}
                       fillOpacity={cursor === i ? 1 : 0.78}
-                      stroke={s.estimated ? "var(--tr-ac)" : "none"}
-                      strokeDasharray={s.estimated ? "3 3" : undefined}
+                      stroke={segment.estimated ? "var(--tr-ac)" : "none"}
+                      strokeDasharray={segment.estimated ? "3 3" : undefined}
                     />
                   )
                 })
@@ -2872,60 +3009,249 @@ function StarHistoryChart({ history, createdAt, now }: { history: NonNullable<Hi
         ) : null}
         <ChartTip tip={tip} width={width} height={CHART_H} />
       </div>
+    </>
+  )
+}
 
-      <p className="mt-2 text-[12px] leading-relaxed text-[var(--tr-dim)]">
-        {exact
-          ? "Every star is counted: GitHub dates each one. The chart splits the repository's life into equal slices."
-          : limited
-            ? "Sampled: GitHub is asked for the date of stars spread across the list. It would not serve the newest pages, so the dashed stretch is a straight line to today's total and its pace is an average."
-            : "Sampled: GitHub is asked for the date of stars spread across the list, and the line between those points is straight."}
-      </p>
+function StarHistoryMethodNote({ exact, limited }: { exact: boolean; limited: boolean }) {
+  const note = exact
+    ? "Every star is counted: GitHub dates each one. The chart splits the repository's life into equal slices."
+    : limited
+      ? "Sampled: GitHub is asked for the date of stars spread across the list. It would not serve the newest pages, so the dashed stretch is a straight line to today's total and its pace is an average."
+      : "Sampled: GitHub is asked for the date of stars spread across the list, and the line between those points is straight."
+  return <p className="mt-2 text-[12px] leading-relaxed text-[var(--tr-dim)]">{note}</p>
+}
+
+interface StarHistoryModel {
+  t0: number
+  t1: number
+  spanDays: number
+  total: number
+  pw: number
+  ph: number
+  yTicks: number[]
+  yMax: number
+  sx: (time: number) => number
+  sy: (value: number) => number
+  count: number
+  created: number
+  ageDays: number
+  average: number
+  gain30: number | null
+  best: Segment | null
+  rangeText: (segment: Segment) => string
+  xTicks: number[]
+  step: number
+  linePoints: readonly (readonly [number, number])[]
+  linePath: string
+  baseY: number
+  areaPath: string
+}
+
+function buildStarHistoryModel(points: StarPoint[], segs: Segment[], limited: boolean, createdAt: string, now: number, mode: "total" | "rate", width: number): StarHistoryModel {
+  const t0 = points[0]?.t ?? now
+  const t1 = points[points.length - 1]?.t ?? now
+  const spanDays = (t1 - t0) / DAY_MS
+  const total = points[points.length - 1]?.n ?? 0
+  const pw = Math.max(0, width - CM.l - CM.r)
+  const ph = CHART_H - CM.t - CM.b
+  const yTicks = niceTicks(mode === "total" ? total : Math.max(...segs.map(s => s.rate), 0), mode === "total" ? 5 : 4)
+  const yMax = yTicks[yTicks.length - 1] || 1
+  const sx = (t: number) => CM.l + (t1 === t0 ? 0 : ((t - t0) / (t1 - t0)) * pw)
+  const sy = (v: number) => CM.t + ph - (v / yMax) * ph
+  const count = mode === "total" ? points.length : segs.length
+  const created = Date.parse(createdAt)
+  const ageDays = Number.isFinite(created) ? Math.max(1, (now - created) / DAY_MS) : Math.max(1, spanDays)
+  const average = total / ageDays
+  const gain30 = limited ? null : total - starsAt(points, now - 30 * DAY_MS)
+  const best = segs.reduce<Segment | null>((b, s) => (!s.estimated && s.gained > 0 && (b === null || s.rate > b.rate) ? s : b), null)
+  const rangeText = (segment: Segment) => (segment.days < 1.5 ? formatMoment(segment.from.t, spanDays) : `${formatDate(segment.from.t, false)} to ${formatDate(segment.to.t, false)}`)
+  const { ticks: xTicks, step } = timeTicks(t0, t1, Math.max(2, Math.floor(pw / 84)))
+  const linePoints = points.map(p => [sx(p.t), sy(p.n)] as const)
+  const solid = limited ? linePoints.slice(0, -1) : linePoints
+  const linePath = monotonePath(solid)
+  const baseY = CM.t + ph
+  const areaPath = solid.length > 0 ? `${linePath}L${solid[solid.length - 1][0]},${baseY}L${solid[0][0]},${baseY}Z` : ""
+  return { t0, t1, spanDays, total, pw, ph, yTicks, yMax, sx, sy, count, created, ageDays, average, gain30, best, rangeText, xTicks, step, linePoints, linePath, baseY, areaPath }
+}
+
+function starHistoryIndex(mode: "total" | "rate", points: StarPoint[], segs: Segment[], sx: (time: number) => number, x: number) {
+  if (mode === "total") {
+    let best = 0
+    let bestDistance = Infinity
+    points.forEach((point, index) => {
+      const distance = Math.abs(sx(point.t) - x)
+      if (distance < bestDistance) {
+        bestDistance = distance
+        best = index
+      }
+    })
+    return best
+  }
+  const index = segs.findIndex(segment => x <= sx(segment.to.t))
+  return index === -1 ? segs.length - 1 : index
+}
+
+function buildStarHistoryTooltip(points: StarPoint[], segs: Segment[], model: StarHistoryModel, mode: "total" | "rate", cursor: number | null): { tip: Tip | null; valueText: string } {
+  if (cursor === null) return { tip: null, valueText: "" }
+  if (mode === "total") {
+    const point = points[cursor]
+    const previous = points[cursor - 1]
+    const segment = segs[cursor - 1]
+    return {
+      tip: {
+        x: model.sx(point.t),
+        y: model.sy(point.n),
+        title: formatMoment(point.t, model.spanDays),
+        rows: [
+          ["Stars", grouped(point.n)],
+          ...(segment ? ([["Gained", `+${grouped(segment.gained)}`], ["Pace", `+${formatPace(segment.rate)}/day`]] as Array<[string, string]>) : []),
+        ],
+        note: segment ? `Since ${formatMoment(previous.t, model.spanDays)}${segment.estimated ? ". A straight line: GitHub would not date the newest stars." : ""}` : cursor === 0 ? (point.n === 0 ? "The repository was created." : "The first star.") : undefined,
+      },
+      valueText: `${formatMoment(point.t, model.spanDays)}: ${grouped(point.n)} ${point.n === 1 ? "star" : "stars"}${segment ? `, ${formatPace(segment.rate)} a day since the previous point` : ""}`,
+    }
+  }
+
+  const segment = segs[cursor]
+  const rangeText = model.rangeText(segment)
+  return {
+    tip: {
+      x: (model.sx(segment.from.t) + model.sx(segment.to.t)) / 2,
+      y: model.sy(segment.rate),
+      title: rangeText,
+      rows: [
+        ["Per day", `+${formatPace(segment.rate)}`],
+        ["Gained", `+${grouped(segment.gained)}`],
+        ["Stars after", grouped(segment.to.n)],
+      ],
+      note: segment.estimated ? "A straight line: GitHub would not date the newest stars, so this is an average." : `An average over ${segment.days < 1 ? "this hour or so" : `${Math.round(segment.days)} day${Math.round(segment.days) === 1 ? "" : "s"}`}.`,
+    },
+    valueText: `${rangeText}: ${formatPace(segment.rate)} stars a day, ${grouped(segment.gained)} gained`,
+  }
+}
+
+function StarHistoryChart({ history, createdAt, now }: { history: NonNullable<History["starHistory"]>; createdAt: string; now: number }) {
+  const [mode, setMode] = useState<"total" | "rate">("total")
+  const [ref, width] = useWidth<HTMLDivElement>()
+  const [viewRef, seen] = useInView<HTMLDivElement>()
+  const { points, exact, limited } = history
+  const segs = useMemo(() => segmentsOf(points, limited), [points, limited])
+  const model = buildStarHistoryModel(points, segs, limited, createdAt, now, mode, width)
+  const indexAt = (x: number) => starHistoryIndex(mode, points, segs, model.sx, x)
+  const [cursor, cursorProps] = useChartCursor(model.count, indexAt)
+  const { tip, valueText } = buildStarHistoryTooltip(points, segs, model, mode, cursor)
+
+  if (points.length < 2) {
+    return <p className="rounded-[6px] border border-[var(--tr-line)] bg-[var(--tr-s1)] px-4 py-6 text-center text-[13px] text-[var(--tr-mut)]">Too few dated stars to draw a history.</p>
+  }
+
+  return (
+    <div ref={viewRef}>
+      <StarHistoryStats
+        total={model.total}
+        created={model.created}
+        t0={model.t0}
+        average={model.average}
+        ageDays={model.ageDays}
+        gain30={model.gain30}
+        exact={exact}
+        best={model.best}
+        rangeText={model.rangeText}
+      />
+      <StarHistoryPlot
+        chartRef={ref}
+        width={width}
+        seen={seen}
+        mode={mode}
+        setMode={setMode}
+        cursor={cursor}
+        cursorProps={cursorProps}
+        valueText={valueText || `${grouped(model.total)} stars now`}
+        yTicks={model.yTicks}
+        xTicks={model.xTicks}
+        step={model.step}
+        sx={model.sx}
+        sy={model.sy}
+        baseY={model.baseY}
+        modeKey={mode}
+        areaPath={model.areaPath}
+        linePath={model.linePath}
+        linePoints={model.linePoints}
+        segs={segs}
+        limited={limited}
+        tip={tip}
+      />
+      <StarHistoryMethodNote exact={exact} limited={limited} />
     </div>
   )
 }
 
+
 // ─── Weekly commits ─────────────────────────────────────────────────────────
-function CommitChart({ data, onRetry }: { data: NonNullable<History["commitActivity"]>; onRetry: () => void }) {
-  const [ref, width] = useWidth<HTMLDivElement>()
-  const [viewRef, seen] = useInView<HTMLDivElement>()
-  const weeks = data.weeks
-  const n = weeks.length
-  const pw = Math.max(0, width - CM.l - CM.r)
-  const ph = CHART_H - 52 - CM.t - CM.b
-  const band = n > 0 ? pw / n : 0
-  const max = weeks.reduce((m, w) => Math.max(m, w.total), 0)
-  const yTicks = niceTicks(max, 3)
-  const yMax = yTicks[yTicks.length - 1] || 1
-  const sy = (v: number) => CM.t + ph - (v / yMax) * ph
-  const baseY = CM.t + ph
-  const [cursor, cursorProps] = useChartCursor(n, x => Math.floor((x - CM.l) / (band || 1)))
+function CommitChartPending({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="rounded-[6px] border border-[var(--tr-line)] bg-[var(--tr-s1)] px-4 py-6 text-center">
+      <p className="text-[13.5px] text-[var(--tr-fg)]">GitHub is still working out this repository’s commit activity.</p>
+      <p className="mt-1 text-[12.5px] text-[var(--tr-mut)]">It computes it the first time anyone asks. Try again in a moment.</p>
+      <button type="button" className="tr-btn mt-3" onClick={onRetry}>
+        <RefreshCw aria-hidden="true" /> Check again
+      </button>
+    </div>
+  )
+}
 
-  const sum = weeks.reduce((s, w) => s + w.total, 0)
-  const busiest = weeks.reduce<{ t: number; total: number } | null>((b, w) => (b === null || w.total > b.total ? w : b), null)
-  const activeWeeks = weeks.filter(w => w.total > 0).length
-  const { ticks, step } = useMemo(() => (n > 1 ? timeTicks(weeks[0].t, weeks[n - 1].t, Math.max(2, Math.floor(pw / 70))) : { ticks: [], step: DAY_MS }), [weeks, n, pw])
+function CommitChartEmpty() {
+  return <p className="rounded-[6px] border border-[var(--tr-line)] bg-[var(--tr-s1)] px-4 py-6 text-center text-[13px] text-[var(--tr-mut)]">GitHub has no weekly commit data for this repository. Very large repositories are left out of it.</p>
+}
 
-  if (data.pending) {
-    return (
-      <div className="rounded-[6px] border border-[var(--tr-line)] bg-[var(--tr-s1)] px-4 py-6 text-center">
-        <p className="text-[13.5px] text-[var(--tr-fg)]">GitHub is still working out this repository’s commit activity.</p>
-        <p className="mt-1 text-[12.5px] text-[var(--tr-mut)]">It computes it the first time anyone asks. Try again in a moment.</p>
-        <button type="button" className="tr-btn mt-3" onClick={onRetry}>
-          <RefreshCw aria-hidden="true" /> Check again
-        </button>
-      </div>
-    )
-  }
-  if (n === 0) {
-    return <p className="rounded-[6px] border border-[var(--tr-line)] bg-[var(--tr-s1)] px-4 py-6 text-center text-[13px] text-[var(--tr-mut)]">GitHub has no weekly commit data for this repository. Very large repositories are left out of it.</p>
-  }
-
-  const w = cursor === null ? null : weeks[cursor]
-  const tip: Tip | null =
-    w && cursor !== null
-      ? { x: CM.l + band * (cursor + 0.5), y: sy(w.total), title: `Week of ${formatDate(w.t)}`, rows: [["Commits", grouped(w.total)]], note: w.total === 0 ? "No commits this week." : undefined }
-      : null
-
+function CommitChartGraph({
+  chartRef,
+  width,
+  viewRef,
+  seen,
+  weeks,
+  n,
+  pw,
+  ph,
+  band,
+  yTicks,
+  yMax,
+  sy,
+  baseY,
+  ticks,
+  step,
+  cursor,
+  cursorProps,
+  sum,
+  busiest,
+  activeWeeks,
+  w,
+  tip,
+}: {
+  chartRef: RefObject<HTMLDivElement | null>
+  width: number
+  viewRef: (node: HTMLDivElement | null) => void
+  seen: boolean
+  weeks: { t: number; total: number }[]
+  n: number
+  pw: number
+  ph: number
+  band: number
+  yTicks: number[]
+  yMax: number
+  sy: (value: number) => number
+  baseY: number
+  ticks: number[]
+  step: number
+  cursor: number | null
+  cursorProps: ReturnType<typeof useChartCursor>[1]
+  sum: number
+  busiest: { t: number; total: number } | null
+  activeWeeks: number
+  w: { t: number; total: number } | null
+  tip: Tip | null
+}) {
   return (
     <div ref={viewRef}>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -2937,7 +3263,7 @@ function CommitChart({ data, onRetry }: { data: NonNullable<History["commitActiv
 
       <h3 className="tr-title mb-2 mt-5">Commits a week</h3>
       <div
-        ref={ref}
+        ref={chartRef}
         className="tr-scrub relative select-none"
         style={{ height: CHART_H - 52 }}
         aria-label="Commits per week over the last year. Use the arrow keys to move through it."
@@ -2973,6 +3299,63 @@ function CommitChart({ data, onRetry }: { data: NonNullable<History["commitActiv
     </div>
   )
 }
+
+function CommitChart({ data, onRetry }: { data: NonNullable<History["commitActivity"]>; onRetry: () => void }) {
+  const [ref, width] = useWidth<HTMLDivElement>()
+  const [viewRef, seen] = useInView<HTMLDivElement>()
+  const weeks = data.weeks
+  const n = weeks.length
+  const pw = Math.max(0, width - CM.l - CM.r)
+  const ph = CHART_H - 52 - CM.t - CM.b
+  const band = n > 0 ? pw / n : 0
+  const max = weeks.reduce((m, w) => Math.max(m, w.total), 0)
+  const yTicks = niceTicks(max, 3)
+  const yMax = yTicks[yTicks.length - 1] || 1
+  const sy = (v: number) => CM.t + ph - (v / yMax) * ph
+  const baseY = CM.t + ph
+  const [cursor, cursorProps] = useChartCursor(n, x => Math.floor((x - CM.l) / (band || 1)))
+
+  const sum = weeks.reduce((s, w) => s + w.total, 0)
+  const busiest = weeks.reduce<{ t: number; total: number } | null>((b, w) => (b === null || w.total > b.total ? w : b), null)
+  const activeWeeks = weeks.filter(w => w.total > 0).length
+  const { ticks, step } = useMemo(() => (n > 1 ? timeTicks(weeks[0].t, weeks[n - 1].t, Math.max(2, Math.floor(pw / 70))) : { ticks: [], step: DAY_MS }), [weeks, n, pw])
+
+  if (data.pending) return <CommitChartPending onRetry={onRetry} />
+  if (n === 0) return <CommitChartEmpty />
+
+  const w = cursor === null ? null : weeks[cursor]
+  const tip: Tip | null = w && cursor !== null
+    ? { x: CM.l + band * (cursor + 0.5), y: sy(w.total), title: `Week of ${formatDate(w.t)}`, rows: [["Commits", grouped(w.total)]], note: w.total === 0 ? "No commits this week." : undefined }
+    : null
+
+  return (
+    <CommitChartGraph
+      chartRef={ref}
+      width={width}
+      viewRef={viewRef}
+      seen={seen}
+      weeks={weeks}
+      n={n}
+      pw={pw}
+      ph={ph}
+      band={band}
+      yTicks={yTicks}
+      yMax={yMax}
+      sy={sy}
+      baseY={baseY}
+      ticks={ticks}
+      step={step}
+      cursor={cursor}
+      cursorProps={cursorProps}
+      sum={sum}
+      busiest={busiest}
+      activeWeeks={activeWeeks}
+      w={w}
+      tip={tip}
+    />
+  )
+}
+
 
 // ─── The list: board, cards, and what sits under them ───────────────────────
 // Board and cards are built from the same parts (rank, avatar and name, language, stars with a bar, growth, forks,
@@ -3030,7 +3413,7 @@ function RowButtons({ row, saved, onSave, onOpen }: { row: Row; saved: boolean; 
         <span className="tr-act-label">Details</span>
       </button>
       <a className="tr-btn tr-btn--sm tr-act" href={gitlenseHref(row.url)} target="_blank" rel="noopener noreferrer" aria-label={`Open ${row.fullName} in GitLense, new tab`} title="Open in GitLense">
-        <Link2 aria-hidden="true" />
+        <Telescope aria-hidden="true" />
         <span className="tr-act-label">GitLense</span>
       </a>
       <button type="button" className="tr-btn tr-btn--sm tr-act" aria-pressed={saved} onClick={onSave} aria-label={saved ? `Remove ${row.fullName} from saved` : `Save ${row.fullName}`} title={saved ? "Saved" : "Save"}>
@@ -3045,12 +3428,14 @@ function RowButtons({ row, saved, onSave, onOpen }: { row: Row; saved: boolean; 
 const HEAD: ReadonlyArray<{ cls: string; label: string; sort?: SortKey; title?: string }> = [
   { cls: "tr-c-rank", label: "#" },
   { cls: "tr-c-ident", label: "Repository", sort: "name" },
+  { cls: "tr-c-desc", label: "Description" },
   { cls: "tr-c-lang", label: "Language" },
   { cls: "tr-c-stars", label: "Stars", sort: "stars" },
   { cls: "tr-c-pace", label: "Per day", sort: "pace", title: "Stars gained per day since it was created" },
   { cls: "tr-c-forks", label: "Forks", sort: "forks" },
   { cls: "tr-c-issues", label: "Issues", sort: "issues", title: "Open issues and pull requests" },
   { cls: "tr-c-upd", label: "Updated", sort: "pushed" },
+  { cls: "tr-c-meta", label: "Summary" },
   { cls: "tr-c-acts", label: "" },
 ]
 
@@ -3077,11 +3462,11 @@ function Board({
   const max = rows.reduce((m, r) => Math.max(m, r.stars), 0)
   const { isSaved, onSave, onOpen, onHot } = handlers
   return (
-    <div className="tr-board tr-panel" role="table" aria-label="Repositories" aria-busy={busy}>
-      <div role="rowgroup">
-        <div role="row" className="tr-head">
+    <table className="tr-board tr-panel" aria-label="Repositories" aria-busy={busy}>
+      <thead>
+        <tr className="tr-head">
           {HEAD.map(col => (
-            <div key={col.cls} role="columnheader" className={col.cls} aria-sort={col.sort && col.sort === sort ? (dir === "asc" ? "ascending" : "descending") : undefined}>
+            <th key={col.cls} scope="col" className={col.cls} aria-sort={col.sort && col.sort === sort ? (dir === "asc" ? "ascending" : "descending") : undefined}>
               {col.sort ? (
                 <button type="button" className="tr-sort" data-on={col.sort === sort ? "" : undefined} title={col.title ?? `Sort by ${col.label.toLowerCase()}`} onClick={() => onSort(col.sort as SortKey)}>
                   {col.label}
@@ -3096,16 +3481,15 @@ function Board({
               ) : (
                 <span className="text-[12px] font-medium text-[var(--tr-dim)]">{col.label}</span>
               )}
-            </div>
+            </th>
           ))}
-        </div>
-      </div>
-      <div role="rowgroup">
+        </tr>
+      </thead>
+      <tbody>
         {rows.map((row, i) => (
-          <div
+          <tr
             key={row.key}
             id={rowDomId(row.key)}
-            role="row"
             className="tr-row tr-rise"
             style={cssVars({ "--i": i % PAGE_SIZE })}
             data-hot={hotKey === row.key ? "" : undefined}
@@ -3118,10 +3502,10 @@ function Board({
               if (!(e.target as HTMLElement).closest("a,button")) onOpen(row)
             }}
           >
-            <div role="cell" className="tr-c-rank tr-num text-[12.5px] text-[var(--tr-dim)]">
+            <td className="tr-c-rank tr-num text-[12.5px] text-[var(--tr-dim)]">
               {i + 1}
-            </div>
-            <div role="cell" className="tr-c-ident">
+            </td>
+            <td className="tr-c-ident">
               <div className="flex w-full min-w-0 items-center gap-3">
                 <Avatar src={row.avatar} name={row.owner} size={32} eager={i < 6} />
                 <span className="min-w-0 flex-1">
@@ -3135,30 +3519,30 @@ function Board({
                   <span className="tr-ident-desc tr-clamp2 mt-0.5 text-[12.5px] leading-snug text-[var(--tr-dim)]">{row.description || "No description"}</span>
                 </span>
               </div>
-            </div>
-            <div role="cell" className="tr-c-desc text-[13px] leading-snug text-[var(--tr-mut)]">
+            </td>
+            <td className="tr-c-desc text-[13px] leading-snug text-[var(--tr-mut)]">
               <span className="tr-clamp2">{row.description || "No description"}</span>
-            </div>
-            <div role="cell" className="tr-c-lang">
+            </td>
+            <td className="tr-c-lang">
               <LangTag name={row.language} />
-            </div>
-            <div role="cell" className="tr-c-stars">
+            </td>
+            <td className="tr-c-stars">
               <StarsFig stars={row.stars} max={max} index={i} />
-            </div>
-            <div role="cell" className="tr-c-pace">
+            </td>
+            <td className="tr-c-pace">
               <PaceFig pace={row.pace} />
               <span className="block text-[12px] text-[var(--tr-dim)]">over {formatAge(row.ageDays)}</span>
-            </div>
-            <div role="cell" className="tr-c-forks tr-num text-[13px] text-[var(--tr-fg)]" title={`${grouped(row.forks)} forks`}>
+            </td>
+            <td className="tr-c-forks tr-num text-[13px] text-[var(--tr-fg)]" title={`${grouped(row.forks)} forks`}>
               {compact(row.forks)}
-            </div>
-            <div role="cell" className="tr-c-issues tr-num text-[13px] text-[var(--tr-fg)]" title={`${grouped(row.issues)} open issues and pull requests`}>
+            </td>
+            <td className="tr-c-issues tr-num text-[13px] text-[var(--tr-fg)]" title={`${grouped(row.issues)} open issues and pull requests`}>
               {compact(row.issues)}
-            </div>
-            <div role="cell" className="tr-c-upd">
+            </td>
+            <td className="tr-c-upd">
               <ActivityTag pushedAt={row.pushedAt} now={now} />
-            </div>
-            <div role="cell" className="tr-c-meta">
+            </td>
+            <td className="tr-c-meta">
               <LangTag name={row.language} />
               <Count icon={GitFork} value={row.forks} label="forks" />
               <Count icon={CircleDot} value={row.issues} label="open issues" />
@@ -3166,14 +3550,14 @@ function Board({
                 {row.pace === null ? "n/a" : `+${formatPace(row.pace)}/day`} over {formatAge(row.ageDays)}
               </span>
               <ActivityInline pushedAt={row.pushedAt} now={now} />
-            </div>
-            <div role="cell" className="tr-c-acts">
+            </td>
+            <td className="tr-c-acts">
               <RowButtons row={row} saved={isSaved(row)} onSave={() => onSave(row)} onOpen={() => onOpen(row)} />
-            </div>
-          </div>
+            </td>
+          </tr>
         ))}
-      </div>
-    </div>
+      </tbody>
+    </table>
   )
 }
 
@@ -3195,15 +3579,12 @@ function Cards({ rows, hotKey, flashKey, now, busy, ...handlers }: { rows: Row[]
             onPointerLeave={() => onHot(null)}
             onFocus={() => onHot(row.key)}
             onBlur={() => onHot(null)}
-            onClick={e => {
-              if (!(e.target as HTMLElement).closest("a,button")) onOpen(row)
-            }}
           >
             <div className="flex items-start gap-3">
               <div className="flex min-w-0 flex-1 items-center gap-3">
                 <Avatar src={row.avatar} name={row.owner} size={36} eager={i < 6} />
                 <span className="min-w-0 flex-1">
-                  <button type="button" className="tr-f block max-w-full rounded text-left" onClick={() => onOpen(row)} aria-label={`Open details for ${row.fullName}`}>
+                  <button type="button" className="tr-f tr-card-hit block max-w-full rounded text-left" onClick={() => onOpen(row)} aria-label={`Open details for ${row.fullName}`}>
                     <RepoName owner={row.owner} name={row.name} />
                   </button>
                   <span className="mt-1 flex min-w-0 items-center gap-2">
@@ -3526,6 +3907,15 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
+// The GitHub mark (from the supplied github.svg). Takes its colour from the surrounding text; the button sizes it.
+function GithubMark() {
+  return (
+    <svg viewBox="0 -0.5 25 25" fill="currentColor" aria-hidden="true" focusable="false">
+      <path d="m12.301 0h.093c2.242 0 4.34.613 6.137 1.68l-.055-.031c1.871 1.094 3.386 2.609 4.449 4.422l.031.058c1.04 1.769 1.654 3.896 1.654 6.166 0 5.406-3.483 10-8.327 11.658l-.087.026c-.063.02-.135.031-.209.031-.162 0-.312-.054-.433-.144l.002.001c-.128-.115-.208-.281-.208-.466 0-.005 0-.01 0-.014v.001q0-.048.008-1.226t.008-2.154c.007-.075.011-.161.011-.249 0-.792-.323-1.508-.844-2.025.618-.061 1.176-.163 1.718-.305l-.076.017c.573-.16 1.073-.373 1.537-.642l-.031.017c.508-.28.938-.636 1.292-1.058l.006-.007c.372-.476.663-1.036.84-1.645l.009-.035c.209-.683.329-1.468.329-2.281 0-.045 0-.091-.001-.136v.007c0-.022.001-.047.001-.072 0-1.248-.482-2.383-1.269-3.23l.003.003c.168-.44.265-.948.265-1.479 0-.649-.145-1.263-.404-1.814l.011.026c-.115-.022-.246-.035-.381-.035-.334 0-.649.078-.929.216l.012-.005c-.568.21-1.054.448-1.512.726l.038-.022-.609.384c-.922-.264-1.981-.416-3.075-.416s-2.153.152-3.157.436l.081-.02q-.256-.176-.681-.433c-.373-.214-.814-.421-1.272-.595l-.066-.022c-.293-.154-.64-.244-1.009-.244-.124 0-.246.01-.364.03l.013-.002c-.248.524-.393 1.139-.393 1.788 0 .531.097 1.04.275 1.509l-.01-.029c-.785.844-1.266 1.979-1.266 3.227 0 .025 0 .051.001.076v-.004c-.001.039-.001.084-.001.13 0 .809.12 1.591.344 2.327l-.015-.057c.189.643.476 1.202.85 1.693l-.009-.013c.354.435.782.793 1.267 1.062l.022.011c.432.252.933.465 1.46.614l.046.011c.466.125 1.024.227 1.595.284l.046.004c-.431.428-.718 1-.784 1.638l-.001.012c-.207.101-.448.183-.699.236l-.021.004c-.256.051-.549.08-.85.08-.022 0-.044 0-.066 0h.003c-.394-.008-.756-.136-1.055-.348l.006.004c-.371-.259-.671-.595-.881-.986l-.007-.015c-.198-.336-.459-.614-.768-.827l-.009-.006c-.225-.169-.49-.301-.776-.38l-.016-.004-.32-.048c-.023-.002-.05-.003-.077-.003-.14 0-.273.028-.394.077l.007-.003q-.128.072-.08.184c.039.086.087.16.145.225l-.001-.001c.061.072.13.135.205.19l.003.002.112.08c.283.148.516.354.693.603l.004.006c.191.237.359.505.494.792l.01.024.16.368c.135.402.38.738.7.981l.005.004c.3.234.662.402 1.057.478l.016.002c.33.064.714.104 1.106.112h.007c.045.002.097.002.15.002.261 0 .517-.021.767-.062l-.027.004.368-.064q0 .609.008 1.418t.008.873v.014c0 .185-.08.351-.208.466h-.001c-.119.089-.268.143-.431.143-.075 0-.147-.011-.214-.032l.005.001c-4.929-1.689-8.409-6.283-8.409-11.69 0-2.268.612-4.393 1.681-6.219l-.032.058c1.094-1.871 2.609-3.386 4.422-4.449l.058-.031c1.739-1.034 3.835-1.645 6.073-1.645h.098-.005zm-7.64 17.666q.048-.112-.112-.192-.16-.048-.208.032-.048.112.112.192.144.096.208-.032zm.497.545q.112-.08-.032-.256-.16-.144-.256-.048-.112.08.032.256.159.157.256.047zm.48.72q.144-.112 0-.304-.128-.208-.272-.096-.144.08 0 .288t.272.112zm.672.673q.128-.128-.064-.304-.192-.192-.32-.048-.144.128.064.304.192.192.32.044zm.913.4q.048-.176-.208-.256-.24-.064-.304.112t.208.24q.24.097.304-.096zm1.009.08q0-.208-.272-.176-.256 0-.256.176 0 .208.272.176.256.001.256-.175zm.929-.16q-.032-.176-.288-.144-.256.048-.224.24t.288.128.225-.224z" />
+    </svg>
+  )
+}
+
 function ExternalA({ href, children, className }: { href: string; children: ReactNode; className?: string }) {
   return (
     <a href={href} target="_blank" rel="noopener noreferrer" className={className ?? "tr-link"}>
@@ -3566,7 +3956,16 @@ function ChartSkeleton({ note }: { note: string }) {
 
 // ─── Overview ───────────────────────────────────────────────────────────────
 // Eight numbers. The first four are known as soon as the row is; the rest arrive with the `extra` call.
-function KeyNumbers({ insight, extra, row, now }: { insight: Insight | null; extra: Extra | null; row: Row | null; now: number }) {
+type KeyNumberStat = {
+  label: string
+  value?: number
+  format?: (n: number) => string
+  text?: string
+  detail: ReactNode
+}
+
+/** Keeps the repository-to-tile formatting out of the rendering component. */
+function buildKeyNumberStats({ insight, extra, row, now }: { insight: Insight | null; extra: Extra | null; row: Row | null; now: number }): KeyNumberStat[] {
   const repo = insight?.repo ?? null
   const stars = repo?.stars ?? row?.stars ?? null
   const forks = repo?.forks ?? row?.forks ?? null
@@ -3581,36 +3980,128 @@ function KeyNumbers({ insight, extra, row, now }: { insight: Insight | null; ext
   const newest = extra?.releases[0] ?? insight?.release ?? null
   const known = extra !== null || insight !== null
 
+  return [
+    { label: "Stars", value: stars ?? 0, format: grouped, text: stars === null ? "…" : undefined, detail: ageDays === null || stars === null ? "" : `+${formatPace(stars / ageDays)}/day on average` },
+    { label: "Forks", value: forks ?? 0, format: grouped, text: forks === null ? "…" : undefined, detail: "copies made" },
+    { label: "Watchers", value: repo?.watchers ?? 0, format: grouped, text: repo ? undefined : "…", detail: "following updates" },
+    {
+      label: "Contributors",
+      value: people ?? 0,
+      format: grouped,
+      text: people === null ? (extra ? (topPeople > 0 ? `${topPeople}+` : "n/a") : "…") : undefined,
+      detail: people === null ? (extra ? "top ones listed" : "") : "all time",
+    },
+    { label: "Open issues", value: issues ?? 0, format: grouped, text: issues === null ? "…" : undefined, detail: pulls === null ? "includes pull requests" : "without pull requests" },
+    { label: "Open pull requests", value: pulls ?? 0, format: grouped, text: pulls === null ? (extra ? "n/a" : "…") : undefined, detail: pulls === null ? (extra ? "GitHub wouldn’t say" : "") : "waiting for review" },
+    {
+      label: "Newest release",
+      text: newest ? newest.tag : known ? "None" : "…",
+      detail: newest ? `${timeAgo(newest.publishedAt, now)}${newest.prerelease ? ", pre-release" : ""}` : known ? "none published" : "",
+    },
+    { label: "Age", text: ageDays === null ? "…" : formatAge(ageDays), detail: createdT === null ? "" : `created ${formatDate(createdT)}` },
+  ]
+}
+
+function KeyNumbers({ insight, extra, row, now }: { insight: Insight | null; extra: Extra | null; row: Row | null; now: number }) {
+  const stats = buildKeyNumberStats({ insight, extra, row, now })
   return (
     <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-      <StatTile label="Stars" value={stars ?? 0} format={grouped} text={stars === null ? "…" : undefined} detail={ageDays === null || stars === null ? "" : `+${formatPace(stars / ageDays)}/day on average`} />
-      <StatTile label="Forks" value={forks ?? 0} format={grouped} text={forks === null ? "…" : undefined} detail="copies made" />
-      <StatTile label="Watchers" value={repo?.watchers ?? 0} format={grouped} text={repo ? undefined : "…"} detail="following updates" />
-      <StatTile
-        label="Contributors"
-        value={people ?? 0}
-        format={grouped}
-        text={people === null ? (extra ? (topPeople > 0 ? `${topPeople}+` : "n/a") : "…") : undefined}
-        detail={people === null ? (extra ? "top ones listed" : "") : "all time"}
-      />
-      <StatTile label="Open issues" value={issues ?? 0} format={grouped} text={issues === null ? "…" : undefined} detail={pulls === null ? "includes pull requests" : "without pull requests"} />
-      <StatTile label="Open pull requests" value={pulls ?? 0} format={grouped} text={pulls === null ? (extra ? "n/a" : "…") : undefined} detail={pulls === null ? (extra ? "GitHub wouldn’t say" : "") : "waiting for review"} />
-      <StatTile
-        label="Newest release"
-        text={newest ? newest.tag : known ? "None" : "…"}
-        detail={newest ? `${timeAgo(newest.publishedAt, now)}${newest.prerelease ? ", pre-release" : ""}` : known ? "none published" : ""}
-      />
-      <StatTile label="Age" text={ageDays === null ? "…" : formatAge(ageDays)} detail={createdT === null ? "" : `created ${formatDate(createdT)}`} />
+      {stats.map((stat) => <StatTile key={stat.label} {...stat} />)}
     </div>
   )
 }
 
+function OverviewDescription({ insight, summary }: { insight: Insight | null; summary: string }) {
+  return (
+    <Block title="What it is" from={insight?.readme?.summary ? "README intro" : undefined}>
+      {!insight && !summary ? (
+        <div className="space-y-2" aria-hidden="true">
+          <Skel className="h-3.5 w-full" />
+          <Skel className="h-3.5 w-11/12" />
+          <Skel className="h-3.5 w-3/5" />
+        </div>
+      ) : summary ? (
+        <p className="tr-prose break-words">{summary}</p>
+      ) : (
+        <p className="text-[13.5px] text-[var(--tr-mut)]">This repository has no description and no README that could be read.</p>
+      )}
+      {insight?.partial.includes("readme") ? <p className="mt-2 text-[12.5px] text-[var(--tr-rose)]">The README couldn’t be read just now, so only the description is shown.</p> : null}
+    </Block>
+  )
+}
+
+function OverviewTopics({ topics }: { topics: string[] }) {
+  if (topics.length === 0) return null
+  return (
+    <Block title="Topics">
+      <ul className="flex flex-wrap gap-2">
+        {topics.map(topic => (
+          <li key={topic}>
+            <ExternalA href={`https://github.com/topics/${encodeURIComponent(topic)}`} className="tr-chip transition-colors hover:border-[var(--tr-line3)] hover:text-[var(--tr-fg)]">
+              {topic}
+            </ExternalA>
+          </li>
+        ))}
+      </ul>
+    </Block>
+  )
+}
+
+function OverviewFactsLoaded({ repo, url, createdT, pushedT, activity, now }: {
+  repo: Insight["repo"]
+  url: string
+  createdT: number | null
+  pushedT: number | null
+  activity: ReturnType<typeof activityOf> | null
+  now: number
+}) {
+  return (
+    <dl className="grid gap-x-8 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+      <Fact label="Created">
+        {createdT === null ? "Unknown" : <>{formatDate(createdT)} <span className="text-[var(--tr-dim)]">({formatAge((now - createdT) / DAY_MS)} ago)</span></>}
+      </Fact>
+      <Fact label="Last push">
+        {pushedT === null || !activity ? "Unknown" : (
+          <>
+            {formatDate(pushedT)}{" "}
+            <span style={{ color: TONE_VAR[activity.tone] }}>{timeAgo(repo.pushedAt, now)}, {activity.label.toLowerCase()}</span>
+          </>
+        )}
+      </Fact>
+      <Fact label="Default branch"><span className="tr-mono text-[12.5px]">{repo.defaultBranch || "unknown"}</span></Fact>
+      <Fact label="Size on disk">{formatBytes(repo.sizeKb)}</Fact>
+      <Fact label="License">{repo.license ?? "None declared"}</Fact>
+      <Fact label="Homepage">{repo.homepage ? <ExternalA href={repo.homepage}>{repo.homepage.replace(/^https?:\/\//, "").replace(/\/$/, "")}</ExternalA> : "None"}</Fact>
+      <Fact label="Discussions">{repo.hasDiscussions ? <ExternalA href={`${url}/discussions`}>Open on GitHub</ExternalA> : "Not enabled"}</Fact>
+      <Fact label="Status">{[repo.archived ? "Archived, read-only" : "Open for changes", repo.isFork ? "a fork" : "original work"].join(", ")}</Fact>
+    </dl>
+  )
+}
+
+function OverviewFactsState({ repo, url, createdT, pushedT, activity, now }: {
+  repo: Insight["repo"] | null
+  url: string
+  createdT: number | null
+  pushedT: number | null
+  activity: ReturnType<typeof activityOf> | null
+  now: number
+}) {
+  if (!repo) {
+    return (
+      <div className="space-y-3" aria-hidden="true">
+        {Array.from({ length: 4 }).map((_, i) => <Skel key={i} className="h-9 w-full" />)}
+      </div>
+    )
+  }
+  return <OverviewFactsLoaded repo={repo} url={url} createdT={createdT} pushedT={pushedT} activity={activity} now={now} />
+}
+
+
 function OverviewSection({ core, extra, row, fallbackDescription, now }: { core: PartState<Insight>; extra: PartState<Extra>; row: Row | null; fallbackDescription: string; now: number }) {
   const insight = core.data
   const repo = insight?.repo ?? null
-  const readme = insight?.readme ?? null
   const url = repo ? `https://github.com/${repo.fullName}` : ""
-  const summary = readme?.summary || repo?.description || fallbackDescription
+  const summary = insight?.readme?.summary || repo?.description || fallbackDescription
   const activity = repo ? activityOf(repo.pushedAt, now) : null
   const createdT = validTime(repo?.createdAt)
   const pushedT = validTime(repo?.pushedAt)
@@ -3618,84 +4109,17 @@ function OverviewSection({ core, extra, row, fallbackDescription, now }: { core:
   return (
     <DSection id="overview" title="Overview">
       <KeyNumbers insight={insight} extra={extra.data} row={row} now={now} />
-
       <div className="mt-8 grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-7">
-          <Block title="What it is" from={readme?.summary ? "README intro" : undefined}>
-            {!insight && !summary ? (
-              <div className="space-y-2" aria-hidden="true">
-                <Skel className="h-3.5 w-full" />
-                <Skel className="h-3.5 w-11/12" />
-                <Skel className="h-3.5 w-3/5" />
-              </div>
-            ) : summary ? (
-              <p className="tr-prose break-words">{summary}</p>
-            ) : (
-              <p className="text-[13.5px] text-[var(--tr-mut)]">This repository has no description and no README that could be read.</p>
-            )}
-            {insight?.partial.includes("readme") ? <p className="mt-2 text-[12.5px] text-[var(--tr-rose)]">The README couldn’t be read just now, so only the description is shown.</p> : null}
-          </Block>
-
-          {repo && repo.topics.length > 0 ? (
-            <Block title="Topics">
-              <ul className="flex flex-wrap gap-2">
-                {repo.topics.map(topic => (
-                  <li key={topic}>
-                    <ExternalA href={`https://github.com/topics/${encodeURIComponent(topic)}`} className="tr-chip transition-colors hover:border-[var(--tr-line3)] hover:text-[var(--tr-fg)]">
-                      {topic}
-                    </ExternalA>
-                  </li>
-                ))}
-              </ul>
-            </Block>
-          ) : null}
+          <OverviewDescription insight={insight} summary={summary} />
+          <OverviewTopics topics={repo?.topics ?? []} />
         </div>
-
-        <Block title="At a glance">
-          {repo ? (
-            <dl className="grid gap-x-8 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-              <Fact label="Created">
-                {createdT === null ? (
-                  "Unknown"
-                ) : (
-                  <>
-                    {formatDate(createdT)} <span className="text-[var(--tr-dim)]">({formatAge((now - createdT) / DAY_MS)} ago)</span>
-                  </>
-                )}
-              </Fact>
-              <Fact label="Last push">
-                {pushedT === null || !activity ? (
-                  "Unknown"
-                ) : (
-                  <>
-                    {formatDate(pushedT)}{" "}
-                    <span style={{ color: TONE_VAR[activity.tone] }}>
-                      {timeAgo(repo.pushedAt, now)}, {activity.label.toLowerCase()}
-                    </span>
-                  </>
-                )}
-              </Fact>
-              <Fact label="Default branch">
-                <span className="tr-mono text-[12.5px]">{repo.defaultBranch || "unknown"}</span>
-              </Fact>
-              <Fact label="Size on disk">{formatBytes(repo.sizeKb)}</Fact>
-              <Fact label="License">{repo.license ?? "None declared"}</Fact>
-              <Fact label="Homepage">{repo.homepage ? <ExternalA href={repo.homepage}>{repo.homepage.replace(/^https?:\/\//, "").replace(/\/$/, "")}</ExternalA> : "None"}</Fact>
-              <Fact label="Discussions">{repo.hasDiscussions ? <ExternalA href={`${url}/discussions`}>Open on GitHub</ExternalA> : "Not enabled"}</Fact>
-              <Fact label="Status">{[repo.archived ? "Archived, read-only" : "Open for changes", repo.isFork ? "a fork" : "original work"].join(", ")}</Fact>
-            </dl>
-          ) : (
-            <div className="space-y-3" aria-hidden="true">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <Skel key={i} className="h-9 w-full" />
-              ))}
-            </div>
-          )}
-        </Block>
+        <OverviewFactsState repo={repo} url={url} createdT={createdT} pushedT={pushedT} activity={activity} now={now} />
       </div>
     </DSection>
   )
 }
+
 
 // ─── Stars ──────────────────────────────────────────────────────────────────
 function StarsSection({ part, createdAt, now }: { part: PartState<History>; createdAt: string; now: number }) {
@@ -3901,6 +4325,94 @@ function ToolChips({ items }: { items: ReadonlyArray<{ name: string; title?: str
   )
 }
 
+function StackLanguagesPanel({ insight }: { insight: Insight | null }) {
+  return (
+    <Block title="Languages" hint="By amount of code">
+      {insight ? (
+        <LanguageBreakdown languages={insight.languages} failed={insight.partial.includes("languages")} />
+      ) : (
+        <div className="space-y-3" aria-hidden="true">
+          <Skel className="h-3 w-full" />
+          <Skel className="h-24 w-full" />
+        </div>
+      )}
+    </Block>
+  )
+}
+
+function StackToolsLoading() {
+  return (
+    <div className="flex flex-wrap gap-2" aria-hidden="true">
+      {[84, 112, 70, 96, 64, 104].map((width, index) => <Skel key={index} className="h-7 !rounded-[6px]" style={{ width }} />)}
+    </div>
+  )
+}
+
+function StackToolsFound({ groups, workflows }: {
+  groups: { kind: string; label: string; items: StackItem[] }[]
+  workflows: number
+}) {
+  return (
+    <div className="space-y-4">
+      {groups.map(group => (
+        <div key={group.kind}>
+          <div className="mb-1.5 text-[12px] text-[var(--tr-dim)]">{group.label}</div>
+          <ToolChips items={group.items.map(item => ({ name: item.name, title: `Found in ${item.from}` }))} />
+        </div>
+      ))}
+      {workflows > 0 ? (
+        <div>
+          <div className="mb-1.5 text-[12px] text-[var(--tr-dim)]">Automation</div>
+          <ToolChips items={[{ name: "GitHub Actions", title: `${plural(workflows, "workflow file")} in .github/workflows` }]} />
+          <p className="mt-1.5 text-[12px] text-[var(--tr-dim)]">{plural(workflows, "workflow file")} in .github/workflows</p>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function StackToolsContent({ extra, groups, workflows }: {
+  extra: PartState<Extra>
+  groups: { kind: string; label: string; items: StackItem[] }[]
+  workflows: number
+}) {
+  if (extra.error) {
+    return <Notice tone="rose" onRetry={extra.reload}>{failText(extra.error, "Couldn’t read the repository’s files.")}</Notice>
+  }
+  if (!extra.data) return <StackToolsLoading />
+  if (extra.data.partial.includes("files")) {
+    return <Notice onRetry={extra.reload}>GitHub wouldn’t list the repository’s files just now.</Notice>
+  }
+  if (groups.length === 0 && workflows === 0) {
+    return <Notice>No dependency list or tooling file was found in the root of the repository, so there is nothing to read tools from.</Notice>
+  }
+  return <StackToolsFound groups={groups} workflows={workflows} />
+}
+
+function StackToolsPanel({ extra, groups, workflows, manifests }: {
+  extra: PartState<Extra>
+  groups: { kind: string; label: string; items: StackItem[] }[]
+  workflows: number
+  manifests: string[]
+}) {
+  return (
+    <Block title="Tools found in the files" hint={manifests.length > 0 ? `Read ${manifests.join(" and ")}` : undefined}>
+      <StackToolsContent extra={extra} groups={groups} workflows={workflows} />
+    </Block>
+  )
+}
+
+function StackReadmeTools({ names }: { names: string[] }) {
+  if (names.length === 0) return null
+  return (
+    <div className="mt-8">
+      <Block title="Also named in the README" hint="Mentioned, not confirmed by the files">
+        <ToolChips items={names.map(name => ({ name }))} />
+      </Block>
+    </div>
+  )
+}
+
 function StackSection({ core, extra }: { core: PartState<Insight>; extra: PartState<Extra> }) {
   const insight = core.data
   const data = extra.data
@@ -3914,62 +4426,14 @@ function StackSection({ core, extra }: { core: PartState<Insight>; extra: PartSt
   return (
     <DSection id="stack" title="Tech stack" note="Languages GitHub counts, tools read from the files">
       <div className="grid gap-x-10 gap-y-8 lg:grid-cols-2">
-        <Block title="Languages" hint="By amount of code">
-          {!insight ? (
-            <div className="space-y-3" aria-hidden="true">
-              <Skel className="h-3 w-full" />
-              <Skel className="h-24 w-full" />
-            </div>
-          ) : (
-            <LanguageBreakdown languages={insight.languages} failed={insight.partial.includes("languages")} />
-          )}
-        </Block>
-
-        <Block title="Tools found in the files" hint={manifests.length > 0 ? `Read ${manifests.join(" and ")}` : undefined}>
-          {extra.error ? (
-            <Notice tone="rose" onRetry={extra.reload}>
-              {failText(extra.error, "Couldn’t read the repository’s files.")}
-            </Notice>
-          ) : !data ? (
-            <div className="flex flex-wrap gap-2" aria-hidden="true">
-              {[84, 112, 70, 96, 64, 104].map((w, i) => (
-                <Skel key={i} className="h-7 !rounded-[6px]" style={{ width: w }} />
-              ))}
-            </div>
-          ) : data.partial.includes("files") ? (
-            <Notice onRetry={extra.reload}>GitHub wouldn’t list the repository’s files just now.</Notice>
-          ) : groups.length === 0 && workflows === 0 ? (
-            <Notice>No dependency list or tooling file was found in the root of the repository, so there is nothing to read tools from.</Notice>
-          ) : (
-            <div className="space-y-4">
-              {groups.map(g => (
-                <div key={g.kind}>
-                  <div className="mb-1.5 text-[12px] text-[var(--tr-dim)]">{g.label}</div>
-                  <ToolChips items={g.items.map(i => ({ name: i.name, title: `Found in ${i.from}` }))} />
-                </div>
-              ))}
-              {workflows > 0 ? (
-                <div>
-                  <div className="mb-1.5 text-[12px] text-[var(--tr-dim)]">Automation</div>
-                  <ToolChips items={[{ name: "GitHub Actions", title: `${plural(workflows, "workflow file")} in .github/workflows` }]} />
-                  <p className="mt-1.5 text-[12px] text-[var(--tr-dim)]">{plural(workflows, "workflow file")} in .github/workflows</p>
-                </div>
-              ) : null}
-            </div>
-          )}
-        </Block>
+        <StackLanguagesPanel insight={insight} />
+        <StackToolsPanel extra={extra} groups={groups} workflows={workflows} manifests={manifests} />
       </div>
-
-      {readmeTools.length > 0 ? (
-        <div className="mt-8">
-          <Block title="Also named in the README" hint="Mentioned, not confirmed by the files">
-            <ToolChips items={readmeTools.map(name => ({ name }))} />
-          </Block>
-        </div>
-      ) : null}
+      <StackReadmeTools names={readmeTools} />
     </DSection>
   )
 }
+
 
 // ─── Community ──────────────────────────────────────────────────────────────
 const HEALTH_FILES: ReadonlyArray<{ key: keyof NonNullable<Extra["community"]>["files"]; label: string }> = [
@@ -3981,52 +4445,65 @@ const HEALTH_FILES: ReadonlyArray<{ key: keyof NonNullable<Extra["community"]>["
   { key: "pullRequestTemplate", label: "PR template" },
 ]
 
-function HealthPanel({ part, url }: { part: PartState<Extra>; url: string }) {
+function CommunityHealthCard({ community, url }: {
+  community: NonNullable<Extra["community"]>
+  url: string
+}) {
   const [ref, seen] = useInView<HTMLDivElement>()
-  const community = part.data?.community ?? null
-  const score = useCountUp(seen && community ? community.health : 0, 1000)
+  const score = useCountUp(seen ? community.health : 0, 1000)
+
+  return (
+    <div ref={ref} className="tr-panel p-4">
+      <div className="flex items-end justify-between gap-4">
+        <div>
+          <div className="tr-label">Health score</div>
+          <div className="tr-num mt-1 text-[30px] font-semibold leading-none tracking-[-0.02em] text-[var(--tr-fg)]">{Math.round(score)}%</div>
+        </div>
+        <ExternalA href={`${url}/community`} className="tr-link text-[12.5px]">
+          What GitHub checks
+        </ExternalA>
+      </div>
+      <meter className="sr-only" min={0} max={100} value={community.health} aria-label="Community health score">
+        {community.health}%
+      </meter>
+      <div className="tr-meter tr-meter--lg mt-3" aria-hidden="true">
+        <i style={{ transform: `scaleX(${seen ? community.health / 100 : 0})`, transition: "transform 1s cubic-bezier(.22,1,.36,1)" }} />
+      </div>
+      <ul className="mt-4 grid gap-x-6 sm:grid-cols-2">
+        {HEALTH_FILES.map(file => {
+          const has = community.files[file.key]
+          return (
+            <li key={file.key} className="flex items-center gap-2.5 border-t border-[var(--tr-line)] py-2 text-[13px]">
+              <span aria-hidden="true" className={cx("grid size-5 shrink-0 place-items-center rounded-[5px] border", has ? "border-[var(--tr-ac-line)] bg-[var(--tr-ac-fill)] text-[var(--tr-ac)]" : "border-[var(--tr-line2)] text-[var(--tr-dim)]")}>
+                {has ? <Check className="size-3" /> : <Minus className="size-3" />}
+              </span>
+              <span className={cx("min-w-0 flex-1 truncate", has ? "text-[var(--tr-fg)]" : "text-[var(--tr-mut)]")}>{file.label}</span>
+              <span className="text-[12px] text-[var(--tr-dim)]">{has ? "Present" : "Missing"}</span>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+function HealthPanelContent({ part, url }: { part: PartState<Extra>; url: string }) {
+  if (part.error) {
+    return <Notice tone="rose" onRetry={part.reload}>{failText(part.error, "Couldn’t load the community profile.")}</Notice>
+  }
+  if (!part.data) return <Skel className="h-[210px] !rounded-[6px]" />
+  if (part.data.partial.includes("community")) {
+    return <Notice onRetry={part.reload}>GitHub wouldn’t return the community profile just now.</Notice>
+  }
+  const community = part.data.community
+  if (!community) return <Notice>GitHub has no community profile for this repository.</Notice>
+  return <CommunityHealthCard community={community} url={url} />
+}
+
+function HealthPanel({ part, url }: { part: PartState<Extra>; url: string }) {
   return (
     <Block title="Community profile" hint="GitHub’s own checklist">
-      {part.error ? (
-        <Notice tone="rose" onRetry={part.reload}>
-          {failText(part.error, "Couldn’t load the community profile.")}
-        </Notice>
-      ) : !part.data ? (
-        <Skel className="h-[210px] !rounded-[6px]" />
-      ) : part.data.partial.includes("community") ? (
-        <Notice onRetry={part.reload}>GitHub wouldn’t return the community profile just now.</Notice>
-      ) : !community ? (
-        <Notice>GitHub has no community profile for this repository.</Notice>
-      ) : (
-        <div ref={ref} className="tr-panel p-4">
-          <div className="flex items-end justify-between gap-4">
-            <div>
-              <div className="tr-label">Health score</div>
-              <div className="tr-num mt-1 text-[30px] font-semibold leading-none tracking-[-0.02em] text-[var(--tr-fg)]">{Math.round(score)}%</div>
-            </div>
-            <ExternalA href={`${url}/community`} className="tr-link text-[12.5px]">
-              What GitHub checks
-            </ExternalA>
-          </div>
-          <div className="tr-meter tr-meter--lg mt-3" role="meter" aria-label="Community health score" aria-valuemin={0} aria-valuemax={100} aria-valuenow={community.health}>
-            <i style={{ transform: `scaleX(${seen ? community.health / 100 : 0})`, transition: "transform 1s cubic-bezier(.22,1,.36,1)" }} />
-          </div>
-          <ul className="mt-4 grid gap-x-6 sm:grid-cols-2">
-            {HEALTH_FILES.map(f => {
-              const has = community.files[f.key]
-              return (
-                <li key={f.key} className="flex items-center gap-2.5 border-t border-[var(--tr-line)] py-2 text-[13px]">
-                  <span aria-hidden="true" className={cx("grid size-5 shrink-0 place-items-center rounded-[5px] border", has ? "border-[var(--tr-ac-line)] bg-[var(--tr-ac-fill)] text-[var(--tr-ac)]" : "border-[var(--tr-line2)] text-[var(--tr-dim)]")}>
-                    {has ? <Check className="size-3" /> : <Minus className="size-3" />}
-                  </span>
-                  <span className={cx("min-w-0 flex-1 truncate", has ? "text-[var(--tr-fg)]" : "text-[var(--tr-mut)]")}>{f.label}</span>
-                  <span className="text-[12px] text-[var(--tr-dim)]">{has ? "Present" : "Missing"}</span>
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      )}
+      <HealthPanelContent part={part} url={url} />
     </Block>
   )
 }
@@ -4041,37 +4518,51 @@ function SpeedTile({ label, value, detail }: { label: string; value: string; det
   )
 }
 
+function SpeedPanelContent({ part, flow, prs }: {
+  part: PartState<Extra>
+  flow: Extra["issueFlow"]
+  prs: Extra["pulls"]["closed"]
+}) {
+  if (part.error) {
+    return (
+      <Notice tone="rose" onRetry={part.reload}>
+        {failText(part.error, "Couldn’t load the response times.")}
+      </Notice>
+    )
+  }
+  if (!part.data) {
+    return (
+      <div className="grid gap-2.5 sm:grid-cols-3" aria-hidden="true">
+        {Array.from({ length: 3 }).map((_, i) => <Skel key={i} className="h-[92px] !rounded-[6px]" />)}
+      </div>
+    )
+  }
+
+  return (
+    <>
+      <div className="grid gap-2.5 sm:grid-cols-3">
+        <SpeedTile label="Issues close in" value={flow?.medianDays != null ? formatSpan(flow.medianDays) : "n/a"} detail={flow ? `median of the last ${plural(flow.sample, "closed issue")}` : "no closed issues found"} />
+        <SpeedTile label="Pull requests merge in" value={prs?.medianDays != null ? formatSpan(prs.medianDays) : "n/a"} detail={prs && prs.merged > 0 ? `median of ${plural(prs.merged, "merged pull request")}` : "no merged pull requests found"} />
+        <SpeedTile label="Closed PRs merged" value={prs ? `${Math.round((prs.merged / Math.max(prs.sample, 1)) * 100)}%` : "n/a"} detail={prs ? `${prs.merged} of the last ${plural(prs.sample, "closed pull request")}` : "no closed pull requests found"} />
+      </div>
+      {part.data.partial.some(p => p === "closed issues" || p === "pulls") ? (
+        <p className="mt-2 text-[12.5px] text-[var(--tr-rose)]">GitHub wouldn’t return some of these just now. Try again to fill them in.</p>
+      ) : null}
+    </>
+  )
+}
+
 function SpeedPanel({ part }: { part: PartState<Extra> }) {
   const data = part.data
   const flow = data?.issueFlow ?? null
   const prs = data?.pulls.closed ?? null
   return (
     <Block title="How fast it moves" hint="From the latest closed items">
-      {part.error ? (
-        <Notice tone="rose" onRetry={part.reload}>
-          {failText(part.error, "Couldn’t load the response times.")}
-        </Notice>
-      ) : !data ? (
-        <div className="grid gap-2.5 sm:grid-cols-3" aria-hidden="true">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Skel key={i} className="h-[92px] !rounded-[6px]" />
-          ))}
-        </div>
-      ) : (
-        <>
-          <div className="grid gap-2.5 sm:grid-cols-3">
-            <SpeedTile label="Issues close in" value={flow?.medianDays != null ? formatSpan(flow.medianDays) : "n/a"} detail={flow ? `median of the last ${plural(flow.sample, "closed issue")}` : "no closed issues found"} />
-            <SpeedTile label="Pull requests merge in" value={prs?.medianDays != null ? formatSpan(prs.medianDays) : "n/a"} detail={prs && prs.merged > 0 ? `median of ${plural(prs.merged, "merged pull request")}` : "no merged pull requests found"} />
-            <SpeedTile label="Closed PRs merged" value={prs ? `${Math.round((prs.merged / Math.max(prs.sample, 1)) * 100)}%` : "n/a"} detail={prs ? `${prs.merged} of the last ${plural(prs.sample, "closed pull request")}` : "no closed pull requests found"} />
-          </div>
-          {data.partial.some(p => p === "closed issues" || p === "pulls") ? (
-            <p className="mt-2 text-[12.5px] text-[var(--tr-rose)]">GitHub wouldn’t return some of these just now. Try again to fill them in.</p>
-          ) : null}
-        </>
-      )}
+      <SpeedPanelContent part={part} flow={flow} prs={prs} />
     </Block>
   )
 }
+
 
 function ContributorBars({ list, total }: { list: Insight["contributors"]; total: number | null }) {
   const [ref, seen] = useInView<HTMLUListElement>()
@@ -4132,49 +4623,82 @@ function CommunitySection({ core, extra, url }: { core: PartState<Insight>; extr
 }
 
 // ─── About (README text) ────────────────────────────────────────────────────
-function AboutSection({ core, url }: { core: PartState<Insight>; url: string }) {
-  const readme = core.data?.readme ?? null
-  const none = core.data && !readme?.why && !readme?.useCases && !readme?.features
+function AboutReadmeContent({ readme }: {
+  readme: NonNullable<Insight["readme"]>
+}) {
   return (
-    <DSection id="about" title="About" note="Text from the README, with the heading each part came from">
-      {!core.data ? (
-        <div className="space-y-3" aria-hidden="true">
-          <Skel className="h-4 w-32" />
-          <Skel className="h-3.5 w-full" />
-          <Skel className="h-3.5 w-4/5" />
-          <Skel className="h-3.5 w-3/5" />
-        </div>
-      ) : none ? (
-        <Notice>
-          {core.data.partial.includes("readme") ? "The README couldn’t be read just now." : "The README has no sections about why it exists, where to use it or what it can do that could be read."}{" "}
-          <ExternalA href={`${url}#readme`}>Read it on GitHub</ExternalA>
-        </Notice>
-      ) : (
-        <div className="space-y-8">
-          {readme?.why ? (
-            <Block title="Why it exists" from={readme.why.from}>
-              <p className="tr-prose break-words">{readme.why.text}</p>
+    <div className="space-y-8">
+      <AboutReadmeSections readme={readme} />
+    </div>
+  )
+}
+
+function AboutReadmeSections({ readme }: { readme: NonNullable<Insight["readme"]> }) {
+  return (
+    <>
+      {readme.why ? (
+        <Block title="Why it exists" from={readme.why.from}>
+          <p className="tr-prose break-words">{readme.why.text}</p>
+        </Block>
+      ) : null}
+      {readme.useCases || readme.features ? (
+        <div className={cx("grid gap-x-10 gap-y-8", readme.useCases && readme.features && "lg:grid-cols-2")}>
+          {readme.useCases ? (
+            <Block title="Where you could use it" from={readme.useCases.from}>
+              <Bullets items={readme.useCases.items} />
             </Block>
           ) : null}
-          {readme?.useCases || readme?.features ? (
-            <div className={cx("grid gap-x-10 gap-y-8", readme.useCases && readme.features && "lg:grid-cols-2")}>
-              {readme.useCases ? (
-                <Block title="Where you could use it" from={readme.useCases.from}>
-                  <Bullets items={readme.useCases.items} />
-                </Block>
-              ) : null}
-              {readme.features ? (
-                <Block title="What it can do" from={readme.features.from}>
-                  <Bullets items={readme.features.items} />
-                </Block>
-              ) : null}
-            </div>
+          {readme.features ? (
+            <Block title="What it can do" from={readme.features.from}>
+              <Bullets items={readme.features.items} />
+            </Block>
           ) : null}
         </div>
-      )}
+      ) : null}
+    </>
+  )
+}
+
+function AboutEmptyState({ url, readmeUnavailable }: { url: string; readmeUnavailable: boolean }) {
+  return (
+    <Notice>
+      {readmeUnavailable ? "The README couldn’t be read just now." : "The README has no sections about why it exists, where to use it or what it can do that could be read."}{" "}
+      <ExternalA href={`${url}#readme`}>Read it on GitHub</ExternalA>
+    </Notice>
+  )
+}
+
+function AboutLoadingState() {
+  return (
+    <div className="space-y-3" aria-hidden="true">
+      <Skel className="h-4 w-32" />
+      <Skel className="h-3.5 w-full" />
+      <Skel className="h-3.5 w-4/5" />
+      <Skel className="h-3.5 w-3/5" />
+    </div>
+  )
+}
+
+function AboutContent({ core, readme, url }: {
+  core: PartState<Insight>
+  readme: Insight["readme"]
+  url: string
+}) {
+  if (!core.data) return <AboutLoadingState />
+  const none = !readme?.why && !readme?.useCases && !readme?.features
+  if (none) return <AboutEmptyState url={url} readmeUnavailable={core.data.partial.includes("readme")} />
+  return readme ? <AboutReadmeContent readme={readme} /> : null
+}
+
+function AboutSection({ core, url }: { core: PartState<Insight>; url: string }) {
+  const readme = core.data?.readme ?? null
+  return (
+    <DSection id="about" title="About" note="Text from the README, with the heading each part came from">
+      <AboutContent core={core} readme={readme} url={url} />
     </DSection>
   )
 }
+
 
 // ─── Issues ─────────────────────────────────────────────────────────────────
 function IssueRow({ issue, now }: { issue: InsightIssue; now: number }) {
@@ -4207,7 +4731,7 @@ function IssueRow({ issue, now }: { issue: InsightIssue; now: number }) {
       </div>
       <div className="flex shrink-0 items-start gap-1.5">
         <a className="tr-btn tr-btn--sm" href={gitlenseHref(issue.url)} target="_blank" rel="noopener noreferrer" aria-label={`Open issue ${issue.number} in GitLense, new tab`}>
-          <Link2 aria-hidden="true" /> GitLense
+          <Telescope aria-hidden="true" /> GitLense
         </a>
         <a className="tr-btn tr-btn--sm tr-btn--icon" href={issue.url} target="_blank" rel="noopener noreferrer" aria-label={`Open issue ${issue.number} on GitHub, new tab`} title="Open on GitHub">
           <ExternalLink aria-hidden="true" />
@@ -4262,7 +4786,7 @@ function IssuesSection({ core, extra, url, now }: { core: PartState<Insight>; ex
               <GitPullRequest aria-hidden="true" /> Pull requests
             </ExternalA>
             <a className="tr-btn tr-btn--primary whitespace-nowrap" href={gitlenseHref(url)} target="_blank" rel="noopener noreferrer">
-              <Link2 aria-hidden="true" /> Open in GitLense
+              <Telescope aria-hidden="true" /> Open in GitLense
             </a>
           </div>
         </div>
@@ -4414,6 +4938,194 @@ function useScrollSpy(scroller: { current: HTMLElement | null }, enabled: boolea
   return [active, jump] as const
 }
 
+function DetailsSheetHeader({
+  owner, repoName, description, core, row, repo, known, language, license, activity, pushedAt,
+  archived, saved, saveTarget, shareUrl, index, rows, now, onSave, onNavigate,
+}: {
+  owner: string
+  repoName: string
+  description: string
+  core: PartState<Insight>
+  row: Row | null
+  repo: Insight["repo"] | null
+  known: boolean
+  language: string | null
+  license: string | null
+  activity: ReturnType<typeof activityOf> | null
+  pushedAt: string | null
+  archived: boolean
+  saved: boolean
+  saveTarget: GithubRepo | null
+  shareUrl: string
+  index: number
+  rows: Row[]
+  now: number
+  onSave: (repo: GithubRepo) => void
+  onNavigate: (fullName: string) => void
+}) {
+  const go = (delta: number) => {
+    const target = rows[index + delta]
+    if (target) onNavigate(target.fullName)
+  }
+
+  return (
+    <SheetHeader className="gap-0 border-b border-[var(--tr-line)] p-0">
+      <div className="flex items-start gap-3.5 px-4 pb-3 pt-4 sm:px-8 sm:pt-5">
+        <Avatar src={row?.avatar ?? repo?.owner.avatarUrl ?? ""} name={owner} size={48} eager />
+        <div className="min-w-0 flex-1">
+          <SheetTitle className="tr-clamp3 min-w-0 text-[19px] font-normal leading-tight tracking-tight" title={`${owner}/${repoName}`}>
+            <span className="inline-block max-w-[45%] truncate align-bottom text-[var(--tr-dim)]">{owner}</span>
+            <span className="text-[var(--tr-dim)]">/</span>
+            <wbr />
+            <span className="font-semibold text-[var(--tr-fg)]">{repoName}</span>
+          </SheetTitle>
+          <SheetDescription className="tr-clamp2 mt-1 text-[13.5px] leading-snug text-[var(--tr-mut)]">{description || (core.data ? "No description" : core.error ? "Couldn’t load this repository" : "Loading")}</SheetDescription>
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button type="button" className="tr-btn tr-btn--ghost tr-btn--icon tr-btn--sm" onClick={() => go(-1)} disabled={index <= 0} aria-label="Previous repository" title="Previous in the list">
+            <ChevronLeft aria-hidden="true" />
+          </button>
+          <button type="button" className="tr-btn tr-btn--ghost tr-btn--icon tr-btn--sm" onClick={() => go(1)} disabled={index < 0 || index >= rows.length - 1} aria-label="Next repository" title="Next in the list">
+            <ChevronRight aria-hidden="true" />
+          </button>
+          <SheetClose asChild>
+            <button type="button" className="tr-btn tr-btn--ghost tr-btn--icon tr-btn--sm" aria-label="Close details">
+              <X aria-hidden="true" />
+            </button>
+          </SheetClose>
+        </div>
+      </div>
+
+      {/* The numbers are all in the Overview, so a phone leaves the chips out of the header. */}
+      <div className="hidden flex-wrap items-center gap-2 px-4 sm:flex sm:px-8">
+        {known ? (
+          <span className="tr-chip !h-7 !gap-2 !px-2.5 !text-[12.5px] !text-[var(--tr-fg)]">
+            <LangLogo name={language} size={14} />
+            {language ?? DOCS_LANGUAGE}
+          </span>
+        ) : null}
+        {license ? (
+          <span className="tr-chip !h-7 !px-2.5 !text-[12.5px]">
+            <Scale className="size-3.5" aria-hidden="true" />
+            {license}
+          </span>
+        ) : null}
+        {activity ? (
+          <span className="tr-chip tr-chip--tone !h-7 !px-2.5 !text-[12.5px]" style={cssVars({ "--c": TONE_VAR[activity.tone] })}>
+            {activity.label}, pushed {timeAgo(pushedAt, now)}
+          </span>
+        ) : null}
+        {archived ? (
+          <span className="tr-chip tr-chip--tone !h-7 !px-2.5 !text-[12.5px]" style={cssVars({ "--c": "var(--tr-amber)" })}>
+            <Archive className="size-3.5" aria-hidden="true" />
+            Archived
+          </span>
+        ) : null}
+        {repo?.isFork ? <span className="tr-chip !h-7 !px-2.5 !text-[12.5px]">Fork</span> : null}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 px-4 pb-4 pt-3 sm:px-8">
+        <a className="tr-btn tr-btn--primary whitespace-nowrap" href={gitlenseHref(`https://github.com/${owner}/${repoName}`)} target="_blank" rel="noopener noreferrer">
+          <Telescope aria-hidden="true" /> Open in GitLense
+        </a>
+        <ExternalA href={`https://github.com/${owner}/${repoName}`} className="tr-btn max-sm:!w-10 max-sm:!px-0">
+          <GithubMark /> <span className="max-sm:sr-only">GitHub</span>
+        </ExternalA>
+        <button type="button" className="tr-btn max-sm:!w-10 max-sm:!px-0" aria-pressed={saved} disabled={!saveTarget} onClick={() => saveTarget && onSave(saveTarget)}>
+          <Bookmark className={saved ? "fill-current" : undefined} aria-hidden="true" /> <span className="max-sm:sr-only">{saved ? "Saved" : "Save"}</span>
+        </button>
+        <CopyButton text={shareUrl} label="Copy link to this panel" size="md" />
+      </div>
+    </SheetHeader>
+  )
+}
+
+function DetailsSheetBody({
+  scrollerRef, navRef, core, history, extra, active, jump, name, issueBadge, row, url, createdAt, now,
+}: {
+  scrollerRef: RefObject<HTMLDivElement | null>
+  navRef: RefObject<HTMLElement | null>
+  core: PartState<Insight>
+  history: PartState<History>
+  extra: PartState<Extra>
+  active: string
+  jump: (key: SectionKey) => void
+  name: string
+  issueBadge: number | null
+  row: Row | null
+  url: string
+  createdAt: string
+  now: number
+}) {
+  return (
+    <div ref={scrollerRef} role="region" aria-label={`Details of ${name}`} tabIndex={0} className="tr-scroll tr-f min-h-0 flex-1 overflow-y-auto">
+      {core.error ? (
+        <div className="px-4 py-8 sm:px-8">
+          <ErrorBox error={core.error} onRetry={core.reload} title={core.error.status === 404 ? "Repository not found" : undefined} compactMode />
+        </div>
+      ) : (
+        <>
+          <nav ref={navRef} aria-label="Sections of this page" className="tr-jump tr-scroll" onKeyDown={rovingKeyDown}>
+            {SECTIONS.map(section => (
+              <button key={section.key} type="button" data-roving="" tabIndex={active === section.key ? 0 : -1} aria-current={active === section.key ? "true" : undefined} onClick={() => jump(section.key)}>
+                {section.label}
+                {section.key === "issues" && issueBadge !== null ? <span className="tr-num ml-1.5 text-[12px] text-[var(--tr-dim)]">{compact(issueBadge)}</span> : null}
+              </button>
+            ))}
+          </nav>
+
+          <div className="space-y-14 px-4 pb-16 pt-6 sm:px-8">
+            <OverviewSection core={core} extra={extra} row={row} fallbackDescription={row?.description ?? ""} now={now} />
+            <StarsSection part={history} createdAt={createdAt} now={now} />
+            <AboutSection core={core} url={url} />
+            <ActivitySection history={history} extra={extra} now={now} />
+            <StackSection core={core} extra={extra} />
+            <CommunitySection core={core} extra={extra} url={url} />
+            <IssuesSection core={core} extra={extra} url={url} now={now} />
+            <StartSection core={core} extra={extra} url={url} />
+            <p className="border-t border-[var(--tr-line)] pt-4 text-[12px] leading-relaxed text-[var(--tr-dim)]">
+              Every number is GitHub’s. Sections marked “From” are the repository’s own README text, picked out by heading, and the tools come from the files in its root. Nothing here is generated.
+            </p>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function buildDetailsSheetModel({
+  name, rows, core, extra, hasMounted, isSaved, now,
+}: {
+  name: string
+  rows: Row[]
+  core: PartState<Insight>
+  extra: PartState<Extra>
+  hasMounted: boolean
+  isSaved: (repo: GithubRepo) => boolean
+  now: number
+}) {
+  const index = rows.findIndex(row => row.fullName.toLowerCase() === name.toLowerCase())
+  const row = index >= 0 ? rows[index] : null
+  const repo = core.data?.repo ?? null
+  const [owner = "", repoName = ""] = name.split("/")
+  const url = `https://github.com/${name}`
+  const description = repo?.description ?? row?.description ?? ""
+  const known = repo !== null || row !== null
+  const language = repo?.language ?? row?.language ?? null
+  const license = repo?.license ?? row?.license ?? null
+  const archived = repo?.archived ?? row?.archived ?? false
+  const pushedAt = repo?.pushedAt ?? row?.pushedAt ?? null
+  const createdAt = repo?.createdAt ?? row?.createdAt ?? ""
+  const openAll = repo?.openIssues ?? row?.issues ?? null
+  const pulls = extra.data?.pulls.open ?? null
+  const issueBadge = openAll === null ? null : pulls === null ? openAll : Math.max(0, openAll - pulls)
+  const saveTarget = row?.repo ?? (repo ? repoFromInsight(repo) : null)
+  const saved = saveTarget ? isSaved(saveTarget) : false
+  const shareUrl = hasMounted ? window.location.href : ""
+  const activity = pushedAt ? activityOf(pushedAt, now) : null
+  return { index, row, repo, owner, repoName, url, description, known, language, license, archived, pushedAt, createdAt, issueBadge, saveTarget, saved, shareUrl, activity }
+}
+
 function DetailsSheet({
   fullName,
   onClose,
@@ -4441,9 +5153,6 @@ function DetailsSheet({
   const reduce = useReducedMotion()
   const scrollerRef = useRef<HTMLDivElement | null>(null)
   const navRef = useRef<HTMLElement | null>(null)
-
-  // The facts load at once. The two heavier calls wait until the reader stops on a repository, so stepping through the
-  // list with the arrows doesn't spend GitHub requests on every repository it passes.
   const settled = useSettled(name, 320)
   const heavy = open && settled === name
   const core = useRepoPart<Insight>(insightCache, "core", name, open)
@@ -4455,7 +5164,6 @@ function DetailsSheet({
     scrollerRef.current?.scrollTo({ top: 0 })
   }, [name])
 
-  // The bar scrolls sideways on a phone; keep the highlighted section in the middle of it.
   useEffect(() => {
     const nav = navRef.current
     const button = nav?.querySelector<HTMLElement>('[aria-current="true"]')
@@ -4463,32 +5171,8 @@ function DetailsSheet({
     nav.scrollTo({ left: button.offsetLeft - (nav.clientWidth - button.offsetWidth) / 2, behavior: reduce ? "auto" : "smooth" })
   }, [active, reduce])
 
-  const index = rows.findIndex(r => r.fullName.toLowerCase() === name.toLowerCase())
-  const row = index >= 0 ? rows[index] : null
-  const insight = core.data
-  const repo = insight?.repo ?? null
-  const [owner = "", repoName = ""] = name.split("/")
-  const url = `https://github.com/${name}`
-  const description = repo?.description ?? row?.description ?? ""
-  // GitHub reports no language for a repository with no code. That is "Docs & data", but only once the repository is known.
-  const known = repo !== null || row !== null
-  const language = repo?.language ?? row?.language ?? null
-  const license = repo?.license ?? row?.license ?? null
-  const archived = repo?.archived ?? row?.archived ?? false
-  const pushedAt = repo?.pushedAt ?? row?.pushedAt ?? null
-  const createdAt = repo?.createdAt ?? row?.createdAt ?? ""
-  const openAll = repo?.openIssues ?? row?.issues ?? null
-  const pulls = extra.data?.pulls.open ?? null
-  const issueBadge = openAll === null ? null : pulls === null ? openAll : Math.max(0, openAll - pulls)
-  const saveTarget = row?.repo ?? (repo ? repoFromInsight(repo) : null)
-  const saved = saveTarget ? isSaved(saveTarget) : false
-  const shareUrl = hasMounted ? window.location.href : ""
-  const activity = pushedAt ? activityOf(pushedAt, now) : null
-
-  const go = (delta: number) => {
-    const target = rows[index + delta]
-    if (target) onNavigate(target.fullName)
-  }
+  const model = buildDetailsSheetModel({ name, rows, core, extra, hasMounted, isSaved, now })
+  const { index, row, repo, owner, repoName, url, description, known, language, license, archived, pushedAt, createdAt, issueBadge, saveTarget, saved, shareUrl, activity } = model
 
   return (
     <Sheet open={open} onOpenChange={next => !next && onClose()}>
@@ -4497,135 +5181,88 @@ function DetailsSheet({
         showCloseButton={false}
         className="tr-root tr-sheet gap-0 border-[var(--tr-line2)] bg-[var(--tr-bg)] p-0 text-[var(--tr-fg)]"
         style={{ width: "min(100vw, 980px)", maxWidth: "none" }}
-        onOpenAutoFocus={e => {
-          e.preventDefault()
-          ;(e.currentTarget as HTMLElement).focus()
+        onOpenAutoFocus={event => {
+          event.preventDefault()
+          ;(event.currentTarget as HTMLElement).focus()
         }}
         // Nothing here is a trigger the dialog could return to, so focus goes back to the row that was open.
-        onCloseAutoFocus={e => {
+        onCloseAutoFocus={event => {
           const label = `Open details for ${name}`.toLowerCase()
-          const target = Array.from(document.querySelectorAll<HTMLElement>("button[aria-label^='Open details for ']")).find(b => b.getAttribute("aria-label")?.toLowerCase() === label)
+          const target = Array.from(document.querySelectorAll<HTMLElement>("button[aria-label^='Open details for ']")).find(button => button.getAttribute("aria-label")?.toLowerCase() === label)
           if (target) {
-            e.preventDefault()
+            event.preventDefault()
             target.focus()
           }
         }}
       >
-        <SheetHeader className="gap-0 border-b border-[var(--tr-line)] p-0">
-          <div className="flex items-start gap-3.5 px-4 pb-3 pt-4 sm:px-8 sm:pt-5">
-            <Avatar src={row?.avatar ?? repo?.owner.avatarUrl ?? ""} name={owner} size={48} eager />
-            <div className="min-w-0 flex-1">
-              <SheetTitle className="tr-clamp3 min-w-0 text-[19px] font-normal leading-tight tracking-tight" title={`${owner}/${repoName}`}>
-                <span className="inline-block max-w-[45%] truncate align-bottom text-[var(--tr-dim)]">{owner}</span>
-                <span className="text-[var(--tr-dim)]">/</span>
-                <wbr />
-                <span className="font-semibold text-[var(--tr-fg)]">{repoName}</span>
-              </SheetTitle>
-              <SheetDescription className="tr-clamp2 mt-1 text-[13.5px] leading-snug text-[var(--tr-mut)]">{description || (core.data ? "No description" : core.error ? "Couldn’t load this repository" : "Loading")}</SheetDescription>
-            </div>
-            <div className="flex shrink-0 items-center gap-0.5">
-              <button type="button" className="tr-btn tr-btn--ghost tr-btn--icon tr-btn--sm" onClick={() => go(-1)} disabled={index <= 0} aria-label="Previous repository" title="Previous in the list">
-                <ChevronLeft aria-hidden="true" />
-              </button>
-              <button type="button" className="tr-btn tr-btn--ghost tr-btn--icon tr-btn--sm" onClick={() => go(1)} disabled={index < 0 || index >= rows.length - 1} aria-label="Next repository" title="Next in the list">
-                <ChevronRight aria-hidden="true" />
-              </button>
-              <SheetClose asChild>
-                <button type="button" className="tr-btn tr-btn--ghost tr-btn--icon tr-btn--sm" aria-label="Close details">
-                  <X aria-hidden="true" />
-                </button>
-              </SheetClose>
-            </div>
-          </div>
-
-          {/* The numbers are all in the Overview, so a phone leaves the chips out of the header. */}
-          <div className="hidden flex-wrap items-center gap-2 px-4 sm:flex sm:px-8">
-            {known ? (
-              <span className="tr-chip !h-7 !gap-2 !px-2.5 !text-[12.5px] !text-[var(--tr-fg)]">
-                <LangLogo name={language} size={14} />
-                {language ?? DOCS_LANGUAGE}
-              </span>
-            ) : null}
-            {license ? (
-              <span className="tr-chip !h-7 !px-2.5 !text-[12.5px]">
-                <Scale className="size-3.5" aria-hidden="true" />
-                {license}
-              </span>
-            ) : null}
-            {activity ? (
-              <span className="tr-chip tr-chip--tone !h-7 !px-2.5 !text-[12.5px]" style={cssVars({ "--c": TONE_VAR[activity.tone] })}>
-                {activity.label}, pushed {timeAgo(pushedAt, now)}
-              </span>
-            ) : null}
-            {archived ? (
-              <span className="tr-chip tr-chip--tone !h-7 !px-2.5 !text-[12.5px]" style={cssVars({ "--c": "var(--tr-amber)" })}>
-                <Archive className="size-3.5" aria-hidden="true" />
-                Archived
-              </span>
-            ) : null}
-            {repo?.isFork ? <span className="tr-chip !h-7 !px-2.5 !text-[12.5px]">Fork</span> : null}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 px-4 pb-4 pt-3 sm:px-8">
-            <a className="tr-btn tr-btn--primary whitespace-nowrap" href={gitlenseHref(url)} target="_blank" rel="noopener noreferrer">
-              <Link2 aria-hidden="true" /> Open in GitLense
-            </a>
-            <ExternalA href={url} className="tr-btn max-sm:!w-10 max-sm:!px-0">
-              <ExternalLink aria-hidden="true" /> <span className="max-sm:sr-only">GitHub</span>
-            </ExternalA>
-            <button type="button" className="tr-btn max-sm:!w-10 max-sm:!px-0" aria-pressed={saved} disabled={!saveTarget} onClick={() => saveTarget && onSave(saveTarget)}>
-              <Bookmark className={saved ? "fill-current" : undefined} aria-hidden="true" /> <span className="max-sm:sr-only">{saved ? "Saved" : "Save"}</span>
-            </button>
-            <CopyButton text={shareUrl} label="Copy link to this panel" size="md" />
-          </div>
-        </SheetHeader>
-
-        <div ref={scrollerRef} role="region" aria-label={`Details of ${name}`} tabIndex={0} className="tr-scroll tr-f min-h-0 flex-1 overflow-y-auto">
-          {core.error ? (
-            <div className="px-4 py-8 sm:px-8">
-              <ErrorBox error={core.error} onRetry={core.reload} title={core.error.status === 404 ? "Repository not found" : undefined} compactMode />
-            </div>
-          ) : (
-            <>
-              <nav ref={navRef} aria-label="Sections of this page" className="tr-jump tr-scroll" onKeyDown={rovingKeyDown}>
-                {SECTIONS.map(s => (
-                  <button key={s.key} type="button" data-roving="" tabIndex={active === s.key ? 0 : -1} aria-current={active === s.key ? "true" : undefined} onClick={() => jump(s.key)}>
-                    {s.label}
-                    {s.key === "issues" && issueBadge !== null ? <span className="tr-num ml-1.5 text-[12px] text-[var(--tr-dim)]">{compact(issueBadge)}</span> : null}
-                  </button>
-                ))}
-              </nav>
-
-              <div className="space-y-14 px-4 pb-16 pt-6 sm:px-8">
-                <OverviewSection core={core} extra={extra} row={row} fallbackDescription={row?.description ?? ""} now={now} />
-                <StarsSection part={history} createdAt={createdAt} now={now} />
-                <AboutSection core={core} url={url} />
-                <ActivitySection history={history} extra={extra} now={now} />
-                <StackSection core={core} extra={extra} />
-                <CommunitySection core={core} extra={extra} url={url} />
-                <IssuesSection core={core} extra={extra} url={url} now={now} />
-                <StartSection core={core} extra={extra} url={url} />
-                <p className="border-t border-[var(--tr-line)] pt-4 text-[12px] leading-relaxed text-[var(--tr-dim)]">
-                  Every number is GitHub’s. Sections marked “From” are the repository’s own README text, picked out by heading, and the tools come from the files in its root. Nothing here is generated.
-                </p>
-              </div>
-            </>
-          )}
-        </div>
+        <DetailsSheetHeader
+          owner={owner}
+          repoName={repoName}
+          description={description}
+          core={core}
+          row={row}
+          repo={repo}
+          known={known}
+          language={language}
+          license={license}
+          activity={activity}
+          pushedAt={pushedAt}
+          archived={archived}
+          saved={saved}
+          saveTarget={saveTarget}
+          shareUrl={shareUrl}
+          index={index}
+          rows={rows}
+          now={now}
+          onSave={onSave}
+          onNavigate={onNavigate}
+        />
+        <DetailsSheetBody
+          scrollerRef={scrollerRef}
+          navRef={navRef}
+          core={core}
+          history={history}
+          extra={extra}
+          active={active}
+          jump={jump}
+          name={name}
+          issueBadge={issueBadge}
+          row={row}
+          url={url}
+          createdAt={createdAt}
+          now={now}
+        />
       </SheetContent>
     </Sheet>
   )
 }
 
+
 // ─── Page ───────────────────────────────────────────────────────────────────
-function TrendingPageContent() {
+function buildTrendingFilterMeta(params: Params) {
+  const { mode, windowKey, language, stars, pushed, hideArchived, q } = params
+  const searching = q !== ""
+  const filters: ListFilters = { mode, windowKey, language, stars, pushed, hideArchived }
+  const effective: ListFilters = searching ? { ...DEFAULT_FILTERS, language } : filters
+  const activeCount =
+    (effective.mode !== DEFAULT_PARAMS.mode ? 1 : 0) +
+    (effective.mode === "recent" && effective.windowKey !== DEFAULT_PARAMS.windowKey ? 1 : 0) +
+    (effective.language ? 1 : 0) +
+    (effective.stars ? 1 : 0) +
+    (effective.pushed ? 1 : 0) +
+    (effective.hideArchived ? 1 : 0)
+  const modeLabel = MODES.find(item => item.value === mode)?.label ?? ""
+  const windowLabel = WINDOWS.find(item => item.value === windowKey)?.label ?? ""
+  const scope = `${modeLabel}${mode === "recent" ? `, created in the last ${windowLabel}` : ""}${language ? `, ${language}` : ""}`
+  return { searching, filters, effective, activeCount, scope }
+}
+
+function useTrendingPageController() {
   const hasMounted = useHasMounted()
   const [params, setParams] = useTrendingParams()
-  const { mode, windowKey, language, stars, pushed, hideArchived, sort, dir, view, q, repo } = params
-  const searching = q !== ""
-
-  const filters: ListFilters = { mode, windowKey, language, stars, pushed, hideArchived }
-  const list = useRepoList({ enabled: hasMounted, filters, q })
+  const { mode, windowKey, language, sort, dir, view, q, repo } = params
+  const meta = buildTrendingFilterMeta(params)
+  const list = useRepoList({ enabled: hasMounted, filters: meta.filters, q })
 
   // One reading of the clock per visit, so every "3h ago" on the page agrees.
   const [now] = useState(() => Date.now())
@@ -4642,18 +5279,17 @@ function TrendingPageContent() {
   // "/" jumps to the search box, as on GitHub. Ignored while typing in a field and while a panel is open.
   useEffect(() => {
     if (repo) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return
-      const t = e.target
-      if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest('[role="dialog"],[role="menu"],[role="listbox"],[aria-modal="true"]'))) return
-      e.preventDefault()
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.defaultPrevented || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target
+      if (target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.closest('[role="dialog"],[role="menu"],[role="listbox"],[aria-modal="true"]'))) return
+      event.preventDefault()
       document.getElementById(SEARCH_INPUT_ID)?.focus()
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [repo])
 
-  // ─── What is on the board ────────────────────────────────────────────────
   // GitHub can return the same repository on two pages when ranks shift between requests, so duplicates are dropped.
   const rows = useMemo(() => {
     const seen = new Set<string>()
@@ -4671,31 +5307,20 @@ function TrendingPageContent() {
   const listError = list.error
   const empty = !list.loading && !listError && list.page > 0 && rows.length === 0
 
-  // ─── Filters ─────────────────────────────────────────────────────────────
-  // A search looks through every public repository, so only the language filter applies to it.
-  const effective: ListFilters = searching ? { ...DEFAULT_FILTERS, language } : filters
-  const activeCount =
-    (effective.mode !== DEFAULT_PARAMS.mode ? 1 : 0) +
-    (effective.mode === "recent" && effective.windowKey !== DEFAULT_PARAMS.windowKey ? 1 : 0) +
-    (effective.language ? 1 : 0) +
-    (effective.stars ? 1 : 0) +
-    (effective.pushed ? 1 : 0) +
-    (effective.hideArchived ? 1 : 0)
-  const resetFilters = () => setParams(searching ? { language: "" } : { ...DEFAULT_FILTERS })
+  const resetFilters = () => setParams(meta.searching ? { language: "" } : { ...DEFAULT_FILTERS })
   const changeFilters = (patch: Partial<ListFilters>) => setParams(patch)
 
-  // ─── Opening a repository ────────────────────────────────────────────────
   const openByName = useCallback((fullName: string) => setParams({ repo: fullName }), [setParams])
   const openRow = useCallback((row: Row) => openByName(row.fullName), [openByName])
   const openByKey = useCallback(
     (key: string) => {
-      const row = rows.find(r => r.key === key)
+      const row = rows.find(item => item.key === key)
       if (row) openByName(row.fullName)
     },
     [rows, openByName]
   )
   const closeDetails = useCallback(() => {
-    const row = rows.find(r => r.fullName.toLowerCase() === repo.toLowerCase())
+    const row = rows.find(item => item.fullName.toLowerCase() === repo.toLowerCase())
     setParams({ repo: "" })
     // The row you came from lights up for a moment, so you can find your place again.
     if (row) {
@@ -4706,12 +5331,15 @@ function TrendingPageContent() {
 
   const sortBy = (key: SortKey) => (key === sort ? setParams({ dir: dir === "desc" ? "asc" : "desc" }) : setParams({ sort: key, dir: defaultDir(key) }))
 
-  // ─── Words ───────────────────────────────────────────────────────────────
-  const modeLabel = MODES.find(m => m.value === mode)?.label ?? ""
-  const windowLabel = WINDOWS.find(w => w.value === windowKey)?.label ?? ""
-  const scope = `${modeLabel}${mode === "recent" ? `, created in the last ${windowLabel}` : ""}${language ? `, ${language}` : ""}`
+  return {
+    params, setParams, ...meta, list, now, isSaved, toggle, hotKey, setHotKey, flashKey, setFlashKey,
+    filtersOpen, setFiltersOpen, overviewOpen, setOverviewChoice, showBackToTop, rows, initialLoading,
+    listError, empty, resetFilters, changeFilters, openByName, openRow, openByKey, closeDetails, sortBy,
+  }
+}
 
-  const filtersButton = (
+function TrendingFilterTrigger({ activeCount }: { activeCount: number }) {
+  return (
     <button type="button" className="tr-btn tr-xl-hide">
       <SlidersHorizontal aria-hidden="true" />
       Filters
@@ -4723,127 +5351,161 @@ function TrendingPageContent() {
       ) : null}
     </button>
   )
+}
 
+function TrendingDesktopFilters({ page }: { page: ReturnType<typeof useTrendingPageController> }) {
+  return (
+    <aside className="hidden xl:sticky xl:top-20 xl:block xl:self-start" aria-label="Filters">
+      <div className="tr-panel tr-scroll max-h-[calc(100dvh-6.5rem)] overflow-y-auto p-4">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="tr-title flex items-center gap-2">
+            <SlidersHorizontal className="size-3.5 text-[var(--tr-ac)]" aria-hidden="true" />
+            Filters
+            {page.activeCount > 0 ? <span className="tr-num rounded-[4px] bg-[var(--tr-ac-fill)] px-1.5 py-0.5 text-[12px] font-semibold leading-none text-[var(--tr-ac)]">{page.activeCount}</span> : null}
+          </h2>
+          <button type="button" className="tr-btn tr-btn--ghost tr-btn--sm" onClick={page.resetFilters} disabled={page.activeCount === 0}>
+            <RotateCcw aria-hidden="true" /> Reset
+          </button>
+        </div>
+        <FilterPanel values={page.filters} onChange={page.changeFilters} searchActive={page.searching} />
+      </div>
+    </aside>
+  )
+}
+
+function TrendingStatusText({ page }: { page: ReturnType<typeof useTrendingPageController> }) {
+  const { initialLoading, searching, rows, scope, params } = page
+  const { q, language } = params
+  if (initialLoading) return <>Loading repositories</>
+  const loaded = rows.length > 0 ? <span className="ml-3 text-[var(--tr-dim)]"><span className="sr-only">. </span>{plural(rows.length, "repository", "repositories")} loaded</span> : null
+  return searching ? (
+    <>
+      Results for <span className="text-[var(--tr-fg)]">“{q}”</span>
+      {language ? ` in ${language}` : ""}
+      {loaded}
+    </>
+  ) : (
+    <>
+      <span className="text-[var(--tr-fg)]">{scope}</span>
+      {loaded}
+    </>
+  )
+}
+
+function TrendingResultsToolbar({ page }: { page: ReturnType<typeof useTrendingPageController> }) {
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2">
+      <p className="min-w-0 flex-1 basis-full truncate text-[13px] text-[var(--tr-mut)] sm:basis-0" role="status" aria-live="polite">
+        <TrendingStatusText page={page} />
+      </p>
+      {page.searching ? (
+        <button type="button" className="tr-btn" onClick={() => page.setParams({ q: "" })}>
+          <ChevronLeft aria-hidden="true" /> Back to trending
+        </button>
+      ) : null}
+      <FiltersSheet
+        open={page.filtersOpen}
+        onOpenChange={page.setFiltersOpen}
+        trigger={<TrendingFilterTrigger activeCount={page.activeCount} />}
+        values={page.filters}
+        onChange={page.changeFilters}
+        onReset={page.resetFilters}
+        canReset={page.activeCount > 0}
+        activeCount={page.activeCount}
+        searchActive={page.searching}
+      />
+      <SortMenu sort={page.params.sort} dir={page.params.dir} onChange={patch => page.setParams(patch)} partial={page.list.hasMore} />
+      <ViewToggle view={page.params.view} onChange={next => page.setParams({ view: next })} />
+    </div>
+  )
+}
+
+function TrendingResultsBody({ page }: { page: ReturnType<typeof useTrendingPageController> }) {
+  const { initialLoading, listError, empty, searching, params, rows, list } = page
+  if (initialLoading) return params.view === "board" ? <BoardSkeleton /> : <CardsSkeleton />
+  if (listError && rows.length === 0) return <ErrorBox error={listError} onRetry={list.reload} />
+  if (empty) return searching
+    ? <EmptySearch query={params.q} onBack={() => page.setParams({ q: "" })} />
+    : <EmptyFilters onReset={page.resetFilters} />
+
+  const save = (row: Row) => page.toggle("repo", { ...(row.repo as RepoWithBlurb), savedFrom: "trending" })
+  const saved = (row: Row) => page.isSaved("repo", row.repo)
+  return (
+    <>
+      {params.view === "board" ? (
+        <Board rows={rows} sort={params.sort} dir={params.dir} onSort={page.sortBy} hotKey={page.hotKey} flashKey={page.flashKey} now={page.now} busy={list.loading} isSaved={saved} onSave={save} onOpen={page.openRow} onHot={page.setHotKey} />
+      ) : (
+        <Cards rows={rows} hotKey={page.hotKey} flashKey={page.flashKey} now={page.now} busy={list.loading} isSaved={saved} onSave={save} onOpen={page.openRow} onHot={page.setHotKey} />
+      )}
+      {rows.length > 0 ? <LoadMore shown={rows.length} hasMore={list.hasMore} loading={list.loadingMore || list.loading} error={listError} page={list.page} onMore={list.loadMore} /> : null}
+    </>
+  )
+}
+
+function TrendingResultsSection({ page }: { page: ReturnType<typeof useTrendingPageController> }) {
+  return (
+    <section aria-labelledby="trending-results-heading" className="min-w-0">
+      <h2 id="trending-results-heading" className="sr-only">{page.searching ? "Search results" : "Trending repositories"}</h2>
+      <TrendingResultsToolbar page={page} />
+      <ActiveFilters values={page.effective} onChange={page.changeFilters} onReset={page.resetFilters} />
+      <Overview
+        rows={page.rows}
+        loading={page.initialLoading}
+        open={page.overviewOpen}
+        onToggle={() => page.setOverviewChoice(!page.overviewOpen)}
+        now={page.now}
+        hotKey={page.hotKey}
+        onHot={page.setHotKey}
+        onOpen={page.openByKey}
+        language={page.params.language}
+        canPick
+        onPickLanguage={next => page.setParams({ language: next })}
+      />
+      <TrendingResultsBody page={page} />
+    </section>
+  )
+}
+
+function TrendingPageColumns({ page }: { page: ReturnType<typeof useTrendingPageController> }) {
+  return (
+    <div className="pt-8 xl:grid xl:grid-cols-[300px_minmax(0,1fr)] xl:items-start xl:gap-6">
+      <TrendingDesktopFilters page={page} />
+      <TrendingResultsSection page={page} />
+    </div>
+  )
+}
+
+function TrendingPageShell({ page }: { page: ReturnType<typeof useTrendingPageController> }) {
   return (
     <div data-accent="amber" className="tr-root relative isolate min-h-screen overflow-x-clip bg-[var(--tr-bg)] text-[var(--tr-fg)] antialiased [color-scheme:dark]">
       <Navbar />
       <div className="tr-bg" aria-hidden="true" />
-
       <main className="tr-frame relative mx-auto w-full max-w-[1280px] px-4 pb-28 pt-16 sm:px-6 xl:pb-20">
-        <Hero committed={q} language={language} onCommit={next => setParams({ q: next })} onOpenRepo={openByName} />
-
+        <Hero committed={page.params.q} language={page.params.language} onCommit={next => page.setParams({ q: next })} onOpenRepo={page.openByName} />
         <div className="border-t border-[var(--tr-line)]" aria-hidden="true" />
-
-        <div className="pt-8 xl:grid xl:grid-cols-[300px_minmax(0,1fr)] xl:items-start xl:gap-6">
-          <aside className="hidden xl:sticky xl:top-20 xl:block xl:self-start" aria-label="Filters">
-            <div className="tr-panel tr-scroll max-h-[calc(100dvh-6.5rem)] overflow-y-auto p-4">
-              <div className="mb-4 flex items-center justify-between gap-3">
-                <h2 className="tr-title flex items-center gap-2">
-                  <SlidersHorizontal className="size-3.5 text-[var(--tr-ac)]" aria-hidden="true" />
-                  Filters
-                  {activeCount > 0 ? <span className="tr-num rounded-[4px] bg-[var(--tr-ac-fill)] px-1.5 py-0.5 text-[12px] font-semibold leading-none text-[var(--tr-ac)]">{activeCount}</span> : null}
-                </h2>
-                <button type="button" className="tr-btn tr-btn--ghost tr-btn--sm" onClick={resetFilters} disabled={activeCount === 0}>
-                  <RotateCcw aria-hidden="true" /> Reset
-                </button>
-              </div>
-              <FilterPanel values={filters} onChange={changeFilters} searchActive={searching} />
-            </div>
-          </aside>
-
-          <section aria-labelledby="trending-results-heading" className="min-w-0">
-            <h2 id="trending-results-heading" className="sr-only">
-              {searching ? "Search results" : "Trending repositories"}
-            </h2>
-
-            <div className="mb-3 flex flex-wrap items-center gap-2">
-              <p className="min-w-0 flex-1 basis-full truncate text-[13px] text-[var(--tr-mut)] sm:basis-0" role="status" aria-live="polite">
-                {initialLoading ? (
-                  "Loading repositories"
-                ) : searching ? (
-                  <>
-                    Results for <span className="text-[var(--tr-fg)]">“{q}”</span>
-                    {language ? ` in ${language}` : ""}
-                    {rows.length > 0 ? <span className="ml-3 text-[var(--tr-dim)]"><span className="sr-only">. </span>{plural(rows.length, "repository", "repositories")} loaded</span> : null}
-                  </>
-                ) : (
-                  <>
-                    <span className="text-[var(--tr-fg)]">{scope}</span>
-                    {rows.length > 0 ? <span className="ml-3 text-[var(--tr-dim)]"><span className="sr-only">. </span>{plural(rows.length, "repository", "repositories")} loaded</span> : null}
-                  </>
-                )}
-              </p>
-              {searching ? (
-                <button type="button" className="tr-btn" onClick={() => setParams({ q: "" })}>
-                  <ChevronLeft aria-hidden="true" /> Back to trending
-                </button>
-              ) : null}
-              <FiltersSheet open={filtersOpen} onOpenChange={setFiltersOpen} trigger={filtersButton} values={filters} onChange={changeFilters} onReset={resetFilters} canReset={activeCount > 0} activeCount={activeCount} searchActive={searching} />
-              <SortMenu sort={sort} dir={dir} onChange={patch => setParams(patch)} partial={list.hasMore} />
-              <ViewToggle view={view} onChange={next => setParams({ view: next })} />
-            </div>
-
-            <ActiveFilters values={effective} onChange={changeFilters} onReset={resetFilters} />
-
-            <Overview
-              rows={rows}
-              loading={initialLoading}
-              open={overviewOpen}
-              onToggle={() => setOverviewChoice(!overviewOpen)}
-              now={now}
-              hotKey={hotKey}
-              onHot={setHotKey}
-              onOpen={openByKey}
-              language={language}
-              canPick
-              onPickLanguage={next => setParams({ language: next })}
-            />
-
-            {initialLoading ? (
-              view === "board" ? (
-                <BoardSkeleton />
-              ) : (
-                <CardsSkeleton />
-              )
-            ) : listError && rows.length === 0 ? (
-              <ErrorBox error={listError} onRetry={list.reload} />
-            ) : empty ? (
-              searching ? (
-                <EmptySearch query={q} onBack={() => setParams({ q: "" })} />
-              ) : (
-                <EmptyFilters onReset={resetFilters} />
-              )
-            ) : (
-              <>
-                {view === "board" ? (
-                  <Board rows={rows} sort={sort} dir={dir} onSort={sortBy} hotKey={hotKey} flashKey={flashKey} now={now} busy={list.loading} isSaved={r => isSaved("repo", r.repo)} onSave={r => toggle("repo", { ...(r.repo as RepoWithBlurb), savedFrom: "trending" })} onOpen={openRow} onHot={setHotKey} />
-                ) : (
-                  <Cards rows={rows} hotKey={hotKey} flashKey={flashKey} now={now} busy={list.loading} isSaved={r => isSaved("repo", r.repo)} onSave={r => toggle("repo", { ...(r.repo as RepoWithBlurb), savedFrom: "trending" })} onOpen={openRow} onHot={setHotKey} />
-                )}
-                {rows.length > 0 ? <LoadMore shown={rows.length} hasMore={list.hasMore} loading={list.loadingMore || list.loading} error={listError} page={list.page} onMore={list.loadMore} /> : null}
-              </>
-            )}
-          </section>
-        </div>
+        <TrendingPageColumns page={page} />
       </main>
-
-      <BackToTop visible={showBackToTop} />
-
+      <BackToTop visible={page.showBackToTop} />
       <DetailsSheet
-        fullName={repo}
-        onClose={closeDetails}
-        rows={rows}
-        now={now}
-        isSaved={r => isSaved("repo", r)}
-        onSave={r => toggle("repo", { ...(r as RepoWithBlurb), savedFrom: "trending" })}
-        onNavigate={name => setParams({ repo: name })}
+        fullName={page.params.repo}
+        onClose={page.closeDetails}
+        rows={page.rows}
+        now={page.now}
+        isSaved={repo => page.isSaved("repo", repo)}
+        onSave={repo => page.toggle("repo", { ...(repo as RepoWithBlurb), savedFrom: "trending" })}
+        onNavigate={name => page.setParams({ repo: name })}
       />
-
       {/* Injected raw (not as React text) so selectors like `>` and quotes survive server rendering. */}
       <style dangerouslySetInnerHTML={{ __html: TR_CSS }} />
     </div>
   )
 }
+
+function TrendingPageContent() {
+  const page = useTrendingPageController()
+  return <TrendingPageShell page={page} />
+}
+
 
 export default function TrendingPage() {
   return (

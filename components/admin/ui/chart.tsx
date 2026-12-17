@@ -3,8 +3,41 @@
 // shadcn/ui new-york-v4 (MIT). Colour classes are bound to the admin's scoped variables (app/admin/admin.css, design.md section 15).
 import * as React from "react"
 import { cn } from "@/components/lib/utils"
-import * as RechartsPrimitive from "recharts"
-import type { TooltipValueType } from "recharts"
+// Keep the library behind one lazy boundary so Recharts receives its real
+// component types (rather than individually lazy-wrapped chart primitives).
+type RechartsModule = typeof import("recharts")
+type ChartChildren = (recharts: RechartsModule) => React.ReactNode
+
+type ChartRendererProps = {
+  initialDimension: { width: number; height: number }
+  children: ChartChildren
+}
+
+const RechartsRenderer = React.lazy(async () => {
+  const recharts = await import("recharts")
+
+  function Renderer({ initialDimension, children }: ChartRendererProps) {
+    return (
+      <recharts.ResponsiveContainer initialDimension={initialDimension}>
+        {children(recharts)}
+      </recharts.ResponsiveContainer>
+    )
+  }
+
+  return { default: Renderer }
+})
+
+const ChartTooltip = React.lazy(() =>
+  import("recharts").then(({ Tooltip }) => ({ default: Tooltip }))
+)
+ChartTooltip.displayName = "Tooltip"
+
+const ChartLegend = React.lazy(() =>
+  import("recharts").then(({ Legend }) => ({ default: Legend }))
+)
+ChartLegend.displayName = "Legend"
+
+type TooltipValueType = import("recharts").TooltipValueType
 
 // Format: { THEME_NAME: CSS_SELECTOR }
 const THEMES = { light: "", dark: ".dark" } as const
@@ -48,9 +81,7 @@ function ChartContainer({
   ...props
 }: React.ComponentProps<"div"> & {
   config: ChartConfig
-  children: React.ComponentProps<
-    typeof RechartsPrimitive.ResponsiveContainer
-  >["children"]
+  children: React.ReactNode | ChartChildren
   initialDimension?: {
     width: number
     height: number
@@ -58,9 +89,10 @@ function ChartContainer({
 }) {
   const uniqueId = React.useId()
   const chartId = `chart-${id ?? uniqueId.replace(/:/g, "")}`
+  const contextValue = React.useMemo(() => ({ config }), [config])
 
   return (
-    <ChartContext.Provider value={{ config }}>
+    <ChartContext.Provider value={contextValue}>
       <div
         data-slot="chart"
         data-chart={chartId}
@@ -71,11 +103,11 @@ function ChartContainer({
         {...props}
       >
         <ChartStyle id={chartId} config={config} />
-        <RechartsPrimitive.ResponsiveContainer
-          initialDimension={initialDimension}
-        >
-          {children}
-        </RechartsPrimitive.ResponsiveContainer>
+        <React.Suspense fallback={<div className="h-full w-full" aria-hidden />}>
+          <RechartsRenderer initialDimension={initialDimension}>
+            {typeof children === "function" ? children : () => children}
+          </RechartsRenderer>
+        </React.Suspense>
       </div>
     </ChartContext.Provider>
   )
@@ -114,7 +146,7 @@ ${colorConfig
   )
 }
 
-const ChartTooltip = RechartsPrimitive.Tooltip
+
 
 function ChartTooltipContent({
   active,
@@ -130,7 +162,7 @@ function ChartTooltipContent({
   color,
   nameKey,
   labelKey,
-}: React.ComponentProps<typeof RechartsPrimitive.Tooltip> &
+}: React.ComponentProps<typeof import("recharts").Tooltip> &
   React.ComponentProps<"div"> & {
     hideLabel?: boolean
     hideIndicator?: boolean
@@ -138,7 +170,7 @@ function ChartTooltipContent({
     nameKey?: string
     labelKey?: string
   } & Omit<
-    RechartsPrimitive.DefaultTooltipContentProps<
+    import("recharts").DefaultTooltipContentProps<
       TooltipValueType,
       TooltipNameType
     >,
@@ -146,7 +178,7 @@ function ChartTooltipContent({
   >) {
   const { config } = useChart()
 
-  const tooltipLabel = React.useMemo(() => {
+  const tooltipLabel = (() => {
     if (hideLabel || !payload?.length) {
       return null
     }
@@ -172,15 +204,7 @@ function ChartTooltipContent({
     }
 
     return <div className={cn("font-medium", labelClassName)}>{value}</div>
-  }, [
-    label,
-    labelFormatter,
-    payload,
-    hideLabel,
-    labelClassName,
-    config,
-    labelKey,
-  ])
+  })()
 
   if (!active || !payload?.length) {
     return null
@@ -270,7 +294,7 @@ function ChartTooltipContent({
   )
 }
 
-const ChartLegend = RechartsPrimitive.Legend
+
 
 function ChartLegendContent({
   className,
@@ -281,7 +305,7 @@ function ChartLegendContent({
 }: React.ComponentProps<"div"> & {
   hideIcon?: boolean
   nameKey?: string
-} & RechartsPrimitive.DefaultLegendContentProps) {
+} & import("recharts").DefaultLegendContentProps) {
   const { config } = useChart()
 
   if (!payload?.length) {

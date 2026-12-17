@@ -117,7 +117,7 @@ export async function GET(request: NextRequest) {
   };
 
   try {
-    const res = await fetch(url, { headers, next: { revalidate: REVALIDATE_SECONDS } });
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(10_000), next: { revalidate: REVALIDATE_SECONDS } });
 
     if (res.status === 403 || res.status === 429) {
       const remaining = res.headers.get("x-ratelimit-remaining");

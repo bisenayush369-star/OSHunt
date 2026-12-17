@@ -8,12 +8,12 @@
  * for example https://buymeacoffee.com/yourname. Until then the button opens the Buy Me a Coffee home page.
  * The button on /coffee and the one in the footer open it. Every other "Buy me a coffee" link on the site opens /coffee.
  */
-export const BMC_URL = process.env.NEXT_PUBLIC_BMC_URL?.trim() || "https://buymeacoffee.com"
+export const BMC_URL = process.env.NEXT_PUBLIC_BMC_URL?.trim() || "https://buymeacoffee.com/takken"
 
 /** The one public contact address, used by the contact page, the legal pages and /coffee. */
 export const CONTACT_EMAIL = "hello.oshunt@gmail.com"
 
-export type NavIcon = "search" | "trending" | "target" | "lens" | "bookmark" | "gauge" | "book" | "coffee"
+export type NavIcon = "search" | "compass" | "trending" | "target" | "lens" | "bookmark" | "gauge" | "book" | "coffee"
 
 export interface NavItem {
   href: string
@@ -25,7 +25,7 @@ export interface NavItem {
 
 /** The four tools. They are the whole navbar. */
 export const NAV_LINKS: NavItem[] = [
-  { href: "/discovery", label: "Discovery", desc: "Describe the project you want in plain words and get matching repos.", icon: "search" },
+  { href: "/discovery", label: "Discovery", desc: "Describe the project you want in plain words and get matching repos.", icon: "compass" },
   { href: "/trending", label: "Trending", desc: "Repos gaining stars this week or this month, ranked.", icon: "trending" },
   { href: "/hunt", label: "Hunt", desc: "Open issues for your stack, by difficulty, bounty and repo activity.", icon: "target" },
   { href: "/gitlense", label: "GitLense", desc: "Paste a repo or issue link and get a plain-English briefing.", icon: "lens" },

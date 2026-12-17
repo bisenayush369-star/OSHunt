@@ -5,13 +5,10 @@ import { m } from "framer-motion"
 import { Check, Crosshair } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/components/lib/utils"
+import { AUTH_PROVIDERS, type AuthProviderId } from "./provider-buttons.constants"
 
-export const AUTH_PROVIDERS = [
-  { id: "github", label: "GitHub", icon: "/github.svg" },
-  { id: "google", label: "Google", icon: "/google.svg" },
-] as const
+export type { AuthProviderId } from "./provider-buttons.constants"
 
-export type AuthProviderId = (typeof AUTH_PROVIDERS)[number]["id"]
 
 export function AuthProviderButtons({
   busy,

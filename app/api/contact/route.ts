@@ -75,6 +75,7 @@ function rateLimit(key: string, now: number) {
  * Best-effort identity for rate limiting. What a visitor can forge depends on the host:
  *  - CONTACT_IP_HEADER, when set, names a header your host writes itself and overwrites
  *    (Vercel: x-vercel-forwarded-for, Cloudflare: cf-connecting-ip).
+ *  - On Netlify, x-nf-client-connection-ip, which Netlify sets itself.
  *  - Otherwise the LAST x-forwarded-for entry, which is the address your nearest proxy saw.
  *    Earlier entries are whatever the visitor sent, so they are never trusted.
  *  - Then x-real-ip. With none of these, all visitors share one bucket.
@@ -84,7 +85,10 @@ function rateLimit(key: string, now: number) {
 function clientKey(req: Request) {
   const named = process.env.CONTACT_IP_HEADER?.trim().toLowerCase();
   const raw =
-    (named && req.headers.get(named)) || req.headers.get("x-forwarded-for") || req.headers.get("x-real-ip");
+    (named && req.headers.get(named)) ||
+    req.headers.get("x-nf-client-connection-ip") || // Netlify writes this itself, a visitor cannot set it
+    req.headers.get("x-forwarded-for") ||
+    req.headers.get("x-real-ip");
   const address = raw?.split(",").at(-1)?.trim().slice(0, MAX_ADDRESS_LENGTH);
   if (!address) return UNKNOWN_CLIENT;
   return createHash("sha256").update(address).digest("base64url");

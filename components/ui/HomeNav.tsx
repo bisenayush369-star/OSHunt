@@ -2,6 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import { useSession } from "next-auth/react"
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type RefObject, type SetStateAction } from "react"
 import { ChevronDown, LogOut, Menu, X } from "lucide-react"
 import "@/components/site/site.css"
@@ -11,7 +12,7 @@ import { NAV_ICONS } from "@/components/site/icons"
 import { SiteFonts } from "@/components/site/fonts"
 import { BrandLockup } from "@/components/site/mark"
 import { CommandPalette } from "@/components/site/palette"
-import { loadMe, type Me } from "@/components/site/session"
+import type { Me } from "@/components/site/session"
 import { getDisplayInitials } from "@/components/lib/profile"
 
 /**
@@ -61,16 +62,17 @@ type Pathname = ReturnType<typeof usePathname>
 
 // ── Small hooks, so the component below reads as layout ──────────────────────
 
-function useMe() {
-  const [me, setMe] = useState<Me | undefined>(undefined)
-  useEffect(() => {
-    let live = true
-    loadMe().then((value) => live && setMe(value))
-    return () => {
-      live = false
-    }
-  }, [])
-  return me
+function useMe(): Me | null | undefined {
+  const { data: session, status } = useSession()
+  if (status === "loading") return undefined
+  if (status === "unauthenticated" || !session?.user) return null
+
+  return {
+    id: (session.user as { id?: string }).id ?? "unknown",
+    name: session.user.name ?? null,
+    email: session.user.email ?? null,
+    image: session.user.image ?? null,
+  }
 }
 
 function useScrolled() {
@@ -202,7 +204,7 @@ function DesktopLinks({ pathname }: { pathname: Pathname }) {
 }
 
 /** Right-hand side: a placeholder while the session loads, then the account menu (desktop) or the Login and Get started buttons (every width). */
-function AccountArea({ me, pathname, open, setOpen, hover, onSignOut }: { me: Me | undefined; pathname: Pathname; open: boolean; setOpen: (open: boolean) => void; hover: Hover; onSignOut: () => void }) {
+function AccountArea({ me, pathname, open, setOpen, hover, onSignOut }: { me: Me | null | undefined; pathname: Pathname; open: boolean; setOpen: (open: boolean) => void; hover: Hover; onSignOut: () => void }) {
   // A mouse that reached the button has already opened the menu by hovering, so its click must not close it again.
   // Touch and keyboard have no hover, so for them the click toggles.
   const pointer = useRef("")
@@ -262,7 +264,7 @@ function AccountArea({ me, pathname, open, setOpen, hover, onSignOut }: { me: Me
 }
 
 /** The phone menu: the four tools, the coffee link, and the account. */
-function MobileSheet({ pathname, me, onClose, onSignOut }: { pathname: Pathname; me: Me | undefined; onClose: () => void; onSignOut: () => void }) {
+function MobileSheet({ pathname, me, onClose, onSignOut }: { pathname: Pathname; me: Me | null | undefined; onClose: () => void; onSignOut: () => void }) {
   return (
     <div id="os-mobile-nav" className="os-nav-sheet">
       <div className="os-nav-sheet-in">

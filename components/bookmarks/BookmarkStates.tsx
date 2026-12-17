@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowRight, Bookmark, CloudOff, Compass, Crosshair, Download, History, LoaderCircle, LogIn, SearchX, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Skeleton } from "@/components/admin/ui/skeleton";
 import { RepoGrid } from "@/components/discovery/RepoGrid";
 import type { AiTakeState, Repo } from "@/components/types/discovery";
 import { BOOKMARK_ROUTES } from "@/components/lib/bookmarks/config";

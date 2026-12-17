@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import type { UsageBucket, UsageSection, UsageService } from "./contract";
 import { dense, exec, isMissingRelation, n, newId, q, ts } from "./db";
 

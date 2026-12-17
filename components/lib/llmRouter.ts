@@ -19,6 +19,13 @@ import type { ToolDefinition } from "./repoIntelligence/agent/tools";
 //   LLM_WARN_PROMPT_TOKENS  Warn when a prompt is bigger than this (default 8000).
 //   ANTHROPIC_MAX_TOKENS    Output ceiling for Claude (default 16000).
 //
+//   Providers that need a second setting besides the key (without it they stay out of the rotation, and the
+//   server log says why):
+//     CLOUDFLARE_ACCOUNT_ID   Workers AI puts the account id in its URL. Key: CLOUDFLARE_API_KEY (an API token).
+//     AIONLABS_BASE_URL       Aion Labs' OpenAI-compatible base address, ending in /v1. Key: AIONLABS_API_KEY.
+//   Keys: GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, ZAI_API_KEY, NVIDIA_API_KEY, COHERE_API_KEY,
+//         ANTHROPIC_API_KEY, META_API_KEY, CLOUDFLARE_API_KEY, MISTRAL_API_KEY, AIONLABS_API_KEY.
+//
 // HOW THE ORDER IS CHOSEN
 //   1. LLM_PROVIDER_ORDER, when set, decides the order of the providers it names.
 //   2. For all the others (or for everyone, when it is empty) the router uses what it has learned: it remembers
@@ -78,15 +85,45 @@ interface ProviderConfig {
   apiKey: string | undefined;
 }
 
+// Two providers cannot work with a key alone. Without their second setting they get no key here, so they stay out of
+// the rotation instead of failing every request, and a warning says what is missing.
+const CLOUDFLARE_ACCOUNT_ID = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+const AIONLABS_BASE_URL = process.env.AIONLABS_BASE_URL?.trim().replace(/\/+$/, "");
+if (process.env.CLOUDFLARE_API_KEY && !CLOUDFLARE_ACCOUNT_ID) {
+  console.warn("[LLM] CLOUDFLARE_API_KEY is set but CLOUDFLARE_ACCOUNT_ID is not. Cloudflare stays out of the rotation until it is.");
+}
+if (process.env.AIONLABS_API_KEY && !AIONLABS_BASE_URL) {
+  console.warn("[LLM] AIONLABS_API_KEY is set but AIONLABS_BASE_URL is not. Aion Labs stays out of the rotation until it is.");
+}
+
+// The order here is the order the providers are listed in. Legacy providers at the end only run when their key is set.
 const OPENAI_COMPATIBLE_PROVIDERS: Record<string, ProviderConfig> = {
   // FIX: Groq model ids carry the publisher prefix ("openai/gpt-oss-20b"), without it Groq returns model_not_found.
   GROQ: { url: "https://api.groq.com/openai/v1", model: pick(process.env.GROQ_MODEL, "openai/gpt-oss-20b"), apiKey: process.env.GROQ_API_KEY },
   OPENROUTER: { url: "https://openrouter.ai/api/v1", model: pick(process.env.OPENROUTER_MODEL, "openai/gpt-oss-120b"), apiKey: process.env.OPENROUTER_API_KEY },
+  // Z.ai (GLM). Address and model from https://docs.z.ai/api-reference/introduction. A GLM Coding Plan key uses a different endpoint.
+  ZAI: { url: "https://api.z.ai/api/paas/v4", model: pick(process.env.ZAI_MODEL, "glm-5.3"), apiKey: process.env.ZAI_API_KEY },
   NVIDIA: { url: "https://integrate.api.nvidia.com/v1", model: pick(process.env.NVIDIA_MODEL, "nvidia/nemotron-3-ultra-550b-a55b"), apiKey: process.env.NVIDIA_API_KEY },
-  DEEPSEEK: { url: "https://api.deepseek.com/v1", model: pick(process.env.DEEPSEEK_MODEL, "deepseek-v4-flash"), apiKey: process.env.DEEPSEEK_API_KEY },
+  // Meta's Llama API, OpenAI-compatible address. Which models a key can use depends on the account:
+  // GET https://api.llama.com/compat/v1/models lists yours, and META_MODEL overrides the default.
+  META: { url: "https://api.llama.com/compat/v1", model: pick(process.env.META_MODEL, "Llama-4-Maverick-17B-128E-Instruct-FP8"), apiKey: process.env.META_API_KEY },
+  // Cloudflare Workers AI, OpenAI-compatible address (the account id is part of it). The default is the model its docs use.
+  CLOUDFLARE: {
+    url: `https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID ?? ""}/ai/v1`,
+    model: pick(process.env.CLOUDFLARE_MODEL, "@cf/meta/llama-3.1-8b-instruct"),
+    apiKey: CLOUDFLARE_ACCOUNT_ID ? process.env.CLOUDFLARE_API_KEY : undefined,
+  },
   // FIX: "mistral-open-128b" is not a real model id (HTTP 400 invalid_model).
   // "mistral-large-latest" returned 403 tier_not_allowed on this account, so default to the small model.
   MISTRAL: { url: "https://api.mistral.ai/v1", model: pick(process.env.MISTRAL_MODEL, "mistral-small-latest"), apiKey: process.env.MISTRAL_API_KEY },
+  // Aion Labs: its own API address could not be confirmed from public docs, so it is not guessed. Set AIONLABS_BASE_URL.
+  // The default model id is the one the AI/ML API catalogue lists, so check it against your Aion dashboard.
+  AIONLABS: {
+    url: AIONLABS_BASE_URL ?? "",
+    model: pick(process.env.AIONLABS_MODEL, "aion-labs/aion-3.5"),
+    apiKey: AIONLABS_BASE_URL ? process.env.AIONLABS_API_KEY : undefined,
+  },
+  DEEPSEEK: { url: "https://api.deepseek.com/v1", model: pick(process.env.DEEPSEEK_MODEL, "deepseek-v4-flash"), apiKey: process.env.DEEPSEEK_API_KEY },
   SILICONFLOW: { url: "https://api.siliconflow.cn/v1", model: pick(process.env.SILICONFLOW_MODEL, "deepseek-ai/DeepSeek-V4-Flash"), apiKey: process.env.SILICONFLOW_API_KEY },
   // FIX: api-inference.huggingface.co is the legacy host (it returns no address in nslookup).
   // The current OpenAI-compatible endpoint is router.huggingface.co/v1.
@@ -161,9 +198,13 @@ function shouldSendLimitAlert(name: string, used: number, max: number): boolean 
 const PROVIDER_LABELS: Record<string, string> = {
   GROQ: "Groq",
   OPENROUTER: "OpenRouter",
+  ZAI: "Z.ai",
   NVIDIA: "NVIDIA",
+  META: "Meta Llama",
+  CLOUDFLARE: "Cloudflare Workers AI",
   DEEPSEEK: "DeepSeek",
   MISTRAL: "Mistral",
+  AIONLABS: "Aion Labs",
   SILICONFLOW: "SiliconFlow",
   HUGGINGFACE: "Hugging Face",
   GITHUB_MODELS: "GitHub Models",
@@ -184,6 +225,13 @@ const NAME_ALIASES: Record<string, string> = {
   MISTRAL_AI: "MISTRAL",
   GITHUB_MODEL: "GITHUB_MODELS",
   NVIDIA_NIM: "NVIDIA",
+  Z_AI: "ZAI",
+  ZHIPU: "ZAI",
+  META_LLAMA: "META",
+  WORKERS_AI: "CLOUDFLARE",
+  CLOUDFLARE_WORKERS_AI: "CLOUDFLARE",
+  AION_LABS: "AIONLABS",
+  AION: "AIONLABS",
 };
 
 /** "Gemini", " gemini ", "Hugging Face" and "Claude" become GEMINI, GEMINI, HUGGINGFACE and ANTHROPIC. */
@@ -319,9 +367,13 @@ const RESET = "\x1b[0m";
 const ENV_VAR_BY_PROVIDER: Record<string, string> = {
   GROQ: "GROQ_API_KEY",
   OPENROUTER: "OPENROUTER_API_KEY",
+  ZAI: "ZAI_API_KEY",
   NVIDIA: "NVIDIA_API_KEY",
+  META: "META_API_KEY",
+  CLOUDFLARE: "CLOUDFLARE_API_KEY",
   DEEPSEEK: "DEEPSEEK_API_KEY",
   MISTRAL: "MISTRAL_API_KEY",
+  AIONLABS: "AIONLABS_API_KEY",
   SILICONFLOW: "SILICONFLOW_API_KEY",
   HUGGINGFACE: "HUGGINGFACE_API_KEY",
   GITHUB_MODELS: "GITHUB_MODELS_KEY",
@@ -530,6 +582,10 @@ function normalizeToolCalls(toolCalls: unknown): AgenticToolCall[] | null {
 }
 
 // --- One HTTP exchange: send, read the body, parse it ----------------------------------------
+// A provider that hangs must not use up the whole request. After this long the attempt fails (the body read is
+// included) and the router moves on to the next provider.
+const PROVIDER_TIMEOUT_MS = 30_000;
+
 // The body is read INSIDE trackUsage, so the usage row gets the real duration and the token counts
 // (the admin page shows tokens per provider from those rows).
 /* eslint-disable @typescript-eslint/no-explicit-any -- provider replies are untyped JSON, read defensively with ?. */
@@ -617,6 +673,7 @@ async function callOpenAICompatible(
       exchange(() =>
         fetch(`${url}/chat/completions`, {
           method: "POST",
+          signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
           headers: {
             Authorization: `Bearer ${apiKey}`,
             "Content-Type": "application/json",
@@ -675,6 +732,7 @@ async function callGemini(
           `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
           {
             method: "POST",
+            signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
             // The key is sent as a header: a key in the URL ends up in logs, error texts and proxies.
             headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
             body: JSON.stringify(body),
@@ -708,6 +766,7 @@ async function callCohere(
       exchange(() =>
         fetch(`https://api.cohere.com/v2/chat`, {
           method: "POST",
+          signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
           headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
           body: JSON.stringify({ model: COHERE_MODEL, messages: toOpenAIMessages(messages, systemPrompt) }),
         })
@@ -781,6 +840,7 @@ async function callAnthropic(
       exchange(() =>
         fetch("https://api.anthropic.com/v1/messages", {
           method: "POST",
+          signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
           headers: {
             "x-api-key": apiKey,
             "anthropic-version": "2023-06-01",
@@ -876,18 +936,25 @@ function orderProviders(available: string[], weight: PromptWeight): string[] {
   if (wanted.length === 0) return byExpectedSpeed(available, weight);
 
   const named = new Set(wanted);
-  const availableSet = new Set(available)
+  const availableSet = new Set(available);
   const rest = byExpectedSpeed(available.filter((name) => !named.has(name)), weight);
   const ordered: string[] = [];
-  const orderedSet = new Set<string>()
+  const orderedSet = new Set<string>();
+  let restPlaced = false;
 
   for (const name of wanted) {
     if (name === "*") {
-      ordered.push(...rest);
+      if (!restPlaced) {
+        ordered.push(...rest);
+        rest.forEach((provider) => orderedSet.add(provider));
+      }
+      restPlaced = true;
     } else if (availableSet.has(name) && !orderedSet.has(name)) {
       ordered.push(name);
+      orderedSet.add(name);
     }
   }
+  if (!restPlaced) ordered.push(...rest);
   return ordered;
 }
 
@@ -896,16 +963,17 @@ function checkOrderSettingOnce(candidateNames: string[]) {
   if (state.orderSettingChecked) return;
   state.orderSettingChecked = true;
 
-  const candidateSet = new Set(candidateNames);
   const wanted = readOrderSetting().filter((name) => name !== "*");
-  const unknown = wanted.filter((name) => !KNOWN_PROVIDER_SET.has(name));
+  const knownProviders = new Set<string>(KNOWN_PROVIDERS);
+  const candidateSet = new Set(candidateNames);
+  const unknown = wanted.filter((name) => !knownProviders.has(name));
   if (unknown.length > 0) {
     console.warn(
       `[LLM] ⚠ LLM_PROVIDER_ORDER has unknown name(s): ${unknown.join(", ")}. ` +
         `Valid names: ${KNOWN_PROVIDERS.join(", ")} (and * for "all the others").`
     );
   }
-  const noKey = wanted.filter((name) => KNOWN_PROVIDER_SET.has(name) && !candidateSet.has(name));
+  const noKey = wanted.filter((name) => knownProviders.has(name) && !candidateSet.has(name));
   if (noKey.length > 0) {
     console.warn(
       `[LLM] ⚠ LLM_PROVIDER_ORDER lists ${noKey.join(", ")} but no API key is set for it ` +
@@ -1182,7 +1250,7 @@ async function runProviders(
   });
   const usageByName = matchProviderRows(usageRows);
   for (const [providerName, row] of usageByName) {
-    if (row.name !== providerName && KNOWN_PROVIDERS.includes(providerName) && !state.rowNoticeShown.has(row.name)) {
+    if (row.name !== providerName && KNOWN_PROVIDER_SET.has(providerName) && !state.rowNoticeShown.has(row.name)) {
       state.rowNoticeShown.add(row.name);
       console.log(
         `[LLM] ℹ ApiProvider row "${row.name}" is used for ${providerName} (names are matched ignoring case and spaces). ` +
@@ -1204,10 +1272,10 @@ async function runProviders(
   const size = describePromptSize(messages, systemPrompt, tools);
   const weight: PromptWeight = size.total >= HEAVY_PROMPT_TOKENS ? "heavy" : "light";
   checkOrderSettingOnce(candidateNames);
-  const candidateSet = new Set(candidateNames);
   const ordered = orderProviders(available, weight);
 
   // Repeat the reminder on every request until each broken provider is fixed.
+  const candidateSet = new Set(candidateNames);
   const stillBroken = [...needsFixing.entries()].filter(([name]) => candidateSet.has(name));
   if (stillBroken.length > 0) {
     const list = stillBroken.map(([name, entry]) => `${name} (${entry.problem})`).join("  |  ");

@@ -50,23 +50,6 @@ async function readJsonBody(req: NextRequest): Promise<Record<string, unknown>> 
   throw new HttpError(400, "Invalid request.")
 }
 
-function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(Object.assign(new Error("Timed out"), { code: "TIMEOUT" })), ms)
-  })
-  return Promise.race([work, limit]).finally(() => clearTimeout(timer))
-}
-
-/** Resolves with `fallback()` if `work` hasn't finished after `ms`. The timer is cleared as soon as `work` wins. */
-function orElse<T>(work: Promise<T>, ms: number, fallback: () => T): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const limit = new Promise<T>((resolve) => {
-    timer = setTimeout(() => resolve(fallback()), Math.max(0, ms))
-  })
-  return Promise.race([work, limit]).finally(() => clearTimeout(timer))
-}
-
 /** Turns anything thrown by the pipeline into a status and a message that is safe to show the user. */
 function describeFailure(err: unknown): { status: number; message: string } {
   if (err instanceof HttpError) return { status: err.status, message: err.message }
@@ -122,7 +105,7 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null)
 
 /** Models quote or prefix paths now and then; the tree check needs the bare repo-relative path. */
-const barePath = (v: unknown) => clip(v, 300).replace(/^[`'"]+|[`'"]+$/g, "").replace(/^\.?\//, "")
+const barePath = (v: unknown) => clip(v, 300).replace(/^[`'\"]+|[`'\"]+$/g, "").replace(/^\.?\//, "")
 
 function strings(v: unknown, max: number, each: number): string[] {
   const out: string[] = []

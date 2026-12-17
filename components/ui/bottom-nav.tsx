@@ -119,7 +119,7 @@ function BottomNav({
   const activeIndex = resolveActiveIndex(items, current)
 
   // Keep the pill parked on the last known tab when the current route is not in the bar.
-  const [pos, setPos] = React.useState(Math.max(activeIndex, 0))
+  const [pos, setPos] = React.useState(() => Math.max(activeIndex, 0))
   if (activeIndex >= 0 && activeIndex !== pos) setPos(activeIndex)
 
   if (items.length === 0) return null

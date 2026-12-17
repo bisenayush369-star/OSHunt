@@ -40,12 +40,396 @@ function useHydrated() {
   return React.useSyncExternalStore(subscribeNever, () => true, () => false);
 }
 
+function contactStatusText(status: Status, reference: string, sending: boolean, filled: number) {
+  if (status === "sent") return `sent · ${reference}`;
+  if (sending) return "sending…";
+  if (filled === 3) return "ready to send";
+  return `${filled} of 3 fields done`;
+}
+
+/**
+ * Keeps keyboard focus clear of a sticky header (WCAG 2.4.11, Focus Not Obscured): browsers
+ * otherwise treat the very top of the page as usable. This only raises a value your own CSS
+ * already sets, never lowers it, and is undone when the visitor leaves the page.
+ */
+function useStickyHeaderClearance() {
+  React.useEffect(() => {
+    const root = document.documentElement;
+    const styles = getComputedStyle(root);
+    if ((parseFloat(styles.scrollPaddingTop) || 0) >= 5 * (parseFloat(styles.fontSize) || 16)) return;
+    const previous = root.style.scrollPaddingTop;
+    root.style.scrollPaddingTop = "5rem";
+    return () => {
+      root.style.scrollPaddingTop = previous;
+    };
+  }, []);
+}
+
 function FieldError({ id, children }: { id: string; children: React.ReactNode }) {
   return (
     <p id={id} className="flex items-start gap-1.5 text-sm text-destructive">
       <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
       <span>{children}</span>
     </p>
+  );
+}
+
+/** What replaces the form once the message has gone out. */
+function SentPanel({
+  holdHeight,
+  sentTo,
+  reference,
+  successRef,
+  onReset,
+}: {
+  holdHeight: number | undefined;
+  sentTo: string;
+  reference: string;
+  successRef: React.Ref<HTMLHeadingElement>;
+  onReset: () => void;
+}) {
+  return (
+    <div
+      style={{ minHeight: holdHeight }}
+      className="flex min-h-[22rem] flex-col items-start justify-center gap-5 p-5 sm:p-8"
+    >
+      <span className="flex size-12 items-center justify-center rounded-full border border-primary/40 bg-primary/10 text-primary">
+        <Check aria-hidden className="size-6" />
+      </span>
+      <div className="min-w-0 space-y-2">
+        <h3
+          ref={successRef}
+          tabIndex={-1}
+          className="text-2xl font-semibold tracking-tight outline-hidden"
+        >
+          Message sent
+        </h3>
+        <p className="text-muted-foreground">
+          We usually reply within {CONTACT.replyTime}, to{" "}
+          <span className="font-medium text-foreground [overflow-wrap:anywhere]">{sentTo}</span>. If you don’t
+          see it, check your spam folder.
+        </p>
+      </div>
+      {reference && (
+        <p className="text-sm text-muted-foreground">
+          Reference{" "}
+          <code className="ml-1 select-all rounded border bg-muted px-1.5 py-0.5 font-mono text-foreground">
+            {reference}
+          </code>
+          . Quote it if you write to us again about this.
+        </p>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        className="h-11 cursor-pointer focus-visible:outline-hidden"
+        onClick={onReset}
+      >
+        Send another message
+      </Button>
+    </div>
+  );
+}
+
+/** The list of problems at the top of the form after a failed send; each one jumps to its field. */
+function ErrorSummary({
+  errors,
+  summaryRef,
+}: {
+  errors: { field: ContactField; text: string }[];
+  summaryRef: React.Ref<HTMLDivElement>;
+}) {
+  return (
+    <div
+      ref={summaryRef}
+      tabIndex={-1}
+      role="alert"
+      aria-labelledby="contact-error-title"
+      className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <h3 id="contact-error-title" className="flex items-center gap-2 text-sm font-semibold text-[#efefef]">
+        <CircleAlert aria-hidden className="size-4 shrink-0 text-[#ff5f56]" />
+        Fix {errors.length} {errors.length === 1 ? "field" : "fields"} before sending
+      </h3>
+      <ul className="mt-2 space-y-1 pl-6 text-sm">
+        {errors.map(({ field, text }) => (
+          <li key={field}>
+            <a
+              href={`#${FIELD_ID[field]}`}
+              onClick={(event) => {
+                event.preventDefault();
+                document.getElementById(FIELD_ID[field])?.focus();
+              }}
+              className="underline underline-offset-4 hover:text-foreground"
+            >
+              {text}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function TopicPicker({ topic, onChange }: { topic: TopicValue; onChange: (value: TopicValue) => void }) {
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-2 text-sm font-medium">Topic</legend>
+      <div className="flex flex-wrap gap-2">
+        {TOPICS.map((item) => {
+          const checked = topic === item.value;
+          return (
+            <label key={item.value} className="cursor-pointer">
+              <input
+                type="radio"
+                name="topic"
+                value={item.value}
+                checked={checked}
+                onChange={() => onChange(item.value)}
+                className="peer sr-only"
+              />
+              <span
+                className={cn(
+                  "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm transition-colors duration-200 sm:min-h-10",
+                  "peer-focus-visible:outline-hidden peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background",
+                  checked
+                    ? "border-[#a8ff3e]/50 bg-[#a8ff3e]/10 font-medium text-[#f5f5f5]"
+                    : "text-[#7d7d7d] hover:border-white/15 hover:text-[#efefef]",
+                )}
+              >
+                {checked ? (
+                  <Check aria-hidden className="size-3.5 text-[#a8ff3e]" />
+                ) : (
+                  <span
+                    aria-hidden
+                    className="size-2.5 rounded-full"
+                    style={{ backgroundColor: item.dot }}
+                  />
+                )}
+                {item.label}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+function NameField({
+  value,
+  error,
+  onChange,
+}: {
+  value: string;
+  error: string | undefined;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="min-w-0 space-y-2">
+      <Label htmlFor={FIELD_ID.name}>Name</Label>
+      <Input
+        id={FIELD_ID.name}
+        name="name"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        autoComplete="name"
+        autoCapitalize="words"
+        required
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(error && `${FIELD_ID.name}-error`)}
+        className="h-11 focus-visible:outline-hidden"
+      />
+      {error && <FieldError id={`${FIELD_ID.name}-error`}>{error}</FieldError>}
+    </div>
+  );
+}
+
+function EmailField({
+  value,
+  error,
+  onChange,
+}: {
+  value: string;
+  error: string | undefined;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="min-w-0 space-y-2">
+      <Label htmlFor={FIELD_ID.email}>Email</Label>
+      <Input
+        id={FIELD_ID.email}
+        name="email"
+        type="email"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        autoComplete="email"
+        autoCapitalize="none"
+        spellCheck={false}
+        inputMode="email"
+        required
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(`${FIELD_ID.email}-hint`, error && `${FIELD_ID.email}-error`)}
+        className="h-11 focus-visible:outline-hidden"
+      />
+      <p id={`${FIELD_ID.email}-hint`} className="text-sm text-muted-foreground">
+        Where we’ll reply.
+      </p>
+      {error && <FieldError id={`${FIELD_ID.email}-error`}>{error}</FieldError>}
+    </div>
+  );
+}
+
+function MessageField({
+  value,
+  error,
+  remaining,
+  placeholder,
+  onChange,
+}: {
+  value: string;
+  error: string | undefined;
+  /** Characters left before the limit; negative once the message is too long. */
+  remaining: number;
+  placeholder: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={FIELD_ID.message}>Message</Label>
+      <Textarea
+        id={FIELD_ID.message}
+        name="message"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        rows={6}
+        placeholder={placeholder}
+        autoComplete="off"
+        required
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(
+          `${FIELD_ID.message}-count`,
+          error && `${FIELD_ID.message}-error`,
+        )}
+        className="min-h-36 max-h-80 focus-visible:outline-hidden"
+      />
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-4">
+        {error && (
+          <div className="min-w-0">
+            <FieldError id={`${FIELD_ID.message}-error`}>{error}</FieldError>
+          </div>
+        )}
+        {/* No maxLength: a long paste (a stack trace, say) must never be cut off without telling anyone. */}
+        <p
+          id={`${FIELD_ID.message}-count`}
+          className={cn(
+            "shrink-0 self-end font-mono text-xs tabular-nums sm:ml-auto sm:self-auto",
+            remaining < 0 ? "text-destructive" : "text-muted-foreground",
+          )}
+        >
+          {remaining < 0
+            ? `${formatCount(-remaining)} ${remaining === -1 ? "character" : "characters"} over`
+            : `${formatCount(remaining)} ${remaining === 1 ? "character" : "characters"} left`}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* Honeypot: invisible to people and assistive tech. Bots fill it. Its name is deliberately
+   not one that browsers or password managers autofill (website, url, company, phone…). */
+function Honeypot({ inputRef }: { inputRef: React.Ref<HTMLInputElement> }) {
+  return (
+    <div aria-hidden="true" className="absolute -left-[9999px] top-0 size-px overflow-hidden">
+      <label>
+        Leave this field empty
+        <input
+          ref={inputRef}
+          type="text"
+          name="extra_details"
+          tabIndex={-1}
+          autoComplete="off"
+          data-1p-ignore
+          data-lpignore="true"
+        />
+      </label>
+    </div>
+  );
+}
+
+function SendFailure({
+  message,
+  topicLabel,
+  name,
+  body,
+}: {
+  message: string;
+  topicLabel: string;
+  name: string;
+  /** What the visitor typed, carried over to the email app so nothing is lost. */
+  body: string;
+}) {
+  return (
+    <div
+      role="alert"
+      className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"
+    >
+      <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
+      <div className="min-w-0 space-y-1">
+        <p>{message}</p>
+        <a
+          href={mailtoHref(`[OSHunt · ${topicLabel}] ${name.trim()}`.trim(), body)}
+          className="font-medium underline underline-offset-4"
+        >
+          Send it from your email app instead
+        </a>
+      </div>
+    </div>
+  );
+}
+
+/* Without JavaScript the form can't send. Say so, and give another way. */
+function NoScriptNotice() {
+  return (
+    <noscript>
+      <p className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
+        Sending needs JavaScript. Email{" "}
+        <a href={`mailto:${CONTACT.email}`} className="font-medium underline underline-offset-4">
+          {CONTACT.email}
+        </a>{" "}
+        instead.
+      </p>
+    </noscript>
+  );
+}
+
+function SubmitBar({ hydrated, sending }: { hydrated: boolean; sending: boolean }) {
+  return (
+    <div className="flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-sm text-muted-foreground">We only use your details to reply.</p>
+      {/* `disabled` until the page has hydrated: before that nothing is listening, and a native
+          submit (Enter in a field, say) would reload the page and lose what was typed. It keeps its
+          normal look (disabled:opacity-100) so it doesn't flash when React takes over. */}
+      <Button
+        type="submit"
+        size="lg"
+        disabled={!hydrated}
+        aria-disabled={sending}
+        className="h-11 w-full cursor-pointer gap-2 focus-visible:outline-hidden disabled:opacity-100 sm:w-auto sm:min-w-44 aria-disabled:pointer-events-none aria-disabled:opacity-70"
+      >
+        {sending ? (
+          <>
+            <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
+            Sending…
+          </>
+        ) : (
+          <>
+            Send message
+            <Send aria-hidden />
+          </>
+        )}
+      </Button>
+    </div>
   );
 }
 
@@ -70,6 +454,7 @@ export function ContactForm() {
   const successRef = React.useRef<HTMLHeadingElement>(null);
   const honeypotRef = React.useRef<HTMLInputElement>(null);
   const startedAt = React.useRef(0);
+  const submitInFlight = React.useRef(false);
 
   // One source of truth. Errors only show after the first send attempt, then
   // update live as the visitor fixes each field. The one exception is a message
@@ -96,19 +481,7 @@ export function ContactForm() {
     startedAt.current = performance.now();
   }, []);
 
-  // Keeps keyboard focus clear of a sticky header (WCAG 2.4.11, Focus Not Obscured): browsers
-  // otherwise treat the very top of the page as usable. This only raises a value your own CSS
-  // already sets, never lowers it, and is undone when the visitor leaves the page.
-  React.useEffect(() => {
-    const root = document.documentElement;
-    const styles = getComputedStyle(root);
-    if ((parseFloat(styles.scrollPaddingTop) || 0) >= 5 * (parseFloat(styles.fontSize) || 16)) return;
-    const previous = root.style.scrollPaddingTop;
-    root.style.scrollPaddingTop = "5rem";
-    return () => {
-      root.style.scrollPaddingTop = previous;
-    };
-  }, []);
+  useStickyHeaderClearance();
 
   // Keyboard and screen-reader users land on what changed.
   React.useEffect(() => {
@@ -137,18 +510,11 @@ export function ContactForm() {
     successRef.current?.focus({ preventScroll: true });
   }, [status]);
 
-  const statusText =
-    status === "sent"
-      ? `sent · ${reference}`
-      : sending
-        ? "sending…"
-        : filled === 3
-          ? "ready to send"
-          : `${filled} of 3 fields done`;
+  const statusText = contactStatusText(status, reference, sending, filled);
 
-  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+  const onSubmit = React.useCallback(async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (sending) return;
+    if (sending || submitInFlight.current) return;
     setFailure(null);
     setSubmitted(true);
     if (!validation.ok) {
@@ -157,6 +523,7 @@ export function ContactForm() {
     }
 
     const { data } = validation;
+    submitInFlight.current = true;
     setStatus("sending");
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), SEND_TIMEOUT_MS);
@@ -193,9 +560,10 @@ export function ContactForm() {
       setFailure("We couldn’t reach OSHunt. Check your connection and try again.");
     } finally {
       window.clearTimeout(timeout);
+      submitInFlight.current = false;
     }
     setStatus("idle");
-  }
+  }, [sending, validation]);
 
   function reset() {
     setStatus("idle");
@@ -232,45 +600,13 @@ export function ContactForm() {
       </div>
 
       {status === "sent" ? (
-        <div
-          style={{ minHeight: holdHeight }}
-          className="flex min-h-[22rem] flex-col items-start justify-center gap-5 p-5 sm:p-8"
-        >
-          <span className="flex size-12 items-center justify-center rounded-full border border-primary/40 bg-primary/10 text-primary">
-            <Check aria-hidden className="size-6" />
-          </span>
-          <div className="min-w-0 space-y-2">
-            <h3
-              ref={successRef}
-              tabIndex={-1}
-              className="text-2xl font-semibold tracking-tight outline-hidden"
-            >
-              Message sent
-            </h3>
-            <p className="text-muted-foreground">
-              We usually reply within {CONTACT.replyTime}, to{" "}
-              <span className="font-medium text-foreground [overflow-wrap:anywhere]">{sentTo}</span>. If you don’t
-              see it, check your spam folder.
-            </p>
-          </div>
-          {reference && (
-            <p className="text-sm text-muted-foreground">
-              Reference{" "}
-              <code className="ml-1 select-all rounded border bg-muted px-1.5 py-0.5 font-mono text-foreground">
-                {reference}
-              </code>
-              . Quote it if you write to us again about this.
-            </p>
-          )}
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11 cursor-pointer focus-visible:outline-hidden"
-            onClick={reset}
-          >
-            Send another message
-          </Button>
-        </div>
+        <SentPanel
+          holdHeight={holdHeight}
+          sentTo={sentTo}
+          reference={reference}
+          successRef={successRef}
+          onReset={reset}
+        />
       ) : (
         <form
           ref={formRef}
@@ -281,229 +617,30 @@ export function ContactForm() {
           onSubmit={onSubmit}
           className="relative flex flex-col gap-6 p-5 sm:p-8"
         >
-          {errorList.length > 0 && (
-            <div
-              ref={summaryRef}
-              tabIndex={-1}
-              role="alert"
-              aria-labelledby="contact-error-title"
-              className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <h3 id="contact-error-title" className="flex items-center gap-2 text-sm font-semibold text-[#efefef]">
-                <CircleAlert aria-hidden className="size-4 shrink-0 text-[#ff5f56]" />
-                Fix {errorList.length} {errorList.length === 1 ? "field" : "fields"} before sending
-              </h3>
-              <ul className="mt-2 space-y-1 pl-6 text-sm">
-                {errorList.map(({ field, text }) => (
-                  <li key={field}>
-                    <a
-                      href={`#${FIELD_ID[field]}`}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        document.getElementById(FIELD_ID[field])?.focus();
-                      }}
-                      className="underline underline-offset-4 hover:text-foreground"
-                    >
-                      {text}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {errorList.length > 0 && <ErrorSummary errors={errorList} summaryRef={summaryRef} />}
 
-          <fieldset className="min-w-0">
-            <legend className="mb-2 text-sm font-medium">Topic</legend>
-            <div className="flex flex-wrap gap-2">
-              {TOPICS.map((item) => {
-                const checked = topic === item.value;
-                return (
-                  <label key={item.value} className="cursor-pointer">
-                    <input
-                      type="radio"
-                      name="topic"
-                      value={item.value}
-                      checked={checked}
-                      onChange={() => setTopic(item.value)}
-                      className="peer sr-only"
-                    />
-                    <span
-                      className={cn(
-                        "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm transition-colors duration-200 sm:min-h-10",
-                        "peer-focus-visible:outline-hidden peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background",
-                        checked
-                          ? "border-[#a8ff3e]/50 bg-[#a8ff3e]/10 font-medium text-[#f5f5f5]"
-                          : "text-[#7d7d7d] hover:border-white/15 hover:text-[#efefef]",
-                      )}
-                    >
-                      {checked ? (
-                        <Check aria-hidden className="size-3.5 text-[#a8ff3e]" />
-                      ) : (
-                        <span
-                          aria-hidden
-                          className="size-2.5 rounded-full"
-                          style={{ backgroundColor: item.dot }}
-                        />
-                      )}
-                      {item.label}
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
+          <TopicPicker topic={topic} onChange={setTopic} />
 
           <div className="grid gap-5 sm:grid-cols-2">
-            <div className="min-w-0 space-y-2">
-              <Label htmlFor={FIELD_ID.name}>Name</Label>
-              <Input
-                id={FIELD_ID.name}
-                name="name"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                autoComplete="name"
-                autoCapitalize="words"
-                required
-                aria-invalid={fieldErrors.name ? true : undefined}
-                aria-describedby={describedBy(fieldErrors.name && `${FIELD_ID.name}-error`)}
-                className="h-11 focus-visible:outline-hidden"
-              />
-              {fieldErrors.name && <FieldError id={`${FIELD_ID.name}-error`}>{fieldErrors.name}</FieldError>}
-            </div>
-            <div className="min-w-0 space-y-2">
-              <Label htmlFor={FIELD_ID.email}>Email</Label>
-              <Input
-                id={FIELD_ID.email}
-                name="email"
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                autoComplete="email"
-                autoCapitalize="none"
-                spellCheck={false}
-                inputMode="email"
-                required
-                aria-invalid={fieldErrors.email ? true : undefined}
-                aria-describedby={describedBy(`${FIELD_ID.email}-hint`, fieldErrors.email && `${FIELD_ID.email}-error`)}
-                className="h-11 focus-visible:outline-hidden"
-              />
-              <p id={`${FIELD_ID.email}-hint`} className="text-sm text-muted-foreground">
-                Where we’ll reply.
-              </p>
-              {fieldErrors.email && <FieldError id={`${FIELD_ID.email}-error`}>{fieldErrors.email}</FieldError>}
-            </div>
+            <NameField value={name} error={fieldErrors.name} onChange={setName} />
+            <EmailField value={email} error={fieldErrors.email} onChange={setEmail} />
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor={FIELD_ID.message}>Message</Label>
-            <Textarea
-              id={FIELD_ID.message}
-              name="message"
-              value={message}
-              onChange={(event) => setMessage(event.target.value)}
-              rows={6}
-              placeholder={topicMeta.placeholder}
-              autoComplete="off"
-              required
-              aria-invalid={fieldErrors.message ? true : undefined}
-              aria-describedby={describedBy(
-                `${FIELD_ID.message}-count`,
-                fieldErrors.message && `${FIELD_ID.message}-error`,
-              )}
-              className="min-h-36 max-h-80 focus-visible:outline-hidden"
-            />
-            <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-4">
-              {fieldErrors.message && (
-                <div className="min-w-0">
-                  <FieldError id={`${FIELD_ID.message}-error`}>{fieldErrors.message}</FieldError>
-                </div>
-              )}
-              {/* No maxLength: a long paste (a stack trace, say) must never be cut off without telling anyone. */}
-              <p
-                id={`${FIELD_ID.message}-count`}
-                className={cn(
-                  "shrink-0 self-end font-mono text-xs tabular-nums sm:ml-auto sm:self-auto",
-                  remaining < 0 ? "text-destructive" : "text-muted-foreground",
-                )}
-              >
-                {remaining < 0
-                  ? `${formatCount(-remaining)} ${remaining === -1 ? "character" : "characters"} over`
-                  : `${formatCount(remaining)} ${remaining === 1 ? "character" : "characters"} left`}
-              </p>
-            </div>
-          </div>
+          <MessageField
+            value={message}
+            error={fieldErrors.message}
+            remaining={remaining}
+            placeholder={topicMeta.placeholder}
+            onChange={setMessage}
+          />
 
-          {/* Honeypot: invisible to people and assistive tech. Bots fill it. Its name is deliberately
-              not one that browsers or password managers autofill (website, url, company, phone…). */}
-          <div aria-hidden="true" className="absolute -left-[9999px] top-0 size-px overflow-hidden">
-            <label>
-              Leave this field empty
-              <input
-                ref={honeypotRef}
-                type="text"
-                name="extra_details"
-                tabIndex={-1}
-                autoComplete="off"
-                data-1p-ignore
-                data-lpignore="true"
-              />
-            </label>
-          </div>
+          <Honeypot inputRef={honeypotRef} />
 
-          {failure && (
-            <div
-              role="alert"
-              className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"
-            >
-              <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
-              <div className="min-w-0 space-y-1">
-                <p>{failure}</p>
-                <a
-                  href={mailtoHref(`[OSHunt · ${topicMeta.label}] ${name.trim()}`.trim(), message)}
-                  className="font-medium underline underline-offset-4"
-                >
-                  Send it from your email app instead
-                </a>
-              </div>
-            </div>
-          )}
+          {failure && <SendFailure message={failure} topicLabel={topicMeta.label} name={name} body={message} />}
 
-          {/* Without JavaScript the form can't send. Say so, and give another way. */}
-          <noscript>
-            <p className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
-              Sending needs JavaScript. Email{" "}
-              <a href={`mailto:${CONTACT.email}`} className="font-medium underline underline-offset-4">
-                {CONTACT.email}
-              </a>{" "}
-              instead.
-            </p>
-          </noscript>
+          <NoScriptNotice />
 
-          <div className="flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-muted-foreground">We only use your details to reply.</p>
-            {/* `disabled` until the page has hydrated: before that nothing is listening, and a native
-                submit (Enter in a field, say) would reload the page and lose what was typed. It keeps its
-                normal look (disabled:opacity-100) so it doesn't flash when React takes over. */}
-            <Button
-              type="submit"
-              size="lg"
-              disabled={!hydrated}
-              aria-disabled={sending}
-              className="h-11 w-full cursor-pointer gap-2 focus-visible:outline-hidden disabled:opacity-100 sm:w-auto sm:min-w-44 aria-disabled:pointer-events-none aria-disabled:opacity-70"
-            >
-              {sending ? (
-                <>
-                  <LoaderCircle aria-hidden className="animate-spin motion-reduce:animate-none" />
-                  Sending…
-                </>
-              ) : (
-                <>
-                  Send message
-                  <Send aria-hidden />
-                </>
-              )}
-            </Button>
-          </div>
+          <SubmitBar hydrated={hydrated} sending={sending} />
           <span role="status" className="sr-only">
             {sending ? "Sending your message" : ""}
           </span>

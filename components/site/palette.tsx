@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation"
 import { useEffect, useId, useMemo, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent } from "react"
-import { CornerDownLeft, Search } from "lucide-react"
+import { CornerDownLeft, Compass, Search } from "lucide-react"
 import { ACCOUNT_LINKS, HOW_IT_WORKS, NAV_LINKS, SUPPORT_LINK, type NavItem } from "@/components/site/config"
 import { getNavIcon } from "@/components/site/icons"
 
@@ -52,7 +52,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
       label: `Search “${query.trim()}” in Discovery`,
       desc: "Turns the sentence into GitHub filters you can see and change.",
       group: "Search",
-      icon: Search,
+      icon: Compass,
       href: `/discovery?p=${encodeURIComponent(query.trim())}`,
     }
     // A page whose name matches comes first, so typing "gitl" and Enter goes to GitLense. Anything else is a search.

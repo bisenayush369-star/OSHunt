@@ -1,15 +1,14 @@
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 import { searchRepos } from "@/components/lib/github"
-import { checkRateLimit } from "@/components/lib/ratelimit"
+import { checkRateLimit, clientIp } from "@/components/lib/ratelimit"
 
 const searchQuerySchema = z.object({
   q: z.string().trim().max(100).default(""),
 })
 
 function getClientIp(request: NextRequest) {
-  const forwardedFor = request.headers.get("x-forwarded-for")
-  return forwardedFor?.split(",")[0]?.trim() || "unknown"
+  return clientIp(request)
 }
 
 export async function GET(req: NextRequest) {
@@ -44,6 +43,8 @@ export async function GET(req: NextRequest) {
     })
     return NextResponse.json({ repos })
   } catch (err) {
-    return NextResponse.json({ error: err instanceof Error ? err.message : "Search failed" }, { status: 500 })
+    // The raw message can carry database or network details; the log keeps them, the response does not.
+    console.error("[/api/search]", err)
+    return NextResponse.json({ error: "Search failed. Try again in a moment." }, { status: 500 })
   }
 }

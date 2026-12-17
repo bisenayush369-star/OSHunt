@@ -1,9 +1,12 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import React, { useState, useEffect } from "react";
 import { cn } from "@/components/lib/utils";
 import HomeNav from "@/components/ui/HomeNav";
+import { Compass, TrendingUp, Target, Telescope } from "lucide-react";
+import { BottomNav, BottomNavSpacer } from "@/components/ui/bottom-nav";
 import HeroLiveTerminal from "@/components/hero-terminal";
 // import Footer from "@/components/ui/footer";
 import { Badge } from "@/components/ui/badge";
@@ -12,7 +15,9 @@ import { Progress } from "@/components/ui/progress";
 
 const css = `
   @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap');
-  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  *,*::before,*::after{box-sizing:border-box}
+  /* Spacing reset for everything except the bottom dock: an unlayered reset beats Tailwind v4 utilities and would zero the dock padding and margins. */
+  *:where(:not([data-slot="bottom-nav"],[data-slot="bottom-nav"] *)),*::before,*::after{margin:0;padding:0}
   :root{--bg:#090909;--nav-bg:rgba(9,9,9,0.85);--text:#efefef;--muted:#7d7d7d;--dim:#7a7a7a;--border:rgba(255,255,255,0.07);--accent:#a8ff3e;--font:'Outfit',sans-serif;--font-mono:'JetBrains Mono',monospace;}
   html{scroll-behavior:smooth}
   body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh;overflow-x:hidden;-webkit-font-smoothing:antialiased}
@@ -174,31 +179,6 @@ const css = `
   .ch-bubble.bot { background: rgba(255,255,255,.04); border: 1px solid var(--border); color: var(--muted); align-self: flex-start; }
   .ch-bubble.user { background: rgba(168,255,62,.08); border: 1px solid rgba(168,255,62,.2); color: var(--text); align-self: flex-end; font-family: var(--font-mono); }
 
-  /* PRICING */
-  .pricing-section { padding: 6rem 2rem; max-width: 900px; margin: 0 auto; text-align: center; }
-  .pricing-title { font-size: clamp(32px,5vw,44px); font-weight: 800; letter-spacing: -1px; margin-bottom: .75rem; }
-  .pricing-sub { color: var(--muted); font-size: 15px; margin-bottom: 3rem; }
-  .pricing-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; text-align: left; }
-  .price-card { background: #0c0c0c; border: 1px solid var(--border); border-radius: 16px; padding: 2rem; position: relative; }
-  .price-card.pro { border-color: rgba(168,255,62,.4); }
-  .price-popular { position: absolute; top: -12px; right: 24px; background: var(--accent); color: #090909; font-size: 11px; font-weight: 700; padding: 4px 12px; border-radius: 20px; letter-spacing: .3px; }
-  .price-tier { font-size: 18px; font-weight: 700; margin-bottom: 1rem; }
-  .price-amount { font-size: 38px; font-weight: 800; letter-spacing: -1px; display: flex; align-items: baseline; gap: 6px; }
-  .price-amount span { font-size: 14px; font-weight: 400; color: var(--muted); }
-  .price-features { list-style: none; margin: 1.5rem 0 2rem; display: flex; flex-direction: column; gap: .75rem; }
-  .price-features li { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
-  .price-features li svg { flex-shrink: 0; }
-  .price-btn { display: block; width: 100%; text-align: center; padding: 12px; border-radius: 8px; font-weight: 600; font-size: 14px; text-decoration: none; transition: all .15s; }
-  .price-btn.free { border: 1px solid var(--border); color: var(--text); }
-  .price-btn.free:hover { border-color: rgba(255,255,255,.25); }
-  .price-btn.pro { background: var(--accent); color: #090909; }
-  .price-btn.pro:hover { opacity: .88; }
-  
-  .diff-wrap { position: relative; padding: 3rem 1rem 1rem; background-image: radial-gradient(rgba(255,255,255,0.09) 1.2px, transparent 1.2px); background-size: 22px 22px; background-position: center top; }
-  .diff-title-header { text-align: center; font-size: clamp(32px, 5vw, 48px); font-weight: 800; letter-spacing: -1.5px; text-transform: uppercase; margin-bottom: .75rem; opacity: 0; transition: opacity 0.6s ease; }
-  .diff-title-header.show { opacity: 1; }
-  .diff-sub { text-align:center; color:var(--muted); font-size:14px; font-weight:300; max-width:420px; margin:0 auto 3rem; }
-
   /* DIFF SECTION */
   .diff-section { opacity: 0; transform: translateY(20px); transition: all 0.6s ease; max-width: 900px; margin: 0 auto; }
   .diff-section.show { opacity: 1; transform: translateY(0); }
@@ -272,9 +252,8 @@ const css = `
   .hero-badge-dot{animation:badgePulse 2.2s ease-in-out infinite;}
   @keyframes badgePulse{0%,100%{box-shadow:0 0 0 0 rgba(168,255,62,.55);}50%{box-shadow:0 0 0 6px rgba(168,255,62,0);}}
   .hero-bg{transition:transform .3s ease-out;}
-  /* CARD INTERACTION — tilt + cursor spotlight (feature + pricing cards) */
-  .feat-card,.price-card{transition:transform .15s ease-out,background .2s ease-out,box-shadow .3s ease;}
-  .feat-card{position:relative;}
+  /* CARD INTERACTION — tilt + cursor spotlight */
+  .feat-card{transition:transform .15s ease-out,background .2s ease-out,box-shadow .3s ease;position:relative;}
 
   /* STATS STRIP — terminal-style readout, ties to the product's own numbers */
   .stats-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:0;max-width:1060px;margin:0 auto;border-top:1px solid var(--border);border-bottom:1px solid var(--border);}
@@ -336,36 +315,56 @@ const css = `
 
   /* Phone */
   @media(max-width:560px){
-    .feat-grid{grid-template-columns:1fr;}
-    .hero-h1{letter-spacing:-1px;}
-    .price-card,.feat-card{padding:1.5rem;}
-    .price-amount{font-size:32px;}
-    .hw-container{margin:3rem auto 4rem;}
-    .hw-body{padding:1.25rem;gap:1.5rem;}
-    .hw-urlbar{padding:.7rem .9rem;font-size:13px;}
-    .hw-result-panel{grid-template-columns:1fr;}
-    .hw-scan-item{font-size:12.5px;}
-    .hw-result{width:100%;}
-    .diff-body{padding:1.25rem 1.4rem;}
-    .diff-wtitle{max-width:120px;}
-    .marquee-label{padding-left:1.25rem;}
-    .marquee-track{padding:0 1.25rem;gap:2.5rem;}
-    .ch-grid,.ch-categories{grid-template-columns:1fr;}
-    .ch-score-wrap{flex-direction:column;align-items:flex-start;gap:1.25rem;}
-    .ch-bubble{max-width:94%;}
-    .feat-row{padding:3.75rem 1.25rem;}
-    .feat-row-inner,.feat-row-inner.reverse > *:first-child{grid-template-columns:1fr;order:unset;}
-    .feat-row-inner{display:flex;flex-direction:column;}
-    .feat-row p{max-width:none;}
+    .hero-text { padding: 4.5rem 1rem 2rem; }
+    .hero-demo { width: 100%; padding: 2rem 1rem 3rem; }
+    .hero-badge { text-align: center; }
+    .hero-proof { width: 100%; }
+    .hero-proof-pill { min-width: 0; }
+    .hero-cta { width: 100%; }
+    .stats-strip { width: calc(100% - 2rem); }
+    .proof-row { padding-inline: 1rem; }
+    .hw-container { padding-inline: 1rem; }
+    .hw-terminal { width: 100%; }
+    .slogan-section { padding: 3rem 1rem; }
+    .banner-section { padding: 2rem 1rem; }
+    .feat-row { padding: 3.5rem 1rem; }
+    .feat-row-inner { width: 100%; }
+    .feat-visual { width: 100%; }
+    .hunt-issue { align-items: flex-start; }
+    .hunt-issue-title { white-space: normal; }
+    .features { padding: 4rem 1rem; }
+    .career-hub { padding: 4rem 1rem 3rem; }
+    .ch-tabs { width: 100%; flex-wrap: wrap; }
+    .ch-tab { flex: 1 1 130px; }
+    .diff-section { padding-inline: 1rem; }
+    .diff-caption { max-width: 100%; }
+    .cta-section { padding: 4.5rem 1rem; }
+    .footer-top { grid-template-columns: 1fr; }
+    .footer-brand { grid-column: auto; }
+    .footer-bottom { flex-direction: column; align-items: flex-start; }
   }
 
   @media(max-width:390px){
-    .hw-body{padding:1rem;gap:1.2rem;}
-    .hw-winbar{padding:10px 12px;}
-    .hw-urlbar{padding:.65rem .8rem;font-size:12px;}
-    .hw-step-title{font-size:15px;}
-    .hw-result{padding:10px 14px;font-size:13px;}
+    .hero-h1 { font-size: clamp(28px, 10.5vw, 38px); }
+    .hero-sub { font-size: 14px; }
+    .hero-proof-pill { font-size: 11.5px; }
+    .stat-item { padding-inline: .75rem; }
+    .stat-label { font-size: 11.5px; }
+    .hw-wintitle { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+    .hunt-issue { gap: .5rem; padding-inline: .75rem; }
+    .hunt-pill { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
   }
+
+  /* Final responsive safeguards for every viewport */
+  html, body { max-width: 100%; overflow-x: hidden; }
+  .hero, .marquee-section, .stats-strip, .proof-row, .hw-container,
+  .slogan-section, .banner-section, .feat-row, .features, .career-hub,
+  .diff-section, .cta-section, .footer { width: 100%; max-width: 100vw; }
+  .feat-row { overflow: hidden; }
+  .feat-row-inner { min-width: 0; }
+  .feat-visual, .diff-card, .career-hub, .hw-terminal { min-width: 0; max-width: 100%; }
+  .hunt-issue, .ch-timeline-item, .ch-score-wrap, .ch-mentor,
+  .slogan-text, .banner-text, .cta-box { min-width: 0; }
 `;
 
 const Icon = ({ d }: { d: string }) => (
@@ -871,7 +870,8 @@ const CareerHubSection = () => {
                     <span>{cat.name}</span>
                     <span style={{ fontFamily: "var(--font-mono)", color: "var(--accent)" }}>{cat.score}/125</span>
                   </div>
-                  <div className="ch-cat-bar">
+                  <div className="
+                   ch-cat-bar">
                     <div className="ch-cat-fill" style={{ width: `${(cat.score / 125) * 100}%` }} />
                   </div>
                 </div>
@@ -886,7 +886,7 @@ const CareerHubSection = () => {
                 AI MENTOR
               </div>
               <div className="ch-mentor-body">
-                {CH_CHAT.map((m, i) => (
+                {CH_CHAT.map((m) => (
                   <div key={`${m.sender}:${m.text}`} className={`ch-bubble ${m.sender}`}>
                     {m.text}
                   </div>
@@ -984,7 +984,7 @@ const OSHuntAnimatedFlow = () => {
               <div className="hw-scan">
                 <Progress
                   value={(scanStep / GITLENSE_SCAN_ITEMS.length) * 100}
-                  className="hw-progress [&>div]:bg-gradient-to-r [&>div]:from-[#a8ff3e] [&>div]:to-[#d4ff9e]"
+                  className="hw-progress [&>div]:bg-linear-to-r [&>div]:from-[#a8ff3e] [&>div]:to-[#d4ff9e]"
                 />
                 <ul className="hw-scan-list">
                   {GITLENSE_SCAN_ITEMS.map((item, i) => {
@@ -1119,8 +1119,16 @@ const DiffSection = () => {
   );
 };
 
+const NAV_ITEMS = [
+  { value: "/hunt", label: "Hunt", icon: Target, href: "/hunt" },
+  { value: "/gitlense", label: "GitLense", icon: Telescope, href: "/gitlense" },
+  { value: "/trending", label: "Trending", icon: TrendingUp, href: "/trending" },
+  { value: "/discovery", label: "Discovery", icon: Compass, href: "/discovery" },
+];
+
 export default function Home() {
   const [heroTilt, setHeroTilt] = useState({ x: 0, y: 0 });
+  const pathname = usePathname();
   const handleHeroMove = (e: React.MouseEvent<HTMLElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
@@ -1235,49 +1243,6 @@ export default function Home() {
 
       <DiffSection />
 
-      <section className="pricing-section" id="pricing">
-        <Reveal><h2 className="pricing-title">Pricing</h2></Reveal>
-        <Reveal delay={80}><p className="pricing-sub">Simple. No surprises. Cancel anytime.</p></Reveal>
-        <div className="pricing-grid">
-
-          <Reveal>
-            <div
-              className="price-card"
-              onMouseMove={(e) => handleCardMove(e, "#0c0c0c")}
-              onMouseLeave={handleCardLeave}
-            >
-              <div className="price-tier">Free</div>
-              <div className="price-amount">₹0 <span>per month</span></div>
-              <ul className="price-features">
-                {["5 issue searches per day", "Basic AI issue breakdown", "Trending — live repo search", "Career Hub — basic profile score", "Bookmark issues & track contributions"].map(f => (
-                  <li key={f}><CheckGlyph /> {f}</li>
-                ))}
-              </ul>
-              <Link href="/signup" className="price-btn free">Start hunting free</Link>
-            </div>
-          </Reveal>
-
-          <Reveal delay={100}>
-            <div
-              className="price-card pro"
-              onMouseMove={(e) => handleCardMove(e, "#0c0c0c")}
-              onMouseLeave={handleCardLeave}
-            >
-              <span className="price-popular">MOST POPULAR</span>
-              <div className="price-tier">Pro</div>
-              <div className="price-amount">₹149 <span>per month</span></div>
-              <ul className="price-features">
-                {["Unlimited issue searches", "Everything in Free", "Deeper repo analysis", "Priority issue matching", "Better contribution suggestions", "Profile insights and growth tracking"].map(f => (
-                  <li key={f}><CheckGlyph /> {f}</li>
-                ))}
-              </ul>
-              <Link href="/upgrade" className="price-btn pro">Upgrade to Pro</Link>
-            </div>
-          </Reveal>
-
-        </div>
-      </section>
-
       <section className="cta-section">
         <Reveal>
           <div className="cta-box">
@@ -1289,6 +1254,9 @@ export default function Home() {
         </Reveal>
       </section>
 
+      <BottomNav items={NAV_ITEMS} value={pathname} LinkComponent={Link} />
+      <BottomNavSpacer />
+      
       {/* <Footer /> */}
     </>
   );

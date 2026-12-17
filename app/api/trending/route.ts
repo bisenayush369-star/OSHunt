@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { z } from "zod"
 import { GithubApiError, NeedsGithubConnectError, searchRepos } from "@/components/lib/github"
-import { checkRateLimit } from "@/components/lib/ratelimit"
+import { checkRateLimit, clientIp } from "@/components/lib/ratelimit"
 import { auth } from "@/components/lib/auth"
 import { canAffordUsage, consumeQuota } from "@/components/lib/quota"
 
@@ -50,8 +50,7 @@ const trendingQuerySchema = z.object({
 })
 
 function getClientIp(request: NextRequest) {
-  const forwardedFor = request.headers.get("x-forwarded-for")
-  return forwardedFor?.split(",")[0]?.trim() || "unknown"
+  return clientIp(request)
 }
 
 type Filters = { language?: string; stars?: string; pushed?: string; archived?: string }
@@ -143,9 +142,12 @@ export async function GET(req: NextRequest) {
 
   // A signed-in user spends one GitHub unit per request that reaches GitHub. Check first, spend after it worked,
   // so an over-limit user never triggers a GitHub call.
+  // Only typed searches are metered. The Popular and New lists are cached and identical for everyone, so
+  // charging each visitor for them just locked users out of a public page once their quota ran out.
+  const metered = mode === "search" && process.env.NODE_ENV === "production" // quota is not enforced in local dev
   let userId: string | null = null
   try {
-    userId = (await auth())?.user?.id ?? null
+    userId = metered ? ((await auth())?.user?.id ?? null) : null
     if (userId) {
       const allowance = await canAffordUsage(userId, { github: 1 })
       if (!allowance.allowed) {
@@ -161,7 +163,7 @@ export async function GET(req: NextRequest) {
   try {
     // `query` is the exact GitHub search that ran, handy when a list looks off.
     const query = buildQuery(mode, windowKey, { language, stars, pushed, archived }, q)
-    const items = await searchRepos(query, { page, perPage: mode === "search" ? size : PAGE_SIZE, revalidate: mode === "search" ? SEARCH_CACHE_SECONDS : CACHE_SECONDS })
+    const items = await searchRepos(query, { page, perPage: mode === "search" ? size : PAGE_SIZE, revalidate: mode === "search" ? SEARCH_CACHE_SECONDS : CACHE_SECONDS, allowAnonymous: true })
     const repos = items.map(normalizeRepo)
 
     if (userId) {
