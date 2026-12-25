@@ -1,0 +1,14 @@
+cat > wrangler.jsonc <<'EOF'
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "oshunt",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-03",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "observability": { "enabled": true }
+}
+EOF
+npm install @opennextjs/cloudflare
+npm install -D wrangler
+grep -qx '.open-next' .gitignore || printf '\n.open-next\n' >> .gitignore
