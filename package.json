@@ -22,7 +22,7 @@
     "@auth/prisma-adapter": "^2.11.2",
     "@google/generative-ai": "^0.24.1",
     "@gsap/react": "^2.1.2",
-    "@opennextjs/cloudflare": "^1.20.20",
+    "@opennextjs/cloudflare": "^1.21.2",
     "@prisma/client": "^6.19.3",
     "@upstash/ratelimit": "^2.0.8",
     "@upstash/redis": "^1.38.0",
@@ -66,6 +66,6 @@
     "prisma": "^6.19.3",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "wrangler": "^4.171.1"
+    "wrangler": "^4.177.0"
   }
 }
