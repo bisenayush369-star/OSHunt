@@ -188,6 +188,62 @@ export function isSessionRevoked(startedAt: number | undefined, revokedAt: numbe
   return typeof startedAt !== "number" || startedAt < revokedAt
 }
 
+// ── Passwords ────────────────────────────────────────────────────────────────
+
+/**
+ * What a stranger tries first. An entry is matched whole and also with the digits and symbols at the end of the password
+ * removed, so "Password123!" and "welcome@2025" are caught by "password" and "welcome". Nothing under 8 characters gets this
+ * far: the routes turn those away on length.
+ */
+const COMMON_PASSWORDS = new Set([
+  "password", "passw0rd", "p@ssw0rd", "p@ssword", "pa$$word", "pa$$w0rd", "pass", "mypassword", "mypass",
+  "qwerty", "qwertyui", "qwertyuiop", "asdfgh", "asdfghjk", "asdfghjkl", "zxcvbn", "zxcvbnm", "qazwsx", "qazwsxedc",
+  "1q2w3e4r", "1q2w3e4r5t", "q1w2e3r4", "1qaz2wsx", "zaq12wsx", "123qweasd", "123qwe",
+  "letmein", "welcome", "iloveyou", "admin", "administrator", "login", "master", "hello", "monkey", "dragon", "shadow", "freedom",
+  "football", "baseball", "cricket", "superman", "batman", "starwars", "pokemon", "sunshine", "princess", "whatever", "secret",
+  "trustno", "changeme", "default", "guest", "test", "testing", "user", "root", "computer", "internet",
+  "abcdef", "abcdefgh", "india", "oshunt", "huntissues", "github", "google",
+])
+
+const WEAK_PASSWORD = "That password is too easy to guess. Use a longer one, or a few unrelated words."
+const OWN_DETAILS = "Do not build your password from your name or email."
+
+/** One character repeated, or each one a step from the last: "aaaaaaaa", "12345678", "87654321", "abcdefgh". */
+function isRun(text: string): boolean {
+  if (text.length < 2) return false
+  const step = text.charCodeAt(1) - text.charCodeAt(0)
+  if (step < -1 || step > 1) return false
+  for (let i = 2; i < text.length; i++) if (text.charCodeAt(i) - text.charCodeAt(i - 1) !== step) return false
+  return true
+}
+
+/** Lower case with everything but a-z and 0-9 removed, so "Ayush.Dev" and "ayush_dev!" compare equal. */
+const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, "")
+
+/**
+ * The server's password rule, on top of the length check each route already makes (8 to 128). It turns away what is guessed first:
+ * common passwords, runs like 12345678, short all-digit ones, and anything built from the person's own email or name.
+ * It does not ask for capitals, digits or symbols. Length and a blocklist stop more than those rules do, and a long passphrase or a
+ * password manager's output must always be accepted. (The sign-up form asks for more than this; that is its own choice.)
+ * Returns the message to show, or null when the password is fine.
+ */
+export function passwordProblem(password: string, who: { email?: string; name?: string } = {}): string | null {
+  const lower = password.toLowerCase()
+  if (who.email && lower === who.email.trim().toLowerCase()) return OWN_DETAILS
+  if (COMMON_PASSWORDS.has(lower) || COMMON_PASSWORDS.has(lower.replace(/[^a-z]+$/, ""))) return WEAK_PASSWORD
+  if (isRun(password) || (/^\d+$/.test(password) && password.length < 12)) return WEAK_PASSWORD
+
+  // Their own name or email plus a year or a symbol is the first thing tried against one account. A long passphrase that happens
+  // to contain a short name is fine, so this applies below 16 characters only.
+  if (password.length < 16) {
+    const flat = squash(password)
+    const own = [squash((who.email ?? "").split("@")[0]), squash(who.name ?? ""), ...(who.name ?? "").split(/\s+/).map(squash)]
+    const ownPartsPattern = own.filter((part) => part.length >= 4).join("|")
+    if (ownPartsPattern && new RegExp(ownPartsPattern).test(flat)) return OWN_DETAILS
+  }
+  return null
+}
+
 // ── Reset codes ──────────────────────────────────────────────────────────────
 
 /** Reset codes are stored hashed and bound to the email, so a copy of the table is no use to anyone. */

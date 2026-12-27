@@ -1,6 +1,6 @@
 import crypto from "crypto"
 import { promisify } from "util"
-import NextAuth from "next-auth"
+import NextAuth, { CredentialsSignin } from "next-auth"
 import Credentials from "next-auth/providers/credentials"
 import GitHub from "next-auth/providers/github"
 import Google from "next-auth/providers/google"
@@ -72,6 +72,16 @@ export async function verifyPasswordAsync(password: string, storedHash?: string 
 // A real-looking hash to spend the same time on when the email is unknown, so response time does not reveal which emails exist.
 const DUMMY_HASH = `${"0".repeat(32)}:${"0".repeat(128)}`
 
+// Auth.js hands the `code` of a thrown CredentialsSignin to the login page. Returning null instead showed "Incorrect email or password"
+// to someone who was locked out, or whose sign-in was down, and they went on retyping a password that was right. The codes say nothing
+// about whether an account exists: the lockout is counted before the account is looked up.
+class TooManyAttempts extends CredentialsSignin {
+  code = "too_many_attempts"
+}
+class SignInUnavailable extends CredentialsSignin {
+  code = "sign_in_unavailable"
+}
+
 const providers = [
   Credentials({
     name: "Credentials",
@@ -95,7 +105,7 @@ const providers = [
         [`login:ip:${ip}`, 40, 15 * 60_000],
         [`login:email:${email}`, 60, 60 * 60_000],
       ])
-      if (!gate.ok) return null
+      if (!gate.ok) throw new TooManyAttempts()
 
       try {
         const user = await prisma.user.findFirst({
@@ -122,7 +132,7 @@ const providers = [
         }
       } catch (error) {
         console.error("[auth] Credentials DB lookup failed:", error)
-        return null
+        throw new SignInUnavailable()
       }
     },
   }),
@@ -394,6 +404,10 @@ const nextAuth = NextAuth({
   },
   providers,
   pages: {
+    // Auth.js's own sign-in and error pages are unstyled. Every sign-in problem (denied, misconfigured, wrong provider) goes to the
+    // login page instead, which has a message for each.
+    signIn: "/login",
+    error: "/login",
     newUser: "/hunt",
   },
   session: { strategy: "jwt", maxAge: 14 * 24 * 60 * 60 },
@@ -449,7 +463,7 @@ const nextAuth = NextAuth({
       });
 
       if (existingUser?.blocked) {
-        console.warn("[auth] Blocked user attempted sign-in:", email);
+        console.warn("[auth] Blocked user attempted sign-in:", existingUser.id);
         return false;
       }
 

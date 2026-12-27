@@ -1,290 +1,213 @@
 <div align="center">
 
-# OSHunt
+<h1><img src="docs/oshunt-banner.svg" alt="OSHunt" width="100%"></h1>
 
-**Discover open source work and evaluate repos before you invest time in them.**
+**Find an open source issue you can finish.**<br>
+Pick a project, check the issue before you claim it, read the repo, then open the pull request yourself on GitHub.
 
-An early-stage developer tool for GitHub — filtered issue search, repository overviews, and a few experiments in contribution decision support. Under active development.
+<img src="docs/oshunt-flow.svg" alt="Four steps: find a project with Discovery or Trending, pick an issue in Hunt, read the repo first in GitLense, then open the pull request on GitHub." width="100%">
 
-[Overview](#overview) · [How it works](#how-it-works) · [Feature status](#current-feature-status) · [Architecture](#architecture) · [Getting started](#getting-started) · [Roadmap](#roadmap) · [Contributing](#contributing)
+[![Live](https://img.shields.io/badge/live-oshunt.in-a8ff3e?style=flat-square&labelColor=0a0a0a)](https://oshunt.in)
+![Next.js](https://img.shields.io/badge/Next.js-16-262626?style=flat-square&labelColor=0a0a0a&logo=nextdotjs&logoColor=white)
+![React](https://img.shields.io/badge/React-19-262626?style=flat-square&labelColor=0a0a0a&logo=react&logoColor=61DAFB)
+![TypeScript](https://img.shields.io/badge/TypeScript-262626?style=flat-square&labelColor=0a0a0a&logo=typescript&logoColor=3178C6)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-262626?style=flat-square&labelColor=0a0a0a&logo=tailwindcss&logoColor=06B6D4)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Prisma-262626?style=flat-square&labelColor=0a0a0a&logo=prisma&logoColor=white)
 
-[![Status: early stage](https://img.shields.io/badge/status-early_stage-ffb84d?style=flat-square&labelColor=090909)](#current-feature-status)
-[![Next.js](https://img.shields.io/badge/Next.js-App_Router-000000?style=flat-square&logo=nextdotjs&logoColor=white)](https://nextjs.org)
-[![TypeScript](https://img.shields.io/badge/language-TypeScript-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![License: MIT](https://img.shields.io/badge/license-MIT-a8ff3e?style=flat-square&labelColor=090909)](LICENSE)
+[Live site](https://oshunt.in) · [What it does](#what-it-does) · [Under the hood](#under-the-hood) · [Security](#security) · [Run it locally](#run-it-locally) · [Contact](#contact)
 
 </div>
 
 > [!NOTE]
-> OSHunt is in active development and is not a finished platform. Features are labeled by status below — expect rough edges, and expect things to change.
+> **In short.** OSHunt is a live, full-stack web app that takes a developer from "I want to contribute to open source" to an open pull request. It finds projects and issues, rates how likely a fix is to be merged from the repo's own history, and briefs you on the code before you start. Built with Next.js 16, React 19, TypeScript and PostgreSQL. Free to use at [oshunt.in](https://oshunt.in).
 
-<p align="center">
-  <img src="docs/assets/ui-hunt.svg" alt="Wireframe of the Hunt screen" width="49%" />
-  <img src="docs/assets/ui-gitlense.svg" alt="Wireframe of the GitLense screen" width="49%" />
-</p>
-<p align="center">
-  <img src="docs/assets/ui-trending.svg" alt="Wireframe of the Trending screen" width="49%" />
-  <img src="docs/assets/ui-god-mode.svg" alt="Wireframe of the God Mode screen" width="49%" />
-</p>
-<p align="center"><sub>Illustrative wireframes (layout sketches with placeholder content) drawn with OSHunt's design tokens. They are not screenshots.</sub></p>
+## Why it exists
 
----
+Contributing to open source starts with three questions: which projects are alive, which issues are still free, and where in the code to begin. Answering them by hand takes a lot of tabs and some guesswork. OSHunt answers them from GitHub's own data, in one place, and then steps aside. You open the pull request yourself.
 
-## Overview
+## What it does
 
-OSHunt helps developers find open source work and get a quick read on a repository before committing time to it. It combines filtered issue search with a handful of tools — some working, some experimental, some still being built — for understanding what a project does and whether it's worth contributing to.
+| Tool | Open it when | What you get |
+| --- | --- | --- |
+| **Discovery** | You want a project but do not know where to look | Describe it in plain words and get matching repos. Each result says how it matched, how dependable it looks and how to start it. Your sentence is read by plain rules, with no AI model. |
+| **Trending** | You want to see what is popular or new | The most starred repos of all time, or the best new ones from the last 7, 30 or 90 days. Search any repo, filter and sort (including by stars per day), and open a details panel with its stars over time, activity and tech stack. |
+| **Hunt** | You know your stack and want an issue you can fix | Open issues by language, difficulty, repo activity and bounty. Merge odds come from the repo's recent pull requests. Draft proposal writes a short comment you edit and post yourself. |
+| **GitLense** | You found a repo or an issue and want to understand it first | A plain-English overview, a nine-step roadmap from fork to merged pull request written for your level, and a chat that already knows the repo. |
 
-The project is early-stage. The [feature status](#current-feature-status) table is the source of truth for what works today; everything else is experimental, in progress, or planned.
+Bookmarks keeps the repos and issues you saved. The dashboard shows what you have used today and what is left.
 
-## Problem and solution
+## Your first pull request
 
-**The problem.** Finding open source work worth doing takes more effort than it should. Searching by stars favors popular projects over well-matched ones, and judging a repo means opening tabs, skimming code to guess at its structure, and checking commit history to see whether it's still maintained — all before you've written a line.
+1. **Create a free account.** All four tools need one. Sign in with GitHub, Google or an email address.
+2. **Find a project.** Describe what you want in Discovery, or open Trending to see what is popular or new.
+3. **Pick an issue.** In Hunt, add your language or framework and choose a difficulty. Sort by merge odds, merge speed, unassigned first or biggest bounty.
+4. **Check before you claim.** Open an issue to see who is on it. Draft proposal writes a short comment that you edit and post yourself.
+5. **Read the repo first.** Open in GitLense gives you an overview, a roadmap and a chat that knows the code.
+6. **Make the change on GitHub.** Fork, change, open the pull request. OSHunt never does this part for you.
 
-**What OSHunt is trying to do.** Shorten that evaluation step. Hunt filters issues, GitLense generates a written overview of a repository's architecture and quality, and Trending's Repo Explainer summarizes what a project does. These tools are aids for reaching a decision faster — not a replacement for reading the code yourself.
+Short on time? Create an account, open Hunt, sort by best merge odds, and press **Open in GitLense** on any issue.
 
-## How it works
+### What it will not do
 
-OSHunt follows the order a contribution decision tends to take: find something, understand it, then decide whether it's worth your time. Colors show where each tool stands today.
+- **It never changes GitHub.** OSHunt cannot open an issue, post a comment or send a pull request for you.
+- **Bounties are read, not checked.** The amount comes from the issue text. OSHunt cannot see whether a bounty is still open.
+- **Merge odds are a guide.** They come from how a repo handled its recent pull requests from outside contributors. A repo with too little history gets no rating.
+- **AI can be wrong.** Hunt's draft comments and everything GitLense writes come from a language model. Read them against the issue and the code.
+
+## Under the hood
+
+The parts worth reading code for. Each row links to the file.
+
+| Area | What it does | Code |
+| --- | --- | --- |
+| **Merge odds and bounties** (Hunt) | Rates a repo by how its recent pull requests from outside contributors ended, and reads a bounty from the issue text. Neither number is made up for the page, and a repo with too little history gets no rating. One pure module serves the API route and the browser. | [`hunt-signals.ts`](components/lib/hunt-signals.ts) |
+| **Repo briefing** (GitLense) | Parses source files with tree-sitter (TypeScript, JavaScript, Python, Go, Rust, Java, C#, C, C++, Ruby, PHP), builds a symbol index and an import graph, then ranks the files that matter for the question and reads them within a size budget. Cached per commit: an unchanged repo costs one SHA check, and a small change re-reads only the changed files. | [`repoIntelligence/`](components/lib/repoIntelligence) |
+| **AI router** | One router over 15 supported providers, using the ones that have a key set. It remembers how fast each one answered and tries the fastest first, or follows an order you set. Identical prompts running at the same time share one call, and an opt-in cache can keep answers. | [`llmRouter.ts`](components/lib/llmRouter.ts) |
+| **GitHub client** | Reads with the signed-in user's own GitHub access first and falls back to the server token, so one shared token does not carry every user. Every call has a 10 second timeout and one quick retry for transient errors. The API version is pinned, and errors are rewritten for end users with the time the rate limit resets. | [`github.ts`](components/lib/github.ts) |
+| **Usage limits** | A daily allowance in two pools, GitHub reads and AI answers, plus a per-minute cap. Counted on the server. | [`quota.ts`](components/lib/quota.ts) |
+| **Abuse protection** | Rate limits per route group, shared through Redis, with an in-memory fallback so an outage does not switch them off. Cross-site writes are refused. | [`ratelimit.ts`](components/lib/ratelimit.ts), [`middleware.ts`](middleware.ts) |
+| **Accounts** | Email and password, GitHub and Google sign-in, JWT sessions, and password reset by an emailed six-digit code that is stored hashed. | [`auth.ts`](components/lib/auth.ts), [`app/api/auth`](app/api/auth) |
+| **Discovery** | Turns a plain-language request into a GitHub search with rules, not a model, and shows every part it understood as a chip you can remove. | [`app/discovery`](app/discovery) |
+
+### How it is put together
+
+```mermaid
+flowchart TB
+    B["Browser<br/>Next.js pages"] --> M["Middleware<br/>same-origin check, rate limits, security headers"]
+    M --> R["Route handlers<br/>app/api"]
+    R --> G["GitHub API"]
+    R --> L["LLM router<br/>any provider with a key"]
+    R --> P[("PostgreSQL<br/>Prisma")]
+    R --> U[("Upstash Redis<br/>rate limits")]
+```
+
+Which GitHub access a request uses:
 
 ```mermaid
 flowchart LR
-    subgraph Discover["1 · Discover"]
-        Hunt["Hunt"]:::available
-        Trending["Trending"]:::available
-    end
-    subgraph Understand["2 · Understand"]
-        Explainer["Repo Explainer"]:::available
-        GitLense["GitLense"]:::available
-        GodMode["God Mode"]:::experimental
-    end
-    subgraph Decide["3 · Decide"]
-        Strategist["Bounty Strategist"]:::experimental
-        Radar["Bounty Hunter Radar"]:::inprogress
-        Ghost["Ghost Town Detector"]:::inprogress
-    end
-    Discover --> Understand --> Decide --> Analysis["Repo Analysis"]:::planned
-
-    classDef available fill:#a8ff3e,stroke:#6fae1f,color:#0b0b0b
-    classDef experimental fill:#ffb84d,stroke:#c88a26,color:#0b0b0b
-    classDef inprogress fill:#3a3a40,stroke:#8a8a93,color:#f4f4f5,stroke-dasharray:4 3
-    classDef planned fill:none,stroke:#8a8a93,color:#8a8a93,stroke-dasharray:2 4
+    A["A tool needs GitHub data"] --> B{"The user's own<br/>GitHub access?"}
+    B -- "yes: connected account,<br/>then GitHub sign-in" --> U["Use it"]
+    B -- no --> C{"Server GITHUB_TOKEN set?"}
+    C -- yes --> S["Use the server token"]
+    C -- no --> E["Ask the user to connect GitHub"]
 ```
 
-<sub>Green: Available · Amber: Experimental · Grey, dashed: In progress · Outline: Planned. Career Hub and the GitHub account connection are experimental and sit alongside this flow rather than inside it.</sub>
+### Stack
 
-## Current feature status
-
-`Available` working in the current codebase, though rough edges are possible · `Experimental` implemented, but still being tested and likely to change · `In progress` partly built, not ready to rely on · `Planned` not built yet
-
-| Feature | Status | What it does today |
-| --- | --- | --- |
-| **Hunt** | `Available` | Searches open source issues with filters, so you can narrow down work that matches your interests and skill level. |
-| **GitLense** | `Available` | Generates a written analysis of a repository's architecture and quality using the Gemini API, streamed as it's produced. |
-| **Trending** | `Available` | Browses and searches GitHub repositories, with a Repo Explainer that summarizes what a project does. |
-| **God Mode** | `Experimental` | A terminal-style chat that answers in the voice of a senior enterprise architect, for design and trade-off questions. |
-| **Bounty Strategist** | `Experimental` | Produces a contribution ROI analysis for bounty-bearing issues, weighing effort against payoff. |
-| **Career Hub** | `Experimental` | Scores a GitHub profile and gives feedback from an AI mentor. |
-| **GitHub account connection** | `Experimental` | An optional OAuth connection, separate from sign-in, so GitHub requests can be made with your own token. |
-| **Bounty Hunter Radar** | `In progress` | Aims to keep track of bounty-bearing issues. |
-| **Ghost Town Detector** | `In progress` | Aims to flag repositories that look abandoned. |
-| **Contact and feedback page** | `In progress` | The UI is built; the backend is being wired up. |
-| **Repo Analysis** | `Planned` | A dedicated analysis page for a single repo, with a repo-scoped chat. See the [roadmap](#roadmap). |
-
-### Known limitations
-
-Output from the AI-assisted tools (GitLense, God Mode, Career Hub) can be inaccurate or incomplete, so treat it as a starting point and check it against the code. GitHub API rate limits can also affect results, and features in the `Experimental` and `In progress` groups may change or break as the project evolves.
-
-## Built for
-
-| If you're... | OSHunt aims to help you... |
+| Area | Used |
 | --- | --- |
-| A beginner exploring open source | Find approachable issues and read a plain-language summary of a repo before you fork it |
-| An experienced developer looking for meaningful work | Filter out noise and weigh effort against payoff |
-| A contributor looking for a good-fit repository | Find projects that match your stack and interests |
-| A team evaluating a project or onboarding into a stack | Get a quick architectural overview of a repository |
+| App | Next.js 16 (App Router), React 19, TypeScript |
+| Interface | Tailwind CSS v4, shadcn/ui, lucide-react, Framer Motion, SWR |
+| Auth | Auth.js v5 (`next-auth`): email and password, GitHub and Google, JWT sessions |
+| Data | PostgreSQL through Prisma |
+| Rate limits | Upstash Redis, with an in-memory fallback |
+| Code parsing | tree-sitter (WASM grammars) |
+| AI | One router over 15 supported providers, used when their key is set: Gemini, Groq, OpenRouter, Z.AI, NVIDIA, Cohere, Anthropic, Meta, Cloudflare, Mistral, Aion Labs, DeepSeek, SiliconFlow, Hugging Face and GitHub Models |
+| Hosting | Netlify |
 
-## Tech stack
-
-| Layer | Technology |
-| --- | --- |
-| Framework | Next.js (App Router), React, TypeScript |
-| UI | Tailwind CSS, shadcn/ui |
-| Database | PostgreSQL on Neon, Prisma ORM |
-| Auth | Auth.js v5 |
-| AI | Google Gemini API |
-| Rate limiting | Upstash |
-| Hosting | Vercel |
-
-## Architecture
-
-### System overview
-
-Requests hit edge middleware first, then the App Router, where pages call API routes that talk to PostgreSQL through Prisma, to GitHub for repo data, and to Gemini for analysis. Shared logic lives in `lib/`, so the AI-assisted tools share the same terminal, prompt, and GitHub plumbing.
-
-```mermaid
-flowchart LR
-    subgraph App["Next.js App Router"]
-        UI["Pages and components"] --> API["API routes"]
-        API --> GHLib["lib/github.ts<br/>credential resolution"]
-        API --> Prompts["lib/prompts.ts<br/>lib/repoPrompt.ts"]
-    end
-    Client["Browser"] --> Edge["Edge middleware<br/>auth + rate limiting"]
-    Edge -.->|rate limits| Redis["Upstash"]
-    Edge --> UI
-    API --> DB[("PostgreSQL on Neon<br/>via Prisma")]
-    API --> AI["Gemini API"]
-    GHLib --> GH["GitHub API"]
-```
-
-### Example: GitLense request flow
-
-A simplified look at what happens when GitLense analyzes a repository. The response streams back as it's generated rather than arriving in one piece.
-
-```mermaid
-sequenceDiagram
-    autonumber
-    actor You
-    participant UI as GitLense UI
-    participant API as API route
-    participant GH as GitHub API
-    participant AI as Gemini API
-    You->>UI: Enter a repository
-    UI->>API: Request analysis
-    API->>GH: Fetch repository data
-    GH-->>API: Repository data
-    API->>AI: Send prompt built from that data
-    AI-->>API: Stream analysis
-    API-->>UI: Stream response
-    UI-->>You: Analysis appears as it's generated
-```
-
-### GitHub credential resolution
-
-GitHub requests resolve credentials in a fixed order and fall back step by step, ending in an unauthenticated request as a last resort.
-
-```mermaid
-flowchart TD
-    Start["GitHub API request"] --> C1{"Connected GitHub<br/>account?"}
-    C1 -- yes --> T1["Use connected account token"]
-    C1 -- no --> C2{"Signed in with<br/>GitHub?"}
-    C2 -- yes --> T2["Use sign-in token"]
-    C2 -- no --> C3{"Within shared token<br/>per-user trial cap?"}
-    C3 -- yes --> T3["Use shared server token"]
-    C3 -- no --> T4["Unauthenticated request"]
-```
-
-### Constraints worth knowing
-
-Prisma never runs in Edge Middleware — it's a hard boundary, so middleware stays limited to session checks and rate limiting. And API routes stay out of middleware's redirect logic, because clients calling them expect JSON and an HTML redirect breaks `res.json()`.
-
-## Getting started
-
-### Prerequisites
-
-You'll need Node.js 20 or newer, a PostgreSQL database (a free Neon project works well), a GitHub OAuth App, and a Gemini API key.
-
-### Local setup
-
-```bash
-git clone https://github.com/<your-username>/oshunt.git
-cd oshunt
-npm install
-cp .env.example .env.local
-npx prisma migrate dev
-npm run dev        # http://localhost:3000
-```
-
-Set your GitHub OAuth App's callback URL to `http://localhost:3000/api/auth/callback/github`. Use `npm run build` for a production build and `npm run lint` before opening a pull request.
-
-### Environment variables
-
-Fill in `.env.local` and never commit `.env` files.
-
-| Variable | Purpose | Where to get it |
-| --- | --- | --- |
-| `DATABASE_URL` | PostgreSQL connection string | [Neon](https://neon.tech) project dashboard |
-| `AUTH_SECRET` | Auth.js session secret | `openssl rand -base64 32` |
-| `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | GitHub OAuth App for sign-in | [GitHub Developer Settings](https://github.com/settings/developers) |
-| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google sign-in credentials, if Google sign-in is enabled | [Google Cloud Console](https://console.cloud.google.com/apis/credentials) |
-| `GITHUB_CONNECT_CLIENT_ID`, `GITHUB_CONNECT_CLIENT_SECRET` | Separate GitHub OAuth App for account connection | GitHub Developer Settings (a second OAuth App) |
-| `TOKEN_ENCRYPTION_KEY` | 32-byte key for AES-256-GCM token encryption | Any secure random generator |
-| `GITHUB_TOKEN` | Server-side token for limited GitHub API access | A GitHub personal access token |
-| `GEMINI_API_KEY` | Google Gemini API access | [Google AI Studio](https://aistudio.google.com/apikey) |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Rate limiting | [Upstash Console](https://console.upstash.com) |
-
-<details>
-<summary><b>Project structure</b></summary>
+### Project layout
 
 ```text
-oshunt/
-├── app/                 # App Router pages and API routes
-├── components/          # Shared UI, including the marketing and in-app navbars
-├── docs/assets/         # README wireframes
-├── lib/
-│   ├── architect.ts     # Shared AI architect logic
-│   ├── terminal.tsx     # Shared terminal UI
-│   ├── github.ts        # GitHub API client and credential resolution
-│   ├── prompts.ts       # Prompt templates
-│   └── repoPrompt.ts    # Repository analysis prompt builder
-├── prisma/              # Schema and migrations
-└── middleware.ts        # Edge middleware: auth and rate limiting (no Prisma)
-```
-
-</details>
-
-## Roadmap
-
-| Phase | Focus |
-| --- | --- |
-| **Now** | Finish the in-progress tools (Bounty Hunter Radar, Ghost Town Detector, contact and feedback page) and stabilize the experimental ones. |
-| **Next** | **Repo Analysis** *(planned)* — a dedicated analysis page for a single repo, with a second AI agent for questions scoped to that repo. |
-
-Repo Analysis is the next planned piece, and none of it is built yet. The intended flow: one click from a repo card in Discovery opens an analysis page, which automatically explains in simple words how to approach contributing to that repo.
-
-```mermaid
-flowchart LR
-    A["Repo card<br/>in Discovery"] --> B["Analyze button"] --> C["Analysis page<br/>results appear automatically"] --> D["Repo-scoped AI chat<br/>second agent"]
-    class A,B,C,D planned
-    classDef planned fill:none,stroke:#8a8a93,color:#8a8a93,stroke-dasharray:2 4
+app/
+  api/            route handlers: GitHub reads, AI calls, auth, bookmarks, usage
+  discovery/      Discovery
+  trending/       Trending
+  hunt/           Hunt
+  gitlense/       GitLense
+components/
+  lib/            GitHub client, LLM router, auth, quotas, rate limits
+    repoIntelligence/   GitLense engine: parsing, symbol index, import graph, ranking, cache
+  site/           navbar and footer config, shared styles
+  ui/             shadcn/ui primitives and the navbar
+middleware.ts     same-origin checks, rate limits, security headers
+auth.ts           Auth.js exports
+prisma/           database schema
 ```
 
 ## Security
 
-The codebase includes a set of baseline protections: GitHub connection tokens are encrypted with AES-256-GCM, the OAuth connection flow validates a CSRF state, OSHunt's own routes are rate limited through Upstash, and security headers are set. Security work is ongoing as the project evolves.
+- **Passwords** are salted and hashed with PBKDF2-SHA512 (120,000 rounds) and compared in constant time. Sign-up and reset enforce the same rules on the server that the form shows: 8 to 128 characters with upper and lower case, a number and a symbol.
+- **Reset codes** are six digits and stored only as a hash. Guesses are limited per email and per network, and a successful reset ends every existing session on the account.
+- **Sessions** are JWTs that last 14 days, in an `httpOnly`, `sameSite=lax` cookie that is `Secure` in production.
+- **Cross-site requests** that change data are rejected in the middleware, and the redirect after sign-in only accepts paths on this site.
+- **Rate limits** apply per route group: sign-in and sign-up, contact, AI calls and GitHub calls.
+- **Headers** set in the middleware: Strict-Transport-Security, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, Cross-Origin-Opener-Policy and a Content-Security-Policy that blocks framing, plugins and `<base>` hijacking.
+- **GitHub tokens** that OSHunt stores are encrypted at rest with AES-256-GCM.
+- **Read only.** Signing in with GitHub asks for your basic profile and email. OSHunt does not ask for private repositories and cannot change anything in your account.
 
-Found a vulnerability? Please report it privately through GitHub's private vulnerability reporting on the repository's Security tab instead of opening a public issue.
+Found a vulnerability? Email [hello.oshunt@gmail.com](mailto:hello.oshunt@gmail.com) instead of opening a public issue.
 
-## Contributing
+## Run it locally
 
-OSHunt exists to help people contribute to open source — so contributions are welcome. Fork the repo, create a feature branch, make your change, and open a pull request with a clear description of what changed and why. For larger changes, it helps to open an issue first so the direction is clear. Two ground rules keep the codebase consistent: stick to the design tokens below, and keep Prisma out of middleware.
+You need Node.js 20.9 or newer and a PostgreSQL database.
+
+```bash
+git clone https://github.com/bisenayush369-star/OSHunt.git
+cd OSHunt
+npm install
+```
+
+Copy `.env.example` to `.env.local` and fill in the values (names are listed below). Then create the tables and start the dev server:
+
+```bash
+npx prisma db push --schema=prisma/backend/schema.prisma
+npm run dev
+```
+
+Open `http://localhost:3000`.
 
 <details>
-<summary><b>Design tokens</b></summary>
+<summary><strong>Environment variables</strong> (names only; keep the values in <code>.env.local</code> and out of git)</summary>
 
-OSHunt is dark-first and deliberately minimal.
+**Set these first**
 
-| Token | Value |
+| Variable | Purpose |
 | --- | --- |
-| Background | `#090909` |
-| Accent | `#a8ff3e` (lime) |
-| Bounty accent | `#ffb84d` (amber) |
-| Typeface | Outfit |
-| Card surface | `bg-white/[0.02]` |
-| Icons | Inline SVGs only — no icon libraries, no emojis |
+| `DATABASE_URL` | PostgreSQL connection string for Prisma |
+| `AUTH_SECRET` | Signs session tokens. Create one with `npx auth secret` |
+| `AUTH_URL` | Public address of the site, `http://localhost:3000` on your machine |
+| `GITHUB_TOKEN` | A GitHub token the server uses for API reads. Without one, GitHub's anonymous limit applies and runs out quickly |
+
+**AI features (GitLense and Hunt's Draft proposal)**
+
+Set at least one provider key: `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `ZAI_API_KEY`, `NVIDIA_API_KEY`, `COHERE_API_KEY`, `ANTHROPIC_API_KEY`, `META_API_KEY`, `MISTRAL_API_KEY`, `CLOUDFLARE_API_KEY` (with `CLOUDFLARE_ACCOUNT_ID`) or `AIONLABS_API_KEY` (with `AIONLABS_BASE_URL`). Four more providers work the same way: `DEEPSEEK_API_KEY`, `SILICONFLOW_API_KEY`, `HUGGINGFACE_API_KEY` and `GITHUB_MODELS_KEY`.
+
+`<PROVIDER>_MODEL` changes a provider's model. `LLM_PROVIDER_ORDER` fixes the order, for example `GEMINI,NVIDIA,COHERE`. Without it the router tries the fastest provider first.
+
+**Optional**
+
+| Variable | Purpose |
+| --- | --- |
+| `AUTH_GITHUB_ID`, `AUTH_GITHUB_SECRET` | Sign in with GitHub |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Sign in with Google |
+| `GITHUB_CONNECT_CLIENT_ID`, `GITHUB_CONNECT_CLIENT_SECRET` | Let a signed-in user connect their GitHub account |
+| `GITHUB_TOKEN_ENCRYPTION_KEY` | Key for the stored GitHub tokens. Falls back to `AUTH_SECRET`, so use a separate value in production |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Rate limits shared by every server instance. Without them each instance counts on its own |
+| `CLIENT_IP_HEADER` | The header your host uses to pass on the visitor's IP address |
+| `ALERT_EMAIL_USER`, `ALERT_EMAIL_PASS` | A Gmail address and its app password, used to send password-reset codes |
+| `RESEND_API_KEY`, `CONTACT_TO_EMAIL`, `CONTACT_FROM_EMAIL` | Deliver messages from the contact form |
+| `NEXT_PUBLIC_BMC_URL` | Where the "Buy me a coffee" button points |
 
 </details>
 
-## License
+## Contributing
 
-Distributed under the MIT License. See [LICENSE](LICENSE) for details.
+OSHunt exists to help people contribute to open source, so contributions are welcome. Fork the repo, create a branch, make your change and open a pull request that says what changed and why. For a larger change, open an issue first so the direction is clear. Two ground rules keep the code consistent: use the design tokens (`--os-*`) in `components/site/site.css` instead of new colours, and keep Prisma out of `middleware.ts`.
 
-## Author
+## Free to use
 
-Built by Ayush, a solo developer building in public. Find me on X at [@AyushdevX](https://x.com/AyushdevX) or check out the [portfolio](https://ayushdevx.netlify.app).
+OSHunt is free. Each account gets a daily allowance of GitHub reads and AI answers, and the dashboard shows what is left. If it saves you time, you can [buy me a coffee](https://oshunt.in/coffee). It pays for the servers and the models.
+
+## Contact
+
+[hello.oshunt@gmail.com](mailto:hello.oshunt@gmail.com) · [@OSHunt_web on X](https://x.com/OSHunt_web) · [GitHub](https://github.com/bisenayush369-star)
+
+Built by Ayush, a solo developer building in public. [@AyushdevX on X](https://x.com/AyushdevX) · [Portfolio](https://ayushdevx.netlify.app)
 
 <div align="center">
 
-If the project's useful or interesting to you, a star helps other developers find it. Appreciate it.
+If OSHunt is useful to you, a star on GitHub helps other developers find it.
+
+Built with ♥ by Ayush for open source contributors.
 
 </div>
-

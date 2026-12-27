@@ -276,9 +276,10 @@
   height: 16px;
   stroke-width: 1.75;
 }
+/* Get started: white, like the main buttons on the landing page. */
 .os-nav-btn--primary {
-  background: var(--os-ac);
-  color: var(--os-ac-ink);
+  background: #f6f6f7;
+  color: #0a0a0b;
 }
 .os-nav-btn--line {
   border-color: var(--os-line3);
@@ -287,7 +288,7 @@
 }
 @media (hover: hover) {
   .os-nav-btn--primary:hover {
-    background: color-mix(in srgb, var(--os-ac) 92%, #000);
+    background: #fff;
   }
   .os-nav-btn--line:hover {
     border-color: var(--os-mut);

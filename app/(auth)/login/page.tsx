@@ -12,7 +12,6 @@ import { Label } from "@/components/ui/label"
 import { AuthAlert } from "@/components/auth/auth-alert"
 import { AuthProviderButtons } from "@/components/auth/provider-buttons"
 import { cn } from "@/components/lib/utils"
-import { PASSWORD_HINT, PASSWORD_MAX, passwordProblem } from "@/components/lib/password-policy"
 import "@/components/site/site.css"
 import { BrandLockup } from "@/components/site/mark"
 
@@ -25,7 +24,7 @@ const PASSWORD_LOGIN = true
 const HOLD_MS = 2500
 
 const ERROR_MESSAGES: Record<string, string> = {
-  Configuration: "Sign-in is unavailable right now. Please try again in a few minutes.",
+  Configuration: "That sign-in method isn't available right now. Try another one.",
   OAuthAccountNotLinked: "That email is linked to a different sign-in method. Use the one you signed up with.",
   AccessDenied: "Access was denied during sign-in. Try again.",
   OAuthSignin: "We couldn't start sign-in. Try again.",
@@ -34,10 +33,11 @@ const ERROR_MESSAGES: Record<string, string> = {
   Default: "Something went wrong signing you in. Try again.",
 }
 
-// A plain ERROR_MESSAGES[code] answers ?error=constructor or ?error=__proto__ with a built-in object, and rendering that
-// crashes the page. Only the keys above count.
-const messageFor = (code: string | null | undefined) =>
-  code && Object.prototype.hasOwnProperty.call(ERROR_MESSAGES, code) ? ERROR_MESSAGES[code] : ERROR_MESSAGES.Default
+// Extra reasons a password sign-in can fail. The server sends them as `code` (TooManyAttempts and SignInUnavailable in components/lib/auth.ts).
+const SIGN_IN_CODES: Record<string, string> = {
+  too_many_attempts: "Too many attempts. Wait a few minutes, or use Forgot password.",
+  sign_in_unavailable: "We can't sign you in right now. Try again in a minute.",
+}
 
 const PROVIDERS = [
   { id: "github", label: "GitHub", icon: "/github.svg" },
@@ -441,11 +441,14 @@ function SignInPanel({
 }
 
 type ResetPasswordPanelProps = {
+  callbackUrl: string
   formError: string | null
   resetStatus: string | null
   resetStep: "request" | "verify"
   resetEmail: string
   setResetEmail: Dispatch<SetStateAction<string>>
+  email: string
+  setEmail: Dispatch<SetStateAction<string>>
   resetCode: string
   setResetCode: Dispatch<SetStateAction<string>>
   resetPassword: string
@@ -459,7 +462,7 @@ type ResetPasswordPanelProps = {
 
 function ResetPasswordPanel({
   formError, resetStatus, resetStep, resetEmail, setResetEmail,
-  resetCode, setResetCode, resetPassword, setResetPassword,
+  email, setEmail, resetCode, setResetCode, resetPassword, setResetPassword,
   showResetPassword, setShowResetPassword, busy, onResetSubmit, toggleReset,
 }: ResetPasswordPanelProps) {
   return (
@@ -491,7 +494,7 @@ function ResetPasswordPanel({
                 id="reset-email"
                 name="email"
                 type="email"
-                value={resetEmail}
+                value={resetEmail || email}
                 onChange={(e) => setResetEmail(e.target.value)}
                 placeholder="you@example.com"
                 autoComplete="email"
@@ -539,7 +542,6 @@ function ResetPasswordPanel({
                         onChange={(e) => setResetPassword(e.target.value)}
                         placeholder="Set a new password"
                         autoComplete="new-password"
-                        maxLength={PASSWORD_MAX}
                         disabled={busy !== null}
                         aria-describedby={formError ? "reset-password-hint auth-error" : "reset-password-hint"}
                         className={cn(inputClass, "pr-10 [@media(pointer:coarse)]:pr-11")}
@@ -547,7 +549,7 @@ function ResetPasswordPanel({
                       <VisibilityToggle shown={showResetPassword} onToggle={() => setShowResetPassword((s) => !s)} />
                     </div>
                     <p id="reset-password-hint" className="text-[12px] text-[#8a8a8a]">
-                      {PASSWORD_HINT}
+                      At least 8 characters.
                     </p>
                   </div>
                 </Reveal>
@@ -606,10 +608,7 @@ function LoginForm() {
   const [resetEmail, setResetEmail] = useState("")
   const [resetCode, setResetCode] = useState("")
   const [resetPassword, setResetPassword] = useState("")
-  // The sign-up page sends people here with ?created=1 when their account exists but the automatic sign-in did not go through.
-  const [resetStatus, setResetStatus] = useState<string | null>(() =>
-    params.get("created") === "1" ? "Your account is ready. Sign in to continue." : null
-  )
+  const [resetStatus, setResetStatus] = useState<string | null>(null)
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
@@ -619,7 +618,7 @@ function LoginForm() {
   const csrfRef = useRef<string | null>(null)
   const [opened, setOpened] = useState<ProviderId | null>(null)
   const holdTimer = useRef<number | null>(null)
-  const error = formError ?? (errorCode ? messageFor(errorCode) : null)
+  const error = formError ?? (errorCode ? (ERROR_MESSAGES[errorCode] ?? ERROR_MESSAGES.Default) : null)
 
   // Autofocus on desktop only, so the keyboard doesn't jump up on phones.
   useEffect(() => {
@@ -717,7 +716,7 @@ function LoginForm() {
         redirect: false,
       })
       if (res?.error) {
-        setFormError(messageFor(res.error))
+        setFormError(SIGN_IN_CODES[res.code ?? ""] ?? ERROR_MESSAGES[res.error] ?? ERROR_MESSAGES.Default)
       } else {
         router.replace(callbackUrl || "/")
         router.refresh()
@@ -730,7 +729,7 @@ function LoginForm() {
   }
 
   async function handleSendResetCode() {
-    const targetEmail = resetEmail.trim().toLowerCase()
+    const targetEmail = (resetEmail || email).trim().toLowerCase()
     if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
       setFormError("Enter the email you use to sign in.")
       return
@@ -763,7 +762,7 @@ function LoginForm() {
   }
 
   async function handleResetPassword() {
-    const targetEmail = resetEmail.trim().toLowerCase()
+    const targetEmail = (resetEmail || email).trim().toLowerCase()
     const normalizedCode = resetCode.trim()
 
     if (!targetEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
@@ -776,9 +775,8 @@ function LoginForm() {
       return
     }
 
-    const passwordIssue = passwordProblem(resetPassword)
-    if (passwordIssue) {
-      setFormError(passwordIssue)
+    if (!resetPassword || resetPassword.length < 8) {
+      setFormError("Choose a new password with at least 8 characters.")
       return
     }
 
@@ -867,6 +865,8 @@ function LoginForm() {
           resetStep={resetStep}
           resetEmail={resetEmail}
           setResetEmail={setResetEmail}
+          email={email}
+          setEmail={setEmail}
           resetCode={resetCode}
           setResetCode={setResetCode}
           resetPassword={resetPassword}

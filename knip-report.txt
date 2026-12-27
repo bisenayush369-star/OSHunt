@@ -1,6 +1,5 @@
 ﻿Unused files (65)
 app/(auth)/login/actions.ts: app/(auth)/login/actions.ts
-components/SecretHeart.tsx: components/SecretHeart.tsx
 components/admin/ui/badge-variants.tsx: components/admin/ui/badge-variants.tsx
 components/admin/ui/toggle.tsx: components/admin/ui/toggle.tsx
 components/auth/signin/page.tsx: components/auth/signin/page.tsx
@@ -20,16 +19,6 @@ components/hooks/useSpotlight.ts: components/hooks/useSpotlight.ts
 components/lib/architect.ts: components/lib/architect.ts
 components/lib/discovery/prompt.ts: components/lib/discovery/prompt.ts
 components/lib/hooks/useBookmarks.ts: components/lib/hooks/useBookmarks.ts
-components/lib/repoIntelligence/buildPrompt.ts: components/lib/repoIntelligence/buildPrompt.ts
-components/lib/repoIntelligence/cache.ts: components/lib/repoIntelligence/cache.ts
-components/lib/repoIntelligence/detect.ts: components/lib/repoIntelligence/detect.ts
-components/lib/repoIntelligence/diagnostics.ts: components/lib/repoIntelligence/diagnostics.ts
-components/lib/repoIntelligence/index.ts: components/lib/repoIntelligence/index.ts
-components/lib/repoIntelligence/repositorySummary.ts: components/lib/repoIntelligence/repositorySummary.ts
-components/lib/repoIntelligence/rerank.ts: components/lib/repoIntelligence/rerank.ts
-components/lib/repoIntelligence/scoring.ts: components/lib/repoIntelligence/scoring.ts
-components/lib/repoIntelligence/smartRead.ts: components/lib/repoIntelligence/smartRead.ts
-components/lib/repoIntelligence/symbolIndex.ts: components/lib/repoIntelligence/symbolIndex.ts
 components/lib/usage.test.ts: components/lib/usage.test.ts
 components/lib/usage.ts: components/lib/usage.ts
 components/lib/use-prefers-reduced-motion.ts: components/lib/use-prefers-reduced-motion.ts

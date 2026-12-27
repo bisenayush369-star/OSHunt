@@ -423,10 +423,15 @@ html{scrollbar-color:var(--os-line3,#3d3d42) transparent}
   --dc-amber:var(--os-warn,#e3b341);--dc-sky:var(--os-const,#79c0ff);--dc-rose:var(--os-danger,#f85149);--dc-ok:var(--os-ok,#3fb950);
   --dc-rose-line:rgba(248,81,73,.4);--dc-rose-wash:rgba(248,81,73,.07);--dc-rose-fill:rgba(248,81,73,.12);--dc-wash:rgba(255,255,255,.025);--ease:var(--os-ease,cubic-bezier(.23,1,.32,1));
   background:var(--dc-bg);color:var(--dc-fg);font-family:var(--os-mono,ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace);font-feature-settings:"tnum" 0}
+/* On a phone: no grey tap flash (buttons get their own pressed state), no double-tap delay, no text selection on controls. */
+.dc-root{-webkit-tap-highlight-color:transparent}
+.dc-root :where(button,a,[role=button]){touch-action:manipulation}
+.dc-root button{-webkit-user-select:none;user-select:none}
+.dc-root button:not(.dc-btn):not(.dc-tile):not(:disabled):active{opacity:.75}
 .dc-root :where(button:not(:disabled),[role=button],[role=tab],[role=option],[role=radio],[role=checkbox],[role=switch],summary,a[href]){cursor:pointer}
 .dc-root :where(.dc-num){font-variant-numeric:tabular-nums}
 .dc-root svg.lucide{stroke-width:1.75}
-.dc-f:focus-visible,.dc-btn:focus-visible,.dc-seg>button:focus-visible,.dc-jump button:focus-visible,.dc-opt:focus-visible,.dc-link:focus-visible,.dc-pick:focus-visible,.dc-toggle:focus-visible,.dc-chip-btn:focus-visible,.dc-tile:focus-visible,.dc-try:focus-visible,.dc-keybtn:focus-visible{outline:2px solid var(--dc-ac);outline-offset:2px}
+.dc-cmd:focus-visible,.dc-f:focus-visible,.dc-btn:focus-visible,.dc-seg>button:focus-visible,.dc-jump button:focus-visible,.dc-opt:focus-visible,.dc-link:focus-visible,.dc-pick:focus-visible,.dc-toggle:focus-visible,.dc-chip-btn:focus-visible,.dc-tile:focus-visible,.dc-try:focus-visible,.dc-keybtn:focus-visible{outline:2px solid var(--dc-ac);outline-offset:2px}
 .dc-scroll{scrollbar-width:thin;scrollbar-color:var(--os-line3,#3d3d42) transparent}
 .dc-root ::selection{background:color-mix(in srgb,var(--dc-ac) 30%,transparent);color:#fff}
 [data-slot=sheet-overlay]{background:rgba(1,4,9,.72)!important}
@@ -466,8 +471,8 @@ a.dc-btn{text-decoration:none}
 @media (hover:hover) and (pointer:fine){.dc-chip-btn:hover .x{background:var(--dc-s3);color:var(--dc-fg)}}
 
 /* Segmented control, as on Hunt: a bordered track, a tinted slider that moves with transform, the chosen label in the accent. */
-.dc-seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px;padding:3px;border-radius:6px;background:var(--os-inset,#0c0c0d);border:1px solid var(--dc-line2)}
-.dc-seg>button{position:relative;z-index:1;height:30px;padding:0 8px;border-radius:4px;font-size:12.5px;font-weight:500;color:var(--dc-dim);white-space:nowrap;transition:color .2s var(--ease)}
+.dc-seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:3px;border-radius:6px;background:var(--os-inset,#0c0c0d);border:1px solid var(--dc-line2)}
+.dc-seg>button{position:relative;z-index:1;height:30px;padding:0 2px;border-radius:4px;font-size:12px;font-weight:500;color:var(--dc-dim);white-space:nowrap;transition:color .2s var(--ease)}
 @media (hover:hover) and (pointer:fine){.dc-seg>button:hover{color:var(--dc-fg)}}
 .dc-seg>button[aria-checked=true]{color:var(--dc-ac)}
 .dc-seg>button:disabled{opacity:.45;cursor:not-allowed}
@@ -475,7 +480,7 @@ a.dc-btn{text-decoration:none}
 .dc-seg[data-none]>i{opacity:0}
 @media (max-width:639px){.dc-seg>button{height:40px}}
 
-.dc-opt{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:8px 12px;border-radius:6px;border:1px solid var(--dc-line2);background:var(--os-inset,#0c0c0d);text-align:left;transition:border-color .15s var(--ease),background-color .15s var(--ease)}
+.dc-opt{overflow-wrap:anywhere;display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:8px 12px;border-radius:6px;border:1px solid var(--dc-line2);background:var(--os-inset,#0c0c0d);text-align:left;transition:border-color .15s var(--ease),background-color .15s var(--ease)}
 @media (hover:hover) and (pointer:fine){.dc-opt:hover{border-color:var(--dc-line3);background:var(--dc-s2)}}
 .dc-opt[aria-checked=true]{border-color:var(--dc-ac-line);background:var(--dc-ac-wash)}
 .dc-pick{display:flex;align-items:center;gap:8px;min-height:36px;padding:4px 8px;border-radius:6px;border:1px solid transparent;font-size:12.5px;color:var(--dc-mut);text-align:left;transition:background-color .15s var(--ease),color .15s var(--ease)}
@@ -522,7 +527,7 @@ a.dc-btn{text-decoration:none}
 .dc-menu-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:var(--dc-fg)}
 .dc-menu-hint{flex:none;font-size:12px;color:var(--dc-dim)}
 .dc-reads{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.dc-note{font-size:12.5px;line-height:1.6;color:var(--dc-mut)}
+.dc-note{overflow-wrap:anywhere;font-size:12.5px;line-height:1.6;color:var(--dc-mut)}
 .dc-note b{font-weight:600;color:var(--dc-fg)}
 
 /* ── Hero: text on the left, prompt on the right; while a search runs it shrinks to the title and the prompt ─────── */
@@ -571,19 +576,21 @@ a.dc-btn{text-decoration:none}
 @media (max-width:639px){.dc-strip-item{height:44px}}
 
 /* ── Compare: the bar and the table ───────────────────────────────────────── */
-.dc-tray{position:fixed;left:50%;bottom:16px;z-index:40;display:flex;align-items:center;gap:8px;width:min(calc(100vw - 32px),700px);padding:8px 8px 8px 14px;border-radius:6px;border:1px solid var(--dc-line3);background:var(--dc-s1);box-shadow:0 12px 32px rgba(1,4,9,.7);transform:translateX(-50%);animation:dc-tray-in .3s var(--ease) both}
+.dc-tray{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:40;display:flex;align-items:center;gap:8px;width:min(calc(100vw - 32px),700px);padding:8px 8px 8px 14px;border-radius:6px;border:1px solid var(--dc-line3);background:var(--dc-s1);box-shadow:0 12px 32px rgba(1,4,9,.7);transform:translateX(-50%);animation:dc-tray-in .3s var(--ease) both}
 @keyframes dc-tray-in{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
 .dc-tray ul{display:flex;flex:1;min-width:0;gap:8px;margin:0;padding:0;list-style:none;overflow:hidden}
 .dc-tray li{display:flex;align-items:center;gap:4px;min-width:0;height:32px;padding:0 4px 0 10px;border-radius:4px;border:1px solid var(--dc-line2);background:var(--os-inset,#0c0c0d);font-size:12px}
 .dc-tray li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dc-tray li button{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:4px;color:var(--dc-mut)}
 @media (hover:hover) and (pointer:fine){.dc-tray li button:hover{background:var(--dc-s3);color:var(--dc-fg)}}
-.dc-compare{width:100%;min-width:640px;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:13px}
+@media (max-width:639px){.dc-tray ul{display:none}}
+.dc-compare{width:100%;min-width:calc(124px + var(--n,3) * 172px);table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:13px}
 .dc-compare th,.dc-compare td{padding:12px 14px;border-bottom:1px solid var(--dc-line);text-align:left;vertical-align:top;overflow-wrap:anywhere}
 .dc-compare thead th{border-bottom-color:var(--dc-line3);font-weight:500;vertical-align:bottom}
 .dc-compare tbody th{position:sticky;left:0;z-index:1;width:124px;background:var(--dc-bg);font-weight:500;color:var(--dc-dim);white-space:nowrap}
 .dc-compare td{color:var(--dc-fg)}
 .dc-compare td.dc-best{color:var(--dc-ac);font-weight:600;background:var(--dc-ac-wash)}
+@media (max-width:639px){.dc-compare{min-width:calc(104px + var(--n,3) * 116px);font-size:12.5px}.dc-compare th,.dc-compare td{padding:10px 8px}.dc-compare tbody th,.dc-compare thead th:first-child{width:104px;white-space:normal;overflow-wrap:normal}}
 .dc-logo-letter{display:grid;place-items:center;flex:none;border-radius:4px;background:var(--dc-s3);color:var(--dc-mut);font-weight:700;line-height:1}
 
 /* ── Animation ────────────────────────────────────────────────────────────── */
@@ -603,14 +610,14 @@ a.dc-btn{text-decoration:none}
 
 /* ── Cards ──────────────────────────────────────────────────────────────────
    Flat surface, hairline border: on a real pointer only the border and the surface change. */
-.dc-card{position:relative;display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:6px;background:var(--dc-s1);border:1px solid var(--dc-line);cursor:pointer;
+.dc-card{position:relative;min-width:0;display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:6px;background:var(--dc-s1);border:1px solid var(--dc-line);cursor:pointer;
   transition:border-color .2s var(--ease),background-color .2s var(--ease),opacity .2s var(--ease),box-shadow .2s var(--ease)}
 @media (hover:hover) and (pointer:fine){.dc-card:hover{border-color:var(--dc-line3);background:var(--dc-s2)}}
 .dc-card[data-hot]{border-color:var(--dc-line3);background:var(--dc-s2)}
 .dc-card[data-flash]{animation:dc-flash 1.3s var(--ease) both}
 .dc-grid[aria-busy=true] .dc-card{opacity:.5}
-.dc-clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.dc-clamp3{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.dc-clamp2{display:-webkit-box;overflow-wrap:anywhere;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dc-clamp3{display:-webkit-box;overflow-wrap:anywhere;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .dc-meter{position:relative;height:4px;border-radius:2px;background:var(--dc-line2);overflow:hidden}
 .dc-meter>i{position:absolute;inset:0;border-radius:2px;background:var(--c,var(--dc-ac));transform-origin:left center;transform:scaleX(var(--w,0));animation:dc-sweep .8s var(--ease) calc(min(var(--i,0),6) * 40ms + 160ms) backwards}
 .dc-meter--lg{height:8px;border-radius:4px}.dc-meter--lg>i{border-radius:4px}
@@ -623,7 +630,7 @@ a.dc-btn{text-decoration:none}
 .dc-act{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:500}
 .dc-act i{display:block;flex:none;width:6px;height:6px;border-radius:1px;background:currentColor}
 .dc-count{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:4px;border:1px solid var(--dc-ac-line);background:var(--dc-ac-wash);color:var(--dc-ac);font-size:11px;font-weight:600;line-height:1}
-.dc-tag{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:4px;border:1px solid var(--dc-line);background:var(--os-inset,#0c0c0d);color:var(--dc-mut);font-size:12px;white-space:nowrap}
+.dc-tag{max-width:100%;display:inline-flex;align-items:center;min-height:22px;padding:1px 7px;border-radius:4px;border:1px solid var(--dc-line);background:var(--os-inset,#0c0c0d);color:var(--dc-mut);font-size:12px;overflow-wrap:anywhere}
 .dc-tag--fw{color:var(--dc-sky);border-color:color-mix(in srgb,var(--dc-sky) 28%,transparent)}
 .dc-matches{font-size:12px;line-height:1.5;color:var(--dc-dim)}
 .dc-matches::before{content:"// ";color:var(--dc-line3)}
@@ -643,13 +650,13 @@ a.dc-btn{text-decoration:none}
 .dc-source{margin:10px 0 0;font-size:12px;line-height:1.5;color:var(--dc-dim)}
 .dc-stack-bar{display:flex;gap:2px;height:8px;border-radius:4px;overflow:hidden;background:var(--dc-line2)}
 .dc-stack-bar>i{display:block;flex-basis:0;min-width:3px}
-.dc-prose{font-size:13.5px;line-height:1.7;color:var(--dc-body)}
+.dc-prose{overflow-wrap:anywhere;font-size:13.5px;line-height:1.7;color:var(--dc-body)}
 .dc-cmd{position:relative;display:block;overflow-x:auto;padding:12px 48px 12px 12px;border-radius:6px;background:var(--os-inset,#0c0c0d);border:1px solid var(--dc-line);font:12.5px/1.6 var(--os-mono,ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace);color:var(--dc-body);white-space:pre}
 .dc-run{margin:0;padding:0;list-style:none}
 .dc-run>li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:14px;padding:20px 0;border-top:1px solid var(--dc-line)}
 .dc-run>li:first-child{border-top:0;padding-top:6px}
 .dc-run>li[data-done] h3{color:var(--dc-dim)}
-.dc-tick{appearance:none;-webkit-appearance:none;position:relative;display:grid;place-items:center;margin:1px 0 0;width:22px;height:22px;border-radius:4px;border:1px solid var(--dc-line3);background:var(--os-inset,#0c0c0d);cursor:pointer;transition:background-color .15s var(--ease),border-color .15s var(--ease)}
+.dc-tick{appearance:none;-webkit-appearance:none;position:relative;display:grid;place-items:center;margin:1px 0 0;width:24px;height:24px;border-radius:4px;border:1px solid var(--dc-line3);background:var(--os-inset,#0c0c0d);cursor:pointer;transition:background-color .15s var(--ease),border-color .15s var(--ease)}
 .dc-tick::before{content:"";position:absolute;inset:-11px}
 .dc-tick:checked{background:var(--dc-ac);border-color:var(--dc-ac)}
 .dc-tick:checked::after{content:"";width:10px;height:5px;border-left:2px solid var(--os-bg,#090909);border-bottom:2px solid var(--os-bg,#090909);transform:translateY(-1px) rotate(-45deg)}
@@ -1923,6 +1930,9 @@ interface CardHandlers {
   onCompare: (repo: Repo) => void
 }
 
+/** Lets a long name wrap after "_", ".", "-" or "/" before it has to break in the middle of a word. */
+const softBreaks = (text: string) => (text.match(/[^_./-]*[_./-]|[^_./-]+/g) ?? [text]).map((part, i) => <Fragment key={i}>{i > 0 ? <wbr /> : null}{part}</Fragment>)
+
 function RepoCardHeader({ repo, index, saved, onOpen, onSave }: { repo: Repo; index: number; saved: boolean; onOpen: CardHandlers["onOpen"]; onSave: CardHandlers["onSave"] }) {
   return (
     <div className="flex items-start gap-3">
@@ -1930,10 +1940,10 @@ function RepoCardHeader({ repo, index, saved, onOpen, onSave }: { repo: Repo; in
       <div className="min-w-0 flex-1">
         <h3 className="m-0 text-[14px] font-normal leading-tight">
           <button type="button" aria-label={`Open details for ${repo.fullName}`} title={repo.fullName} onClick={() => onOpen(repo.fullName)} className="dc-f block w-full text-left">
-            <span className="dc-clamp2 break-words">
-              <span className="text-[var(--dc-dim)]">{repo.owner}/</span>
+            <span className="dc-clamp3">
+              <span className="inline-block max-w-full truncate align-bottom text-[var(--dc-dim)]">{repo.owner}/</span>
               <wbr />
-              <span className="font-semibold text-[var(--dc-fg)]">{repo.name}</span>
+              <span className="font-semibold text-[var(--dc-fg)]">{softBreaks(repo.name)}</span>
             </span>
           </button>
         </h3>
@@ -1956,7 +1966,7 @@ function RepoCardTopics({ topics, moreTopics }: { topics: string[]; moreTopics: 
   if (topics.length === 0) return null
   return (
     <ul className="m-0 flex list-none flex-wrap items-center gap-1.5 p-0" aria-label="Topics">
-      {topics.map(topic => <li key={topic} className="dc-tag">{topic}</li>)}
+      {topics.map(topic => <li key={topic} className="dc-tag" title={topic}><span className="truncate">{topic}</span></li>)}
       {moreTopics > 0 ? <li className="dc-tag" aria-label={`${moreTopics} more topics`}>+{moreTopics}</li> : null}
     </ul>
   )
@@ -2055,7 +2065,7 @@ function RepoCard({
 
 function CardsSkeleton({ count = 6 }: { count?: number }) {
   return (
-    <div className="grid gap-3 md:grid-cols-2" aria-hidden="true">
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-2" aria-hidden="true">
       {Array.from({ length: count }).map((_, i) => (
         <div key={i} className="dc-card !cursor-default">
           <div className="flex items-center gap-3">
@@ -2130,10 +2140,10 @@ function FilterGroup({ title, value, changed, children }: { title: string; value
 const partLabel = (plan: Plan, id: string) => planParts(plan).find(p => p.id === id)?.label ?? ""
 const OWNER_PATTERN = /^@?[A-Za-z0-9-]{1,39}$/
 
-function LanguageFilter({ plan, onChange }: { plan: Plan; onChange: (patch: Partial<Plan>) => void }) {
-  const languages = useMemo(() => [...LANGUAGES, ...plan.languages.filter(l => !LANGUAGE_SET.has(l))], [plan.languages])
-  const selectedLanguages = useMemo(() => new Set(plan.languages), [plan.languages])
+function LanguageFilterGroup({ plan, onChange }: { plan: Plan; onChange: (patch: Partial<Plan>) => void }) {
+  const languages = [...LANGUAGES, ...plan.languages.filter(l => !LANGUAGE_SET.has(l))]
   const full = plan.languages.length >= MAX_LANGUAGES
+  const selectedLanguages = useMemo(() => new Set(plan.languages), [plan.languages])
   const [find, setFind] = useState("")
   const findId = useId()
   const needle = find.trim().toLowerCase()
@@ -2147,7 +2157,9 @@ function LanguageFilter({ plan, onChange }: { plan: Plan; onChange: (patch: Part
   return (
     <FilterGroup title="Language" value={plan.languages.length > 0 ? `${plan.languages.length} of ${MAX_LANGUAGES}` : "Any"} changed={plan.languages.length > 0}>
       <div className="relative mb-2">
-        <label htmlFor={findId} className="sr-only">Find a language</label>
+        <label htmlFor={findId} className="sr-only">
+          Find a language
+        </label>
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-[var(--dc-dim)]" aria-hidden="true" />
         <input id={findId} className="dc-input" value={find} placeholder="Find a language" maxLength={30} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={e => setFind(e.target.value)} />
       </div>
@@ -2168,7 +2180,7 @@ function LanguageFilter({ plan, onChange }: { plan: Plan; onChange: (patch: Part
   )
 }
 
-function LicenseFilter({ plan, onChange }: { plan: Plan; onChange: (patch: Partial<Plan>) => void }) {
+function LicenseFilterGroup({ plan, onChange }: { plan: Plan; onChange: (patch: Partial<Plan>) => void }) {
   return (
     <FilterGroup title="License" value={plan.license ? licenseOf(plan.license) : "Any"} changed={plan.license !== null}>
       <div role="radiogroup" aria-label="License" onKeyDown={rovingKeyDown} className="grid grid-cols-2 gap-1">
@@ -2185,32 +2197,40 @@ function LicenseFilter({ plan, onChange }: { plan: Plan; onChange: (patch: Parti
   )
 }
 
-function OwnerFilter({ value, onChange }: { value: string | null; onChange: (patch: Partial<Plan>) => void }) {
-  // The parent keys this component by the committed value, so external chip/search changes reset the draft naturally.
-  const [owner, setOwner] = useState(value ?? "")
+function OwnerFilterGroup({ plan, onChange }: { plan: Plan; onChange: (patch: Partial<Plan>) => void }) {
+  const [owner, setOwner] = useState(plan.org ?? "")
+  const [syncedOwner, setSyncedOwner] = useState(plan.org)
   const [ownerBad, setOwnerBad] = useState(false)
+  // A chip taken out (or a new search) changes the owner from outside: the field follows.
+  if (plan.org !== syncedOwner) {
+    setSyncedOwner(plan.org)
+    setOwner(plan.org ?? "")
+    setOwnerBad(false)
+  }
   const ownerId = useId()
 
   const commitOwner = () => {
-    const v = owner.trim()
-    if (v === "") {
+    const value = owner.trim()
+    if (value === "") {
       setOwnerBad(false)
-      if (value !== null) onChange({ org: null })
+      if (plan.org !== null) onChange({ org: null })
       return
     }
-    if (!OWNER_PATTERN.test(v)) {
+    if (!OWNER_PATTERN.test(value)) {
       setOwnerBad(true)
       return
     }
     setOwnerBad(false)
-    const next = v.replace(/^@/, "")
-    if (next !== value) onChange({ org: next })
+    const next = value.replace(/^@/, "")
+    if (next !== plan.org) onChange({ org: next })
   }
 
   return (
-    <FilterGroup title="Owner" value={value || "Anyone"} changed={value !== null}>
+    <FilterGroup title="Owner" value={plan.org ? plan.org : "Anyone"} changed={plan.org !== null}>
       <div className="relative">
-        <label htmlFor={ownerId} className="sr-only">Owner, a GitHub username or organisation</label>
+        <label htmlFor={ownerId} className="sr-only">
+          Owner, a GitHub username or organisation
+        </label>
         <User className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-[var(--dc-dim)]" aria-hidden="true" />
         <input
           id={ownerId}
@@ -2236,75 +2256,50 @@ function OwnerFilter({ value, onChange }: { value: string | null; onChange: (pat
           }}
         />
       </div>
-      {ownerBad ? <p id={`${ownerId}-help`} className="mt-2 text-[12px] text-[var(--dc-rose)]">Use a GitHub username or organisation: letters, numbers and hyphens.</p> : null}
+      {ownerBad ? (
+        <p id={`${ownerId}-help`} className="mt-2 text-[12px] text-[var(--dc-rose)]">
+          Use a GitHub username or organisation: letters, numbers and hyphens.
+        </p>
+      ) : null}
     </FilterGroup>
   )
 }
 
-function StarsFilter({ plan, onChange }: { plan: Plan; onChange: (patch: Partial<Plan>) => void }) {
+function RepositoryFilterGroups({ plan, onChange }: { plan: Plan; onChange: (patch: Partial<Plan>) => void }) {
   return (
-    <FilterGroup title="Stars" value={partLabel(plan, "stars") || "Any"} changed={plan.minStars !== null || plan.maxStars !== null}>
-      <Seg label="Stars" value={plan.maxStars !== null ? -1 : plan.minStars} options={STAR_CHOICES} onChange={v => onChange({ minStars: v, maxStars: null })} />
-    </FilterGroup>
-  )
-}
-
-function ForksFilter({ plan, onChange }: { plan: Plan; onChange: (patch: Partial<Plan>) => void }) {
-  return (
-    <FilterGroup title="Forks" value={partLabel(plan, "forks") || "Any"} changed={plan.minForks !== null}>
-      <Seg label="Forks" value={plan.minForks} options={FORK_CHOICES} onChange={v => onChange({ minForks: v })} />
-    </FilterGroup>
-  )
-}
-
-function UpdatedFilter({ plan, onChange }: { plan: Plan; onChange: (patch: Partial<Plan>) => void }) {
-  return (
-    <FilterGroup title="Updated" value={partLabel(plan, "pushed") || "Any"} changed={plan.pushedDays !== null}>
-      <Seg label="Updated within" value={plan.pushedDays} options={PUSHED_CHOICES} onChange={v => onChange({ pushedDays: v })} />
-    </FilterGroup>
-  )
-}
-
-function CreatedFilter({ plan, onChange }: { plan: Plan; onChange: (patch: Partial<Plan>) => void }) {
-  return (
-    <FilterGroup title="Created" value={partLabel(plan, "created") || "Any"} changed={plan.createdDays !== null}>
-      <Seg label="Created within" value={plan.createdDays} options={CREATED_CHOICES} onChange={v => onChange({ createdDays: v })} />
-    </FilterGroup>
-  )
-}
-
-function ArchivedFilter({ plan, onChange }: { plan: Plan; onChange: (patch: Partial<Plan>) => void }) {
-  return (
-    <FilterGroup title="Archived" value={plan.archived === "only" ? "Only" : plan.archived === "hide" ? "Hidden" : "Included"} changed={plan.archived !== "hide"}>
-      <Seg label="Archived repositories" value={plan.archived ?? "all"} options={ARCHIVED_CHOICES} onChange={v => onChange({ archived: v === "all" ? null : v })} />
-    </FilterGroup>
-  )
-}
-
-function TemplateFilter({ plan, onChange }: { plan: Plan; onChange: (patch: Partial<Plan>) => void }) {
-  return (
-    <FilterGroup title="Kind">
-      <Toggle checked={plan.template} onChange={next => onChange({ template: next })} label="Templates only" hint="Starting points their owner marked to copy" />
-    </FilterGroup>
+    <>
+      <FilterGroup title="Stars" value={partLabel(plan, "stars") || "Any"} changed={plan.minStars !== null || plan.maxStars !== null}>
+        <Seg label="Stars" value={plan.maxStars !== null ? -1 : plan.minStars} options={STAR_CHOICES} onChange={v => onChange({ minStars: v, maxStars: null })} />
+      </FilterGroup>
+      <FilterGroup title="Forks" value={partLabel(plan, "forks") || "Any"} changed={plan.minForks !== null}>
+        <Seg label="Forks" value={plan.minForks} options={FORK_CHOICES} onChange={v => onChange({ minForks: v })} />
+      </FilterGroup>
+      <FilterGroup title="Updated" value={partLabel(plan, "pushed") || "Any"} changed={plan.pushedDays !== null}>
+        <Seg label="Updated within" value={plan.pushedDays} options={PUSHED_CHOICES} onChange={v => onChange({ pushedDays: v })} />
+      </FilterGroup>
+      <FilterGroup title="Created" value={partLabel(plan, "created") || "Any"} changed={plan.createdDays !== null}>
+        <Seg label="Created within" value={plan.createdDays} options={CREATED_CHOICES} onChange={v => onChange({ createdDays: v })} />
+      </FilterGroup>
+      <FilterGroup title="Archived" value={plan.archived === "only" ? "Only" : plan.archived === "hide" ? "Hidden" : "Included"} changed={plan.archived !== "hide"}>
+        <Seg label="Archived repositories" value={plan.archived ?? "all"} options={ARCHIVED_CHOICES} onChange={v => onChange({ archived: v === "all" ? null : v })} />
+      </FilterGroup>
+      <FilterGroup title="Kind">
+        <Toggle checked={plan.template} onChange={next => onChange({ template: next })} label="Templates only" hint="Starting points their owner marked to copy" />
+      </FilterGroup>
+    </>
   )
 }
 
 function FilterPanel({ plan, onChange }: { plan: Plan; onChange: (patch: Partial<Plan>) => void }) {
   return (
     <div className="space-y-5">
-      <LanguageFilter plan={plan} onChange={onChange} />
-      <LicenseFilter plan={plan} onChange={onChange} />
-      <OwnerFilter key={plan.org ?? ""} value={plan.org} onChange={onChange} />
-      <StarsFilter plan={plan} onChange={onChange} />
-      <ForksFilter plan={plan} onChange={onChange} />
-      <UpdatedFilter plan={plan} onChange={onChange} />
-      <CreatedFilter plan={plan} onChange={onChange} />
-      <ArchivedFilter plan={plan} onChange={onChange} />
-      <TemplateFilter plan={plan} onChange={onChange} />
+      <LanguageFilterGroup plan={plan} onChange={onChange} />
+      <LicenseFilterGroup plan={plan} onChange={onChange} />
+      <OwnerFilterGroup plan={plan} onChange={onChange} />
+      <RepositoryFilterGroups plan={plan} onChange={onChange} />
     </div>
   )
 }
-
 const licenseOf = (key: string) => LICENSES.find(l => l.key === key)?.label ?? key
 
 function FiltersSheet({
@@ -2403,10 +2398,11 @@ function SortMenu({ sort, onChange, partial }: { sort: SortOption; onChange: (so
 function CompareTray({ items, onRemove, onClear, onOpen }: { items: Repo[]; onRemove: (fullName: string) => void; onClear: () => void; onOpen: () => void }) {
   return (
     <div className="dc-tray dc-root" data-accent="sky" role="region" aria-label="Repositories to compare">
+      <p className="m-0 min-w-0 flex-1 text-[13px] text-[var(--dc-mut)] sm:hidden">{items.length} selected</p>
       <ul>
         {items.map(r => (
           <li key={r.fullName}>
-            <span title={r.fullName}>{r.fullName}</span>
+            <span title={r.fullName}>{r.name}</span>
             <button type="button" aria-label={`Remove ${r.fullName} from the comparison`} onClick={() => onRemove(r.fullName)}>
               <X className="size-3.5" aria-hidden="true" />
             </button>
@@ -2456,13 +2452,13 @@ function CompareSheet({ open, onOpenChange, items, now, onOpenRepo }: { open: bo
             <SheetDescription className="mt-0.5 text-[12.5px] text-[var(--dc-mut)]">The best value in each row is lit when the repositories differ.</SheetDescription>
           </div>
           <SheetClose asChild>
-            <button type="button" aria-label="Close comparison" className="dc-btn dc-btn--ghost dc-btn--icon">
+            <button type="button" aria-label="Close comparison" className="dc-btn dc-btn--ghost dc-btn--icon shrink-0">
               <X aria-hidden="true" />
             </button>
           </SheetClose>
         </SheetHeader>
         <div className="dc-scroll min-h-0 flex-1 overflow-auto px-4 pb-10 pt-4 sm:px-8">
-          <table className="dc-compare">
+          <table className="dc-compare" style={cssVars({ "--n": items.length })}>
             <thead>
               <tr>
                 <th scope="col" className="w-[124px]">
@@ -2470,9 +2466,12 @@ function CompareSheet({ open, onOpenChange, items, now, onOpenRepo }: { open: bo
                 </th>
                 {items.map(r => (
                   <th key={r.fullName} scope="col">
-                    <button type="button" className="dc-f flex items-center gap-2.5 text-left" onClick={() => onOpenRepo(r.fullName)} aria-label={`Open details for ${r.fullName}`}>
+                    <button type="button" className="dc-f flex w-full min-w-0 flex-col items-start gap-2 text-left sm:flex-row sm:items-center sm:gap-2.5" title={r.fullName} onClick={() => onOpenRepo(r.fullName)} aria-label={`Open details for ${r.fullName}`}>
                       <Avatar src={r.ownerAvatar ?? ""} name={r.owner} size={28} />
-                      <span className="min-w-0 break-words text-[13px] font-semibold text-[var(--dc-fg)]">{r.fullName}</span>
+                      <span className="min-w-0 max-w-full max-sm:w-full">
+                        <span className="block truncate text-[12px] text-[var(--dc-dim)]">{r.owner}/</span>
+                        <span className="dc-clamp3 text-[13px] font-semibold text-[var(--dc-fg)]">{softBreaks(r.name)}</span>
+                      </span>
                     </button>
                   </th>
                 ))}
@@ -2607,7 +2606,7 @@ function OverviewSection({ payload, now }: { payload: DetailPayload; now: number
         <div className="dc-meter dc-meter--lg mt-3" role="img" aria-label={`Reliability ${score} out of 100, ${scoreLabel(score)}`}>
           <i style={cssVars({ "--w": Math.max(0.02, score / 100), "--c": meterColor(score) })} />
         </div>
-        <ul className="m-0 mt-4 grid list-none gap-x-6 gap-y-2 p-0 sm:grid-cols-2">
+        <ul className="m-0 mt-4 grid list-none grid-cols-1 gap-x-6 gap-y-2 p-0 sm:grid-cols-2">
           {refined.factors.map(f => (
             <li key={f.label} className="flex items-start gap-2 text-[13px] leading-snug">
               {f.met ? <Check className="mt-px size-4 shrink-0 text-[var(--dc-ok)]" aria-label="Met" /> : <X className="mt-px size-4 shrink-0 text-[var(--dc-dim)]" aria-label="Not met" />}
@@ -2657,25 +2656,14 @@ function OverviewSection({ payload, now }: { payload: DetailPayload; now: number
 }
 
 type StartWay = NonNullable<Guide["ways"]>[number]
-type StartProgressState = ReturnType<typeof useRunProgress>
-type ReadmeStartSteps = { lines: readonly string[]; from: string } | null
+type StartWays = NonNullable<Guide["ways"]>
 
-function StartWayChoices({
-  ways,
-  way,
-  wayId,
-  progress,
-}: {
-  ways: readonly StartWay[]
-  way: StartWay
-  wayId: string
-  progress: StartProgressState
-}) {
+function StartWayPicker({ ways, way, wayId, onPick }: { ways: StartWays; way: StartWay; wayId: string; onPick: (id: string) => void }) {
   if (ways.length > 1) {
     return (
-      <div role="radiogroup" aria-label="Way to start" onKeyDown={rovingKeyDown} className="grid gap-2 sm:grid-cols-2">
+      <div role="radiogroup" aria-label="Way to start" onKeyDown={rovingKeyDown} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {ways.map(w => (
-          <button key={w.id} type="button" role="radio" aria-checked={w.id === wayId} tabIndex={w.id === wayId ? 0 : -1} data-roving="" onClick={() => progress.pick(w.id)} className="dc-opt">
+          <button key={w.id} type="button" role="radio" aria-checked={w.id === wayId} tabIndex={w.id === wayId ? 0 : -1} data-roving="" onClick={() => onPick(w.id)} className="dc-opt">
             <span className="min-w-0">
               <span className="block text-[13px] font-semibold text-[var(--dc-fg)]">{w.title}</span>
               {w.note ? <span className="mt-0.5 block text-[12px] leading-snug text-[var(--dc-dim)]">{w.note}</span> : null}
@@ -2685,23 +2673,10 @@ function StartWayChoices({
       </div>
     )
   }
-
   return way.note ? <p className="dc-prose m-0">{way.note}</p> : null
 }
 
-function StartProgress({
-  way,
-  doneSteps,
-  doneCount,
-  total,
-  progress,
-}: {
-  way: StartWay
-  doneSteps: ReadonlySet<number>
-  doneCount: number
-  total: number
-  progress: StartProgressState
-}) {
+function StartProgress({ way, doneSteps, doneCount, total, onReset }: { way: StartWay; doneSteps: ReadonlySet<number>; doneCount: number; total: number; onReset: () => void }) {
   return (
     <div className="flex items-center gap-3">
       <div className="dc-bar min-w-0 flex-1" aria-hidden="true">
@@ -2713,7 +2688,7 @@ function StartProgress({
         {doneCount} of {total} done
       </span>
       {doneCount > 0 ? (
-        <button type="button" className="dc-keybtn" onClick={progress.reset}>
+        <button type="button" className="dc-keybtn" onClick={onReset}>
           <RotateCcw className="ml-1 size-3.5" aria-hidden="true" /> Reset
         </button>
       ) : null}
@@ -2721,18 +2696,14 @@ function StartProgress({
   )
 }
 
-function StartStepList({ way, doneSteps, progress }: {
-  way: StartWay
-  doneSteps: ReadonlySet<number>
-  progress: StartProgressState
-}) {
+function StartSteps({ way, doneSteps, onToggle }: { way: StartWay; doneSteps: ReadonlySet<number>; onToggle: (index: number) => void }) {
   return (
     <ol className="dc-run">
       {way.steps.map((step, i) => {
         const id = `dc-step-${way.id}-${i}`
         return (
           <li key={`${way.id}-${i}`} data-done={doneSteps.has(i) ? "" : undefined}>
-            <input type="checkbox" id={id} className="dc-tick" checked={doneSteps.has(i)} onChange={() => progress.toggle(i)} aria-label={`Mark “${step.label}” as done`} />
+            <input type="checkbox" id={id} className="dc-tick" checked={doneSteps.has(i)} onChange={() => onToggle(i)} aria-label={`Mark “${step.label}” as done`} />
             <div className="min-w-0">
               <h3 className="m-0 text-[14px] font-semibold leading-snug text-[var(--dc-fg)]">{step.label}</h3>
               {step.commands.map(cmd => (
@@ -2749,104 +2720,103 @@ function StartStepList({ way, doneSteps, progress }: {
   )
 }
 
-function StartWays({ guide, progress }: { guide: Guide | null; progress: StartProgressState }) {
-  const ways = guide?.ways ?? []
-  const way = ways.find(w => w.id === progress.way) ?? ways[0] ?? null
-  const wayId = way?.id ?? ""
-  const doneSteps = useMemo(() => new Set(progress.done), [progress.done])
-  const total = way?.steps.length ?? 0
-  const doneCount = progress.done.filter(i => i < total).length
-
+function StartWayContent({ ways, way, wayId, doneSteps, doneCount, total, onPick, onReset, onToggle }: {
+  ways: StartWays
+  way: StartWay | null
+  wayId: string
+  doneSteps: ReadonlySet<number>
+  doneCount: number
+  total: number
+  onPick: (id: string) => void
+  onReset: () => void
+  onToggle: (index: number) => void
+}) {
   if (!way) {
     return <p className="dc-prose m-0">No start steps could be worked out from this repository’s files. The README on GitHub is the place to look.</p>
   }
-
   return (
     <div className="space-y-5">
-      <StartWayChoices ways={ways} way={way} wayId={wayId} progress={progress} />
-      <StartProgress way={way} doneSteps={doneSteps} doneCount={doneCount} total={total} progress={progress} />
-      <StartStepList way={way} doneSteps={doneSteps} progress={progress} />
+      <StartWayPicker ways={ways} way={way} wayId={wayId} onPick={onPick} />
+      <StartProgress way={way} doneSteps={doneSteps} doneCount={doneCount} total={total} onReset={onReset} />
+      <StartSteps way={way} doneSteps={doneSteps} onToggle={onToggle} />
     </div>
   )
 }
 
-function StartEnvironment({ guide }: { guide: Guide | null }) {
-  const env = guide?.env
-  if (!env) return null
-
+function StartSupplementalContent({ guide, readme }: { guide: Guide | null; readme: ReadmeInsight | null }) {
+  const own = guide?.readme ?? readme?.start ?? null
   return (
-    <div>
-      <h3 className="dc-title m-0 mb-2">Settings it asks for</h3>
-      <p className="dc-prose m-0 mb-3">
-        Copy <code className="dc-mono text-[var(--dc-fg)]">{env.file}</code> and fill in these names:
-      </p>
-      <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
-        {env.names.map(name => (
-          <li key={name} className="dc-tag dc-mono">
-            {name}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <>
+      {guide?.env ? (
+        <div>
+          <h3 className="dc-title m-0 mb-2">Settings it asks for</h3>
+          <p className="dc-prose m-0 mb-3">
+            Copy <code className="dc-mono text-[var(--dc-fg)]">{guide.env.file}</code> and fill in these names:
+          </p>
+          <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+            {guide.env.names.map(name => (
+              <li key={name} className="dc-tag dc-mono">
+                {name}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {guide && (guide.ports.length > 0 || guide.services.length > 0) ? (
+        <p className="dc-prose m-0">
+          {guide.services.length > 0 ? <>Services in its compose file: {guide.services.join(", ")}. </> : null}
+          {guide.ports.length > 0 ? <>Ports it publishes: {guide.ports.join(", ")}.</> : null}
+        </p>
+      ) : null}
+      {own && own.lines.length > 0 ? (
+        <div>
+          <h3 className="dc-title m-0 mb-2">The README’s own steps</h3>
+          <code className="dc-cmd">{own.lines.join("\n")}</code>
+          <p className="dc-source">
+            <span className="dc-sl" aria-hidden="true">//</span>from the README, “{own.from}”
+          </p>
+        </div>
+      ) : null}
+      {guide && guide.notes.length > 0 ? (
+        <ul className="m-0 list-none space-y-1.5 p-0">
+          {guide.notes.map(note => (
+            <li key={note} className="text-[12.5px] leading-relaxed text-[var(--dc-dim)] [overflow-wrap:anywhere]">
+              {note}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
   )
 }
-
-function StartServices({ guide }: { guide: Guide | null }) {
-  if (!guide || (guide.ports.length === 0 && guide.services.length === 0)) return null
-
-  return (
-    <p className="dc-prose m-0">
-      {guide.services.length > 0 ? <>Services in its compose file: {guide.services.join(", ")}. </> : null}
-      {guide.ports.length > 0 ? <>Ports it publishes: {guide.ports.join(", ")}.</> : null}
-    </p>
-  )
-}
-
-function ReadmeStart({ own }: { own: ReadmeStartSteps }) {
-  if (!own || own.lines.length === 0) return null
-
-  return (
-    <div>
-      <h3 className="dc-title m-0 mb-2">The README’s own steps</h3>
-      <code className="dc-cmd">{own.lines.join("\n")}</code>
-      <p className="dc-source">
-        <span className="dc-sl" aria-hidden="true">//</span>from the README, “{own.from}”
-      </p>
-    </div>
-  )
-}
-
-function StartNotes({ guide }: { guide: Guide | null }) {
-  if (!guide || guide.notes.length === 0) return null
-
-  return (
-    <ul className="m-0 list-none space-y-1.5 p-0">
-      {guide.notes.map(note => (
-        <li key={note} className="text-[12.5px] leading-relaxed text-[var(--dc-dim)]">
-          {note}
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 function StartSection({ fullName, payload }: { fullName: string; payload: DetailPayload }) {
+  const { guide, readme } = payload
   const progress = useRunProgress(fullName)
-  const guide = payload.guide
-  const own = guide?.readme ?? payload.readme?.start ?? null
+  const doneSteps = useMemo(() => new Set(progress.done), [progress.done])
+  const ways = guide?.ways ?? []
+  const wayId = ways.some(w => w.id === progress.way) ? progress.way : (ways[0]?.id ?? "")
+  const way = ways.find(w => w.id === wayId) ?? null
+  const total = way?.steps.length ?? 0
+  const doneCount = progress.done.filter(i => i < total).length
 
   return (
     <section data-sec="start" className="dc-sec space-y-6 pb-10">
       <SectionTitle hint="Worked out from the files in the repository’s root. Nothing is run, and no value from an environment file is ever shown.">how to start it</SectionTitle>
-      <StartWays guide={guide} progress={progress} />
-      <StartEnvironment guide={guide} />
-      <StartServices guide={guide} />
-      <ReadmeStart own={own} />
-      <StartNotes guide={guide} />
+      <StartWayContent
+        ways={ways}
+        way={way}
+        wayId={wayId}
+        doneSteps={doneSteps}
+        doneCount={doneCount}
+        total={total}
+        onPick={progress.pick}
+        onReset={progress.reset}
+        onToggle={progress.toggle}
+      />
+      <StartSupplementalContent guide={guide} readme={readme} />
     </section>
   )
 }
-
 function StackSection({ payload }: { payload: DetailPayload }) {
   const { repo, detail, readme } = payload
   const shown = detail.languages.filter(l => l.percent >= 0.5).slice(0, 8)
@@ -2865,7 +2835,7 @@ function StackSection({ payload }: { payload: DetailPayload }) {
             ))}
             {rest >= 0.5 ? <i style={{ flexGrow: rest, background: "var(--dc-line3)" }} /> : null}
           </div>
-          <ul className="m-0 mt-4 grid list-none gap-x-6 gap-y-2 p-0 sm:grid-cols-2">
+          <ul className="m-0 mt-4 grid list-none grid-cols-1 gap-x-6 gap-y-2 p-0 sm:grid-cols-2">
             {shown.map(l => (
               <li key={l.language} className="flex items-center gap-2.5 text-[13px]">
                 <LangLogo name={l.language} size={16} />
@@ -2999,65 +2969,97 @@ function ActivitySection({ payload, now }: { payload: DetailPayload; now: number
   )
 }
 
-function DetailPanelHeader({
-  fullName,
-  repo,
-  error,
-  prev,
-  next,
-  onNavigate,
-}: {
-  fullName: string
+function useDetailSectionNavigation(ready: boolean, reduced: boolean) {
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+  const [active, setActive] = useState<SectionKey>("overview")
+  const lockRef = useRef(0)
+
+  // Keep the section indicator in sync with the panel's scroll position.
+  useEffect(() => {
+    const root = scrollRef.current
+    if (!root || !ready) return
+    let frame = 0
+    const read = () => {
+      frame = 0
+      if (lockRef.current) return
+      const top = root.getBoundingClientRect().top
+      let current: SectionKey = SECTION_KEYS[0]
+      for (const key of SECTION_KEYS) {
+        const element = root.querySelector<HTMLElement>(`[data-sec="${key}"]`)
+        if (element && element.getBoundingClientRect().top - top <= 80) current = key
+      }
+      if (root.scrollTop + root.clientHeight >= root.scrollHeight - 2) current = SECTION_KEYS[SECTION_KEYS.length - 1]
+      setActive(current)
+    }
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(read)
+    }
+    root.addEventListener("scroll", onScroll, { passive: true })
+    return () => {
+      root.removeEventListener("scroll", onScroll)
+      window.cancelAnimationFrame(frame)
+    }
+  }, [ready])
+
+  const jump = (key: SectionKey) => {
+    setActive(key)
+    window.clearTimeout(lockRef.current)
+    lockRef.current = window.setTimeout(() => (lockRef.current = 0), reduced ? 50 : 800)
+    scrollRef.current?.querySelector<HTMLElement>(`[data-sec="${key}"]`)?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" })
+  }
+
+  return { scrollRef, active, jump }
+}
+
+function DetailHeader({ repo, error, fullName, prev, next, onNavigate }: {
   repo: Repo | null
   error: Failure | null
+  fullName: string
   prev: Repo | null
   next: Repo | null
   onNavigate: (fullName: string) => void
 }) {
-  const avatar = repo ? (
-    <Avatar src={repo.ownerAvatar ?? ""} name={repo.owner} size={40} eager />
-  ) : error ? (
-    <span className="size-10 shrink-0 rounded-[6px] border border-[var(--dc-line2)] bg-[var(--dc-s2)]" aria-hidden="true" />
-  ) : (
-    <Skel className="size-10 shrink-0 !rounded-[6px]" />
-  )
-
-  const description = repo ? (
-    <>
-      <span className="inline-flex items-center gap-1.5">
-        <LangLogo name={repo.language} size={14} />
-        {repo.language ?? DOCS_LANGUAGE}
-      </span>
-      {repo.license ? <span>{repo.license}</span> : null}
-      {repo.archived ? <span className="text-[var(--dc-amber)]">Archived</span> : null}
-    </>
-  ) : error ? (
-    "Couldn’t load this repository"
-  ) : (
-    "Loading the repository"
-  )
-
   return (
-    <SheetHeader className="flex-row items-center justify-between gap-3 border-b border-[var(--dc-line)] p-4 sm:px-8">
+    <SheetHeader className="flex-col-reverse gap-2 border-b border-[var(--dc-line)] p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-8">
       <div className="flex min-w-0 items-center gap-3">
-        {avatar}
+        {repo ? (
+          <Avatar src={repo.ownerAvatar ?? ""} name={repo.owner} size={40} eager />
+        ) : error ? (
+          <span className="size-10 shrink-0 rounded-[6px] border border-[var(--dc-line2)] bg-[var(--dc-s2)]" aria-hidden="true" />
+        ) : (
+          <Skel className="size-10 shrink-0 !rounded-[6px]" />
+        )}
         <div className="min-w-0">
-          <SheetTitle className="break-words text-[16px] font-semibold leading-tight tracking-tight text-[var(--dc-fg)]">
+          <SheetTitle className="text-[16px] font-semibold leading-tight tracking-tight text-[var(--dc-fg)] [overflow-wrap:anywhere]">
             {repo ? (
               <>
-                <span className="font-normal text-[var(--dc-dim)]">{repo.owner}/</span>
-                {repo.name}
+                <span className="font-normal text-[var(--dc-dim)]">{softBreaks(repo.owner)}/</span>
+                <wbr />
+                {softBreaks(repo.name)}
               </>
             ) : (
               fullName
             )}
           </SheetTitle>
           <SheetDescription className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-[var(--dc-mut)]">
-            {description}
+            {repo ? (
+              <>
+                <span className="inline-flex items-center gap-1.5">
+                  <LangLogo name={repo.language} size={14} />
+                  {repo.language ?? DOCS_LANGUAGE}
+                </span>
+                {repo.license ? <span>{repo.license}</span> : null}
+                {repo.archived ? <span className="text-[var(--dc-amber)]">Archived</span> : null}
+              </>
+            ) : error ? (
+              "Couldn’t load this repository"
+            ) : (
+              "Loading the repository"
+            )}
           </SheetDescription>
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1 self-end sm:self-auto">
         <button type="button" className="dc-btn dc-btn--ghost dc-btn--icon" aria-label="Previous result" title={prev ? prev.fullName : undefined} disabled={!prev} onClick={() => prev && onNavigate(prev.fullName)}>
           <ChevronLeft aria-hidden="true" />
         </button>
@@ -3074,19 +3076,10 @@ function DetailPanelHeader({
   )
 }
 
-function DetailActionBar({
-  fullName,
-  href,
-  repo,
-  saved,
-  comparing,
-  canCompare,
-  onSave,
-  onCompare,
-}: {
-  fullName: string
-  href: string | null
+function DetailActions({ repo, href, fullName, saved, comparing, canCompare, onSave, onCompare }: {
   repo: Repo | null
+  href: string | null
+  fullName: string
   saved: boolean
   comparing: boolean
   canCompare: boolean
@@ -3117,24 +3110,15 @@ function DetailActionBar({
   )
 }
 
-function DetailSectionsContent({
-  fullName,
-  data,
-  error,
-  loading,
-  now,
-  active,
-  onJump,
-  onReload,
-}: {
-  fullName: string
+function DetailSectionsContent({ data, error, loading, active, onJump, onReload, fullName, now }: {
   data: DetailPayload | null
   error: Failure | null
   loading: boolean
-  now: number
   active: SectionKey
   onJump: (key: SectionKey) => void
   onReload: () => void
+  fullName: string
+  now: number
 }) {
   if (error) {
     return (
@@ -3143,7 +3127,6 @@ function DetailSectionsContent({
       </div>
     )
   }
-
   if (!data) {
     return loading ? (
       <div className="w-full max-w-[820px] px-4 pb-16 pt-4 sm:px-8">
@@ -3202,64 +3185,26 @@ function DetailBody({
 }) {
   const { data, error, loading, reload } = useDetail(fullName)
   const reduced = useReducedMotion()
-  const scrollRef = useRef<HTMLDivElement | null>(null)
-  const [active, setActive] = useState<SectionKey>("overview")
+  const { scrollRef, active, jump } = useDetailSectionNavigation(data !== null, reduced)
   const lower = fullName.toLowerCase()
   const index = list.findIndex(r => r.fullName.toLowerCase() === lower)
   const repo = data?.repo ?? list[index] ?? null
   const prev = index > 0 ? list[index - 1] : null
   const next = index >= 0 && index < list.length - 1 ? list[index + 1] : null
-  const ready = data !== null
   const href = githubRepoUrl(repo?.fullName ?? fullName)
   const saved = repo ? isSaved(repo) : false
   const comparing = isComparing(fullName)
-  const lockRef = useRef(0)
-
-  // Keep the selected section in sync with scrolling, except while a tab jump is animating.
-  useEffect(() => {
-    const root = scrollRef.current
-    if (!root || !ready) return
-    let frame = 0
-    const read = () => {
-      frame = 0
-      if (lockRef.current) return
-      const top = root.getBoundingClientRect().top
-      let current: SectionKey = SECTION_KEYS[0]
-      for (const key of SECTION_KEYS) {
-        const element = root.querySelector<HTMLElement>(`[data-sec="${key}"]`)
-        if (element && element.getBoundingClientRect().top - top <= 80) current = key
-      }
-      if (root.scrollTop + root.clientHeight >= root.scrollHeight - 2) current = SECTION_KEYS[SECTION_KEYS.length - 1]
-      setActive(current)
-    }
-    const onScroll = () => {
-      if (!frame) frame = window.requestAnimationFrame(read)
-    }
-    root.addEventListener("scroll", onScroll, { passive: true })
-    return () => {
-      root.removeEventListener("scroll", onScroll)
-      window.cancelAnimationFrame(frame)
-    }
-  }, [ready])
-
-  const jump = (key: SectionKey) => {
-    setActive(key)
-    window.clearTimeout(lockRef.current)
-    lockRef.current = window.setTimeout(() => (lockRef.current = 0), reduced ? 50 : 800)
-    scrollRef.current?.querySelector<HTMLElement>(`[data-sec="${key}"]`)?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" })
-  }
 
   return (
     <>
-      <DetailPanelHeader fullName={fullName} repo={repo} error={error} prev={prev} next={next} onNavigate={onNavigate} />
+      <DetailHeader repo={repo} error={error} fullName={fullName} prev={prev} next={next} onNavigate={onNavigate} />
       <div ref={scrollRef} className="dc-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <DetailActionBar fullName={fullName} href={href} repo={repo} saved={saved} comparing={comparing} canCompare={canCompare} onSave={onSave} onCompare={onCompare} />
-        <DetailSectionsContent fullName={fullName} data={data} error={error} loading={loading} now={now} active={active} onJump={jump} onReload={reload} />
+        <DetailActions repo={repo} href={href} fullName={fullName} saved={saved} comparing={comparing} canCompare={canCompare} onSave={onSave} onCompare={onCompare} />
+        <DetailSectionsContent data={data} error={error} loading={loading} active={active} onJump={jump} onReload={reload} fullName={fullName} now={now} />
       </div>
     </>
   )
 }
-
 function DetailsSheet({
   fullName,
   list,
@@ -3352,6 +3297,219 @@ export default function DiscoveryPage() {
   )
 }
 
+function discoveryMode(text: string, searchable: boolean) {
+  return text ? (searchable ? "sentence" : "nothing") : searchable ? "topic" : "idle"
+}
+
+function SearchStatus({ mode, tile, loading, error, total }: {
+  mode: string
+  tile: Tile | undefined
+  loading: boolean
+  error: Failure | null
+  total: number
+}) {
+  if (mode === "nothing") return <>Nothing left to search for</>
+  if (loading) {
+    return (
+      <span className="inline-flex items-center gap-2 text-[var(--dc-mut)]">
+        <Spinner size={14} /> Searching GitHub
+      </span>
+    )
+  }
+  if (error) return <>Search failed</>
+  return (
+    <>
+      {mode === "topic" && tile ? <b className="font-semibold text-[var(--dc-fg)]">{tile.label}</b> : null}
+      {mode === "topic" && tile ? <span className="mx-2 text-[var(--dc-line3)]">·</span> : null}
+      <span className="dc-num text-[var(--dc-mut)]">{plural(total, "repository", "repositories")}</span>
+    </>
+  )
+}
+
+function SearchResultsBody({
+  mode, error, loading, items, total, hasMore, loadingMore, moreError, words, now, openName, flashKey,
+  isSaved, isComparing, canCompare, onOpen, onSave, onCompare, onMore, onRetry, onBrowse,
+}: {
+  mode: string
+  error: Failure | null
+  loading: boolean
+  items: Repo[]
+  total: number
+  hasMore: boolean
+  loadingMore: boolean
+  moreError: Failure | null
+  words: string[]
+  now: number
+  openName: string
+  flashKey: string
+  isSaved: (repo: Repo) => boolean
+  isComparing: (fullName: string) => boolean
+  canCompare: boolean
+  onOpen: (fullName: string) => void
+  onSave: (repo: Repo) => void
+  onCompare: (repo: Repo) => void
+  onMore: () => void
+  onRetry: () => void
+  onBrowse: () => void
+}) {
+  if (mode === "nothing") {
+    return (
+      <Empty
+        icon={<Search className="size-4" aria-hidden="true" />}
+        title="Nothing left to search for"
+        action={
+          <button type="button" className="dc-btn mt-1" onClick={onBrowse}>
+            Browse categories
+          </button>
+        }
+      >
+        Add a word, a language or a filter, or pick a category.
+      </Empty>
+    )
+  }
+  if (error) return <ErrorBox error={error} onRetry={onRetry} />
+  if (loading) return <CardsSkeleton />
+  if (items.length === 0) {
+    return (
+      <Empty icon={<Search className="size-4" aria-hidden="true" />} title="No repositories found">
+        Try fewer words, or take a filter out.
+      </Empty>
+    )
+  }
+  return (
+    <>
+      <h2 className="sr-only">Results</h2>
+      <div className="dc-grid grid grid-cols-1 gap-3 md:grid-cols-2">
+        {items.map((repo, index) => (
+          <RepoCard
+            key={repo.fullName}
+            repo={repo}
+            index={index}
+            now={now}
+            words={words}
+            hot={openName.toLowerCase() === repo.fullName.toLowerCase()}
+            flash={flashKey.toLowerCase() === repo.fullName.toLowerCase()}
+            saved={isSaved(repo)}
+            comparing={isComparing(repo.fullName)}
+            canCompare={canCompare}
+            onOpen={onOpen}
+            onSave={onSave}
+            onCompare={onCompare}
+          />
+        ))}
+      </div>
+      <LoadMore shown={items.length} total={total} hasMore={hasMore} loading={loadingMore} error={moreError} onMore={onMore} />
+    </>
+  )
+}
+
+function DiscoveryBrowse({ mode, cat, onPick, onSentence }: { mode: string; cat: string; onPick: (tile: Tile) => void; onSentence: (sentence: string) => void }) {
+  return (
+    <>
+      {mode === "idle" || mode === "topic" ? <Tiles active={cat} onPick={onPick} /> : null}
+      {mode === "idle" ? <StackStrip onPick={onSentence} /> : null}
+    </>
+  )
+}
+
+function DiscoveryResultsLayout({
+  mode, plan, status, results, extra, canReset, filtersOpen, onFiltersOpenChange,
+  onChangeFilters, onReset, sort, onChangeSort, hasMore, onBrowse,
+}: {
+  mode: string
+  plan: Plan
+  status: ReactNode
+  results: ReactNode
+  extra: number
+  canReset: boolean
+  filtersOpen: boolean
+  onFiltersOpenChange: (open: boolean) => void
+  onChangeFilters: (patch: Partial<Plan>) => void
+  onReset: () => void
+  sort: SortOption
+  onChangeSort: (sort: SortOption) => void
+  hasMore: boolean
+  onBrowse: () => void
+}) {
+  if (mode === "idle") return null
+  const trigger = (
+    <button type="button" className="dc-btn dc-xl-hide">
+      <SlidersHorizontal aria-hidden="true" /> Filters
+      {extra > 0 ? (
+        <span className="dc-count" aria-label={`${extra} applied`}>
+          {extra}
+        </span>
+      ) : null}
+    </button>
+  )
+  return (
+    <div className="xl:grid xl:grid-cols-[300px_minmax(0,1fr)] xl:items-start xl:gap-8">
+      <aside aria-label="Filters" className="sticky top-20 hidden max-h-[calc(100vh-6rem)] self-start overflow-y-auto xl:block dc-scroll">
+        <div className="dc-panel p-4">
+          <div className="mb-5 flex items-center justify-between gap-3">
+            <h2 className="dc-title m-0 flex items-center gap-2.5">
+              <SlidersHorizontal className="size-4 text-[var(--dc-ac)]" aria-hidden="true" /> Filters
+            </h2>
+            <button type="button" className="dc-btn dc-btn--ghost dc-btn--sm" onClick={onReset} disabled={!canReset}>
+              <RotateCcw aria-hidden="true" /> Reset
+            </button>
+          </div>
+          <FilterPanel plan={plan} onChange={onChangeFilters} />
+        </div>
+      </aside>
+
+      <section aria-label="Results" className="min-w-0">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="m-0 min-w-0 text-[13px] text-[var(--dc-fg)]" role="status" aria-live="polite">{status}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            {mode !== "nothing" ? <CopyButton text={() => window.location.href} label="Copy a link to this search" ghost={false} className="!size-9 max-sm:!size-10" /> : null}
+            {mode === "sentence" || mode === "nothing" ? (
+              <button type="button" className="dc-btn" onClick={onBrowse}>
+                <ChevronLeft aria-hidden="true" /> Back to browse
+              </button>
+            ) : null}
+            <FiltersSheet open={filtersOpen} onOpenChange={onFiltersOpenChange} trigger={trigger} plan={plan} onChange={onChangeFilters} onReset={onReset} canReset={canReset} activeCount={extra} />
+            <SortMenu sort={sort} onChange={onChangeSort} partial={sort === "reliable" && hasMore} />
+          </div>
+        </div>
+        {results}
+      </section>
+    </div>
+  )
+}
+
+function DiscoveryOverlays({
+  openName, items, now, isSaved, isComparing, canCompare, onClose, onNavigate, onSave, onCompare,
+  compare, onRemoveCompare, onClearCompare, compareOpen, onCompareOpenChange, onCompareRepo, scrolled,
+}: {
+  openName: string
+  items: Repo[]
+  now: number
+  isSaved: (repo: Repo) => boolean
+  isComparing: (fullName: string) => boolean
+  canCompare: boolean
+  onClose: () => void
+  onNavigate: (fullName: string) => void
+  onSave: (repo: Repo) => void
+  onCompare: (repo: Repo) => void
+  compare: Repo[]
+  onRemoveCompare: (fullName: string) => void
+  onClearCompare: () => void
+  compareOpen: boolean
+  onCompareOpenChange: (open: boolean) => void
+  onCompareRepo: (fullName: string) => void
+  scrolled: boolean
+}) {
+  return (
+    <>
+      <DetailsSheet fullName={openName} list={items} now={now} isSaved={isSaved} isComparing={isComparing} canCompare={canCompare} onClose={onClose} onNavigate={onNavigate} onSave={onSave} onCompare={onCompare} />
+      {compare.length > 0 ? <CompareTray items={compare} onRemove={onRemoveCompare} onClear={onClearCompare} onOpen={() => onCompareOpenChange(true)} /> : null}
+      <CompareSheet open={compareOpen && compare.length >= 2} onOpenChange={onCompareOpenChange} items={compare} now={now} onOpenRepo={onCompareRepo} />
+      <BackToTop visible={scrolled} raised={compare.length > 0} />
+    </>
+  )
+}
+
 function Discovery() {
   const [address, write] = useAddress()
   const { isSaved, toggle } = useBookmarks()
@@ -3366,13 +3524,12 @@ function Discovery() {
   const { text, cat, plan, repo: openName } = address
   const tile = cat ? tileOf(cat) : undefined
   const searchable = isSearchable(plan)
-  const mode = getDiscoveryMode(text, searchable)
-  const sort = getDiscoverySort(plan.sort)
-
+  const mode = discoveryMode(text, searchable)
+  const sort: SortOption = plan.sort && SORT_VALUES.has(plan.sort) ? plan.sort : "best-match"
   const search = useSearch(requestParams(plan), searchable)
   const items = useMemo(() => sortRepos(search.items, sort), [search.items, sort])
   const base = useMemo<Plan | null>(() => (text ? parsePrompt(text) : tile ? tilePlan(tile) : null), [text, tile])
-  const canReset = canResetDiscoveryFilters(plan, base)
+  const canReset = base ? !sameFilters(plan, base) : filterCount(plan) > 0
   const extra = extraFilters(plan, base)
 
   const commit = useCallback(
@@ -3424,7 +3581,6 @@ function Discovery() {
       window.history.back()
     } else write({ repo: "" }, "replace")
   }, [openName, write])
-
   useEffect(() => {
     if (!openName) pushedForRepo = false
   }, [openName])
@@ -3434,7 +3590,12 @@ function Discovery() {
     return () => window.clearTimeout(id)
   }, [flashKey])
 
-  // “/” moves focus to search when the user is not already typing in a field.
+  const save = (repo: Repo) => toggle("repo", { ...repo, savedFrom: "discovery" })
+  const picked = (name: string) => compare.some(repo => repo.fullName === name)
+  const toggleCompare = (repo: Repo) => setCompare(prev => (prev.some(item => item.fullName === repo.fullName) ? prev.filter(item => item.fullName !== repo.fullName) : prev.length >= MAX_COMPARE ? prev : [...prev, repo]))
+  const canCompare = compare.length < MAX_COMPARE
+
+  // "/" moves to the box from anywhere on the page that is not already a field.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
@@ -3451,68 +3612,67 @@ function Discovery() {
     return () => window.removeEventListener("keydown", onKey)
   }, [])
 
-  const save = (repo: Repo) => toggle("repo", { ...repo, savedFrom: "discovery" })
-  const picked = (name: string) => compare.some(repo => repo.fullName === name)
-  const toggleCompare = (repo: Repo) => setCompare(previous => (
-    previous.some(item => item.fullName === repo.fullName)
-      ? previous.filter(item => item.fullName !== repo.fullName)
-      : previous.length >= MAX_COMPARE ? previous : [...previous, repo]
-  ))
-  const canCompare = compare.length < MAX_COMPARE
+  const status = <SearchStatus mode={mode} tile={tile} loading={search.loading} error={search.error} total={search.total} />
+  const results = (
+    <SearchResultsBody
+      mode={mode}
+      error={search.error}
+      loading={search.loading}
+      items={items}
+      total={search.total}
+      hasMore={search.hasMore}
+      loadingMore={search.loadingMore}
+      moreError={search.moreError}
+      words={search.words}
+      now={now}
+      openName={openName}
+      flashKey={flashKey}
+      isSaved={repo => isSaved("repo", repo)}
+      isComparing={picked}
+      canCompare={canCompare}
+      onOpen={open}
+      onSave={save}
+      onCompare={toggleCompare}
+      onMore={search.loadMore}
+      onRetry={search.reload}
+      onBrowse={backToStart}
+    />
+  )
 
   return (
-    <div data-accent="sky" className="dc-root relative isolate min-h-screen overflow-x-clip antialiased [color-scheme:dark]">
+    <div data-accent="sky" className="dc-root relative isolate min-h-dvh overflow-x-clip antialiased [color-scheme:dark]">
       <Navbar />
       <main className="relative mx-auto w-full max-w-[1280px] px-4 pb-28 sm:px-6 xl:pb-20">
         <Hero
           compact={text !== ""}
           prompt={
-            <DiscoveryPrompt
-              text={text}
-              version={version}
-              plan={plan}
-              level={search.level}
-              words={search.words}
-              onCommit={commit}
-              onPlan={setPlan}
-              onClear={backToStart}
-              onExamplePick={fromSentence}
-            />
+            <>
+              <PromptBox text={text} version={version} plan={plan} level={search.level} words={search.words} onCommit={commit} onPlan={setPlan} onClear={backToStart} />
+              {text === "" ? <Examples onPick={fromSentence} /> : null}
+            </>
           }
         />
-        <DiscoveryBrowseSections mode={mode} category={cat} onPickTile={pickTile} onPickStack={fromSentence} />
-        {mode !== "idle" ? (
-          <DiscoverySearchSection
-            mode={mode}
-            tileLabel={tile?.label ?? null}
-            plan={plan}
-            search={search}
-            items={items}
-            sort={sort}
-            canReset={canReset}
-            extra={extra}
-            filtersOpen={filtersOpen}
-            onFiltersOpenChange={setFiltersOpen}
-            onChangeFilters={changeFilters}
-            onResetFilters={resetFilters}
-            onBackToStart={backToStart}
-            onSortChange={changeSort}
-            now={now}
-            openName={openName}
-            flashKey={flashKey}
-            isSaved={repo => isSaved("repo", repo)}
-            isPicked={picked}
-            canCompare={canCompare}
-            onOpen={open}
-            onSave={save}
-            onCompare={toggleCompare}
-          />
-        ) : null}
+        <DiscoveryBrowse mode={mode} cat={cat} onPick={pickTile} onSentence={fromSentence} />
+        <DiscoveryResultsLayout
+          mode={mode}
+          plan={plan}
+          status={status}
+          results={results}
+          extra={extra}
+          canReset={canReset}
+          filtersOpen={filtersOpen}
+          onFiltersOpenChange={setFiltersOpen}
+          onChangeFilters={changeFilters}
+          onReset={resetFilters}
+          sort={sort}
+          onChangeSort={changeSort}
+          hasMore={search.hasMore}
+          onBrowse={backToStart}
+        />
       </main>
-
-      <DetailsSheet
-        fullName={openName}
-        list={items}
+      <DiscoveryOverlays
+        openName={openName}
+        items={items}
         now={now}
         isSaved={repo => isSaved("repo", repo)}
         isComparing={picked}
@@ -3521,259 +3681,18 @@ function Discovery() {
         onNavigate={open}
         onSave={save}
         onCompare={toggleCompare}
-      />
-      <DiscoveryCompareOverlays
-        items={compare}
-        open={compareOpen}
-        now={now}
-        onRemove={name => setCompare(previous => previous.filter(repo => repo.fullName !== name))}
-        onClear={() => setCompare([])}
-        onOpen={() => setCompareOpen(true)}
-        onOpenChange={setCompareOpen}
-        onOpenRepo={name => {
+        compare={compare}
+        onRemoveCompare={name => setCompare(prev => prev.filter(repo => repo.fullName !== name))}
+        onClearCompare={() => setCompare([])}
+        compareOpen={compareOpen}
+        onCompareOpenChange={setCompareOpen}
+        onCompareRepo={name => {
           setCompareOpen(false)
           open(name)
         }}
+        scrolled={scrolled}
       />
-      <BackToTop visible={scrolled} raised={compare.length > 0} />
       <style dangerouslySetInnerHTML={{ __html: DC_CSS }} />
     </div>
   )
 }
-
- type DiscoveryMode = "idle" | "topic" | "sentence" | "nothing"
- type DiscoverySearch = ReturnType<typeof useSearch>
-
- function getDiscoveryMode(text: string, searchable: boolean): DiscoveryMode {
-   if (text) return searchable ? "sentence" : "nothing"
-   return searchable ? "topic" : "idle"
- }
-
- function getDiscoverySort(value: Plan["sort"]): SortOption {
-   return value && SORT_VALUES.has(value) ? value : "best-match"
- }
-
- function canResetDiscoveryFilters(plan: Plan, base: Plan | null): boolean {
-   return base ? !sameFilters(plan, base) : filterCount(plan) > 0
- }
-
- function DiscoveryPrompt({
-   text, version, plan, level, words, onCommit, onPlan, onClear, onExamplePick,
- }: {
-   text: string
-   version: number
-   plan: Plan
-   level: Level
-   words: string[]
-   onCommit: (next: { text: string; plan: Plan }) => void
-   onPlan: (next: Plan) => void
-   onClear: () => void
-   onExamplePick: (sentence: string) => void
- }) {
-   return (
-     <>
-       <PromptBox text={text} version={version} plan={plan} level={level} words={words} onCommit={onCommit} onPlan={onPlan} onClear={onClear} />
-       {text === "" ? <Examples onPick={onExamplePick} /> : null}
-     </>
-   )
- }
-
- function DiscoveryBrowseSections({ mode, category, onPickTile, onPickStack }: {
-   mode: DiscoveryMode
-   category: string
-   onPickTile: (tile: Tile) => void
-   onPickStack: (query: string) => void
- }) {
-   return (
-     <>
-       {mode === "idle" || mode === "topic" ? <Tiles active={category} onPick={onPickTile} /> : null}
-       {mode === "idle" ? <StackStrip onPick={onPickStack} /> : null}
-     </>
-   )
- }
-
- function DiscoverySearchSection({
-   mode, tileLabel, plan, search, items, sort, canReset, extra, filtersOpen,
-   onFiltersOpenChange, onChangeFilters, onResetFilters, onBackToStart, onSortChange,
-   now, openName, flashKey, isSaved, isPicked, canCompare, onOpen, onSave, onCompare,
- }: {
-   mode: Exclude<DiscoveryMode, "idle">
-   tileLabel: string | null
-   plan: Plan
-   search: DiscoverySearch
-   items: Repo[]
-   sort: SortOption
-   canReset: boolean
-   extra: number
-   filtersOpen: boolean
-   onFiltersOpenChange: (open: boolean) => void
-   onChangeFilters: (patch: Partial<Plan>) => void
-   onResetFilters: () => void
-   onBackToStart: () => void
-   onSortChange: (sort: SortOption) => void
-   now: number
-   openName: string
-   flashKey: string
-   isSaved: (repo: Repo) => boolean
-   isPicked: (fullName: string) => boolean
-   canCompare: boolean
-   onOpen: (fullName: string) => void
-   onSave: (repo: Repo) => void
-   onCompare: (repo: Repo) => void
- }) {
-   const trigger = (
-     <button type="button" className="dc-btn dc-xl-hide">
-       <SlidersHorizontal aria-hidden="true" /> Filters
-       {extra > 0 ? <span className="dc-count" aria-label={`${extra} applied`}>{extra}</span> : null}
-     </button>
-   )
-
-   return (
-     <div className="xl:grid xl:grid-cols-[300px_minmax(0,1fr)] xl:items-start xl:gap-8">
-       <aside aria-label="Filters" className="sticky top-20 hidden max-h-[calc(100vh-6rem)] self-start overflow-y-auto xl:block dc-scroll">
-         <div className="dc-panel p-4">
-           <div className="mb-5 flex items-center justify-between gap-3">
-             <h2 className="dc-title m-0 flex items-center gap-2.5">
-               <SlidersHorizontal className="size-4 text-[var(--dc-ac)]" aria-hidden="true" /> Filters
-             </h2>
-             <button type="button" className="dc-btn dc-btn--ghost dc-btn--sm" onClick={onResetFilters} disabled={!canReset}>
-               <RotateCcw aria-hidden="true" /> Reset
-             </button>
-           </div>
-           <FilterPanel plan={plan} onChange={onChangeFilters} />
-         </div>
-       </aside>
-
-       <section aria-label="Results" className="min-w-0">
-         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-           <p className="m-0 min-w-0 text-[13px] text-[var(--dc-fg)]" role="status" aria-live="polite">
-             <DiscoveryResultStatus mode={mode} tileLabel={tileLabel} total={search.total} loading={search.loading} error={search.error} />
-           </p>
-           <DiscoveryResultsActions mode={mode} trigger={trigger} filtersOpen={filtersOpen} onFiltersOpenChange={onFiltersOpenChange} plan={plan} onChangeFilters={onChangeFilters} onResetFilters={onResetFilters} canReset={canReset} activeCount={extra} sort={sort} onSortChange={onSortChange} partial={sort === "reliable" && search.hasMore} onBackToStart={onBackToStart} />
-         </div>
-         <DiscoveryResultsContent mode={mode} search={search} items={items} now={now} openName={openName} flashKey={flashKey} isSaved={isSaved} isPicked={isPicked} canCompare={canCompare} onOpen={onOpen} onSave={onSave} onCompare={onCompare} onBackToStart={onBackToStart} />
-       </section>
-     </div>
-   )
- }
-
- function DiscoveryResultStatus({ mode, tileLabel, total, loading, error }: {
-   mode: DiscoveryMode
-   tileLabel: string | null
-   total: number
-   loading: boolean
-   error: Failure | null
- }) {
-   if (mode === "nothing") return "Nothing left to search for"
-   if (loading) {
-     return <span className="inline-flex items-center gap-2 text-[var(--dc-mut)]"><Spinner size={14} /> Searching GitHub</span>
-   }
-   if (error) return "Search failed"
-   return (
-     <>
-       {mode === "topic" && tileLabel ? <b className="font-semibold text-[var(--dc-fg)]">{tileLabel}</b> : null}
-       {mode === "topic" && tileLabel ? <span className="mx-2 text-[var(--dc-line3)]">·</span> : null}
-       <span className="dc-num text-[var(--dc-mut)]">{plural(total, "repository", "repositories")}</span>
-     </>
-   )
- }
-
- function DiscoveryResultsActions({ mode, trigger, filtersOpen, onFiltersOpenChange, plan, onChangeFilters, onResetFilters, canReset, activeCount, sort, onSortChange, partial, onBackToStart }: {
-   mode: Exclude<DiscoveryMode, "idle">
-   trigger: ReactNode
-   filtersOpen: boolean
-   onFiltersOpenChange: (open: boolean) => void
-   plan: Plan
-   onChangeFilters: (patch: Partial<Plan>) => void
-   onResetFilters: () => void
-   canReset: boolean
-   activeCount: number
-   sort: SortOption
-   onSortChange: (sort: SortOption) => void
-   partial: boolean
-   onBackToStart: () => void
- }) {
-   return (
-     <div className="flex flex-wrap items-center gap-2">
-       {mode !== "nothing" ? <CopyButton text={() => window.location.href} label="Copy a link to this search" ghost={false} className="!size-9 max-sm:!size-10" /> : null}
-       {mode === "sentence" || mode === "nothing" ? (
-         <button type="button" className="dc-btn" onClick={onBackToStart}><ChevronLeft aria-hidden="true" /> Back to browse</button>
-       ) : null}
-       <FiltersSheet open={filtersOpen} onOpenChange={onFiltersOpenChange} trigger={trigger} plan={plan} onChange={onChangeFilters} onReset={onResetFilters} canReset={canReset} activeCount={activeCount} />
-       <SortMenu sort={sort} onChange={onSortChange} partial={partial} />
-     </div>
-   )
- }
-
- function DiscoveryResultsContent({ mode, search, items, now, openName, flashKey, isSaved, isPicked, canCompare, onOpen, onSave, onCompare, onBackToStart }: {
-   mode: DiscoveryMode
-   search: DiscoverySearch
-   items: Repo[]
-   now: number
-   openName: string
-   flashKey: string
-   isSaved: (repo: Repo) => boolean
-   isPicked: (fullName: string) => boolean
-   canCompare: boolean
-   onOpen: (fullName: string) => void
-   onSave: (repo: Repo) => void
-   onCompare: (repo: Repo) => void
-   onBackToStart: () => void
- }) {
-   if (mode === "nothing") {
-     return (
-       <Empty icon={<Search className="size-4" aria-hidden="true" />} title="Nothing left to search for" action={<button type="button" className="dc-btn mt-1" onClick={onBackToStart}>Browse categories</button>}>
-         Add a word, a language or a filter, or pick a category.
-       </Empty>
-     )
-   }
-   if (search.error) return <ErrorBox error={search.error} onRetry={search.reload} />
-   if (search.loading) return <CardsSkeleton />
-   if (items.length === 0) {
-     return <Empty icon={<Search className="size-4" aria-hidden="true" />} title="No repositories found">Try fewer words, or take a filter out.</Empty>
-   }
-
-   return (
-     <>
-       <div className="dc-grid grid gap-3 md:grid-cols-2">
-         {items.map((repo, index) => (
-           <RepoCard
-             key={repo.fullName}
-             repo={repo}
-             index={index}
-             now={now}
-             words={search.words}
-             hot={openName.toLowerCase() === repo.fullName.toLowerCase()}
-             flash={flashKey.toLowerCase() === repo.fullName.toLowerCase()}
-             saved={isSaved(repo)}
-             comparing={isPicked(repo.fullName)}
-             canCompare={canCompare}
-             onOpen={onOpen}
-             onSave={onSave}
-             onCompare={onCompare}
-           />
-         ))}
-       </div>
-       <LoadMore shown={items.length} total={search.total} hasMore={search.hasMore} loading={search.loadingMore} error={search.moreError} onMore={search.loadMore} />
-     </>
-   )
- }
-
- function DiscoveryCompareOverlays({ items, open, now, onRemove, onClear, onOpen, onOpenChange, onOpenRepo }: {
-   items: Repo[]
-   open: boolean
-   now: number
-   onRemove: (name: string) => void
-   onClear: () => void
-   onOpen: () => void
-   onOpenChange: (open: boolean) => void
-   onOpenRepo: (name: string) => void
- }) {
-   return (
-     <>
-       {items.length > 0 ? <CompareTray items={items} onRemove={onRemove} onClear={onClear} onOpen={onOpen} /> : null}
-       <CompareSheet open={open && items.length >= 2} onOpenChange={onOpenChange} items={items} now={now} onOpenRepo={onOpenRepo} />
-     </>
-   )
- }
-

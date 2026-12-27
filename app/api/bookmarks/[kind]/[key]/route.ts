@@ -20,7 +20,8 @@ export async function PUT(req: NextRequest, context: RouteContext) {
     if (!result.ok) throw new ApiError(400, result.code, result.message);
 
     const saved = await saveBookmark(caller.userId, result.value);
-    return { data: saved };
+    // The browser reads `item`. (It used to get `record`, found nothing, and dropped the bookmark it had just saved.)
+    return { data: { item: saved.record, created: saved.created } };
   });
 }
 

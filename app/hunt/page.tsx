@@ -3477,8 +3477,7 @@ function SortMenu({ value, onToggle, onClear, count }: { value: SortBy[]; onTogg
           </div>
         ))}
         <p className="mt-1.5 border-t border-white/[0.07] px-2.5 pb-1 pt-2 text-[11.5px] leading-snug text-neutral-400">
-          Pick several to combine them: each issue is ranked on every pick and the best combined rank comes first. Reorders the {count}{" "}
-          {count === 1 ? "issue" : "issues"} already loaded. It doesn&apos;t search again.
+          Combines rankings across your picks for the {count} loaded {count === 1 ? "issue" : "issues"}—no new search.
         </p>
         {!sameList(value, DEFAULT_SORT) && (
           <DropdownMenuItem

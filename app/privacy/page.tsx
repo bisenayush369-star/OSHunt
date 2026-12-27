@@ -14,16 +14,19 @@ const SECTIONS: LegalSection[] = [
       <>
         <ul>
           <li>
-            <strong>Account details.</strong> If you sign up with an email address, we store your name, your email and a hash of your password. Your password itself is never stored. If you sign in with GitHub or Google, we receive your name, email address and profile picture from them, and your username from GitHub. We never see your GitHub or Google password.
+            <strong>Account details.</strong> If you sign up with an email address, we store your name, your email and a hash of your password. Your password itself is never stored. If you sign in with GitHub or Google, we receive your name, email address and profile picture from them, and your username from GitHub. We never see your GitHub or Google password. We also record when you last signed in.
           </li>
           <li>
             <strong>Sign-in tokens.</strong> We store the tokens GitHub and Google give us for your account. GitHub tokens are stored encrypted and are used to make GitHub requests on your behalf.
           </li>
           <li>
-            <strong>What you save and choose.</strong> Your bookmarks, and the preferences you set when you start, such as your languages.
+            <strong>What you save.</strong> Your bookmarks, including a copy of the details of each saved repository or issue.
           </li>
           <li>
-            <strong>Usage counts.</strong> How many GitHub reads and AI messages you have used today, so the daily limits can be enforced.
+            <strong>Welcome questions.</strong> Your first and last name, what you want to use OSHunt for, and whether you asked for OSHunt updates by email. The updates box is empty unless you tick it, and you can turn updates off by emailing us.
+          </li>
+          <li>
+            <strong>Usage records.</strong> How many GitHub reads and AI messages you have used today, so the daily limits can be enforced. We also keep a technical log of requests to GitHub and to AI providers: the service or model, the time, whether it worked and how long it took. GitHub requests made for your account are linked to it, which can show which repository you opened. The log does not contain what you type into the AI features.
           </li>
           <li>
             <strong>Technical data.</strong> Your IP address and request details, used to rate limit requests and block abuse. Our host also keeps ordinary server logs.
@@ -65,10 +68,10 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          Discovery, Hunt (proposal drafts) and GitLense use AI language models. To answer, OSHunt sends the text involved to a model provider: what you type, plus public repository and issue content from GitHub. We choose between providers automatically, based on availability. Providers we may use include Google (Gemini), Anthropic, Cohere, Groq, OpenRouter, Mistral, NVIDIA, Meta, Cloudflare, Hugging Face, GitHub Models, Z.ai, DeepSeek, SiliconFlow and Aion Labs.
+          Hunt (proposal drafts) and GitLense use AI language models. To answer, OSHunt sends the text involved to a model provider: what you type, plus public repository and issue content from GitHub. We choose between providers automatically, based on availability. Providers we may use include Google (Gemini), Anthropic, Cohere, Groq, OpenRouter, Mistral, NVIDIA, Meta, Cloudflare, Hugging Face, GitHub Models, Z.ai, DeepSeek, SiliconFlow and Aion Labs.
         </p>
         <p>
-          Each provider handles the text under its own terms and in its own regions, which can be outside India. Please do not type passwords, private code or other people&apos;s personal data into the AI features. Some results are cached, so the same repository does not have to be analysed twice.
+          Each provider handles the text under its own terms and in its own regions, which can be outside India. Please do not type passwords, private code or other people&apos;s personal data into the AI features. Some AI answers are cached for up to 30 days, so the same question does not have to be processed twice. They are stored under a one-way hash of the request, not under your account.
         </p>
       </>
     ),
@@ -79,7 +82,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <>
         <p>
-          OSHunt sets a session cookie to keep you signed in, and a security cookie that protects the sign-in forms. Both are needed for the site to work. It also keeps small items in your browser&apos;s storage, such as cached results and your progress through a guide, to save requests. These stay on your device.
+          OSHunt sets a session cookie to keep you signed in, a security cookie that protects the sign-in forms, and short-lived cookies while you sign in with GitHub or Google. They are needed for the site to work. If the site lets you save bookmarks without an account, it also sets a guest cookie, for up to 400 days, so they stay with your browser. It also keeps small items in your browser&apos;s storage, such as cached results, a copy of your bookmark list, your recent technology picks and your progress through a guide, to save requests. These stay on your device.
         </p>
         <p>
           OSHunt does not use advertising cookies or third-party analytics scripts. You can block cookies in your browser, but then you will not be able to sign in.
@@ -97,7 +100,7 @@ const SECTIONS: LegalSection[] = [
             <strong>Netlify</strong> hosts the site and keeps server logs.
           </li>
           <li>
-            <strong>A managed PostgreSQL database</strong> holds account data, bookmarks and usage counts.
+            <strong>A managed PostgreSQL database</strong> holds account data, bookmarks and usage records.
           </li>
           <li>
             <strong>Upstash</strong> holds short-lived counters used for rate limiting.
@@ -106,7 +109,10 @@ const SECTIONS: LegalSection[] = [
             <strong>Resend</strong> delivers contact form messages to our inbox.
           </li>
           <li>
-            <strong>GitHub and Google</strong> for sign-in, GitHub for public repository data, and the AI providers listed above.
+            <strong>Gmail</strong> sends password reset codes to your email address.
+          </li>
+          <li>
+            <strong>GitHub and Google</strong> for sign-in, GitHub for public repository data, and the AI providers listed above. Your browser also loads profile pictures and some issue details straight from GitHub, which then sees your IP address.
           </li>
           <li>
             <strong>Google Fonts</strong> serves our typeface. Your browser requests it from Google, which sees your IP address.
@@ -124,7 +130,7 @@ const SECTIONS: LegalSection[] = [
     title: "Security",
     body: (
       <p>
-        OSHunt is served over HTTPS. Passwords are stored as salted hashes and GitHub tokens are stored encrypted. Sign-in and API requests are rate limited. We keep an account status and a record of admin actions so we can investigate abuse and block it. No service is perfectly secure. If a breach affects your data, we will tell you as the law requires.
+        OSHunt is served over HTTPS. Passwords are stored as salted hashes and GitHub tokens are stored encrypted. Sign-in and API requests are rate limited. We keep an account status and a record of actions taken on accounts, so we can investigate abuse and block it. No service is perfectly secure. If a breach affects your data, we will tell you as the law requires.
       </p>
     ),
   },
@@ -133,7 +139,7 @@ const SECTIONS: LegalSection[] = [
     title: "How long we keep it",
     body: (
       <p>
-        We keep your account data until you delete your account. Usage counts and cached results are kept only as long as they are needed to run the features. After you delete your account, copies in backups held by our database provider remain until those backups expire.
+        We keep your account data until you ask us to delete your account. Daily counts and cached results are kept only as long as the features need them. The request log has no automatic expiry yet. When we delete your account, we also delete the log entries linked to it. Copies in backups held by our database provider remain until those backups expire.
       </p>
     ),
   },
@@ -156,7 +162,7 @@ const SECTIONS: LegalSection[] = [
     title: "Children",
     body: (
       <p>
-        OSHunt is not meant for children under 13, and we do not knowingly collect their data. If you think a child has an account, email us and we will delete it.
+        OSHunt is not meant for children under 13, and we do not knowingly collect their data. If you are under 18, use OSHunt only with your parent or guardian&apos;s permission. If you think a child under 13 has an account, email us and we will delete it.
       </p>
     ),
   },
@@ -189,7 +195,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      updated="December 6, 2026"
+      updated="December 22, 2026"
       intro={
         <>
           <p>
@@ -198,7 +204,15 @@ export default function PrivacyPage() {
           <p>OSHunt is operated from India and lives at oshunt.in.</p>
         </>
       }
+      summary={[
+        "We store your sign-in details, your answers to the welcome questions, your bookmarks and records of your usage. Passwords are stored only as hashes.",
+        "We never see your GitHub or Google password, and we do not ask for access to your private repositories.",
+        "Hunt and GitLense send text to AI model providers to answer you. Discovery and Trending do not use AI.",
+        "No ads, no advertising cookies, no third-party analytics, and we do not sell your data.",
+        "You can ask for a copy of your data or for your account to be deleted by emailing us.",
+      ]}
       sections={SECTIONS}
+      related={{ href: "/terms", label: "Read the Terms of Service" }}
     />
   )
 }

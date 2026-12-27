@@ -208,10 +208,14 @@ function describeFailure(f: ClientFailure): string {
     case "SNAPSHOT_TOO_LARGE":
     case "RATE_LIMITED":
       return f.message;
+    case "STORAGE_NOT_CONFIGURED":
+      return "Bookmarks are not switched on for this site yet.";
+    case "CROSS_ORIGIN":
+      return "Your browser blocked the request. Reload the page and try again.";
     default:
-      return f.status === 0
-        ? "You appear to be offline. Check your connection and try again."
-        : "Something went wrong. Please try again.";
+      if (f.status === 0) return "You appear to be offline. Check your connection and try again.";
+      if (f.status >= 500) return `The server had a problem (${f.code}). Try again in a moment.`;
+      return "Something went wrong. Please try again.";
   }
 }
 
@@ -355,7 +359,8 @@ export function refresh(): Promise<void> {
 async function perform(id: string, ov: Overlay): Promise<{ ok: true; record?: BookmarkRecord } | ClientFailure> {
   if (ov.kind === "add") {
     const res = await bookmarksApi.save(ov.input);
-    return res.ok ? { ok: true, record: res.data.item } : res;
+    // The API answers { item }. { record } is accepted too, so a mismatch can never wipe a saved bookmark again.
+    return res.ok ? { ok: true, record: res.data.item ?? (res.data as { record?: BookmarkRecord }).record } : res;
   }
   const split = id.indexOf(":");
   const res = await bookmarksApi.remove(id.slice(0, split) as BookmarkKind, id.slice(split + 1));
@@ -403,7 +408,7 @@ async function pump(id: string): Promise<void> {
       const result = await perform(id, ov);
       if (result.ok) {
         writeEpoch++;
-        if (ov.kind === "add" && result.record) server.set(id, result.record);
+        if (ov.kind === "add") server.set(id, result.record ?? ov.record);
         else server.delete(id);
         const stillLatest = overlay.get(id) === ov;
         if (stillLatest) overlay.delete(id);

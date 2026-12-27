@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/components/lib/prisma";
 import { hashPasswordAsync } from "@/components/lib/auth";
 import { getDisplayInitials } from "@/components/lib/profile";
-import { passwordProblem } from "@/components/lib/password-policy";
-import { HttpError, clientIp, fail, isSameOrigin, readJson, throttleAll, tooMany } from "@/components/lib/security";
+import { HttpError, clientIp, fail, isSameOrigin, passwordProblem, readJson, throttleAll, tooMany } from "@/components/lib/security";
 
 export const runtime = "nodejs";
 
@@ -52,9 +51,11 @@ export async function POST(req: Request) {
     if (!name || !email || !password) return fail("Name, email, and password are required.", 400);
     if (name.length > 80) return fail("Use a name of 80 characters or fewer.", 400);
     if (email.length > 254 || !EMAIL.test(email)) return fail("Enter a valid email address.", 400);
-    // The same rules the sign-up form shows (components/lib/password-policy.ts), so a direct call cannot get past them.
-    const passwordIssue = passwordProblem(password);
-    if (passwordIssue) return fail(passwordIssue, 400);
+    if (password.length < 8) return fail("Password must be at least 8 characters long.", 400);
+    if (password.length > 128) return fail("Password must be 128 characters or fewer.", 400);
+    // The sign-up form checks its own rules in the browser, but anyone can call this route directly.
+    const weak = passwordProblem(password, { email, name });
+    if (weak) return fail(weak, 400);
 
     const existing = await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true } });
     if (existing) return fail("An account with that email already exists.", 409);

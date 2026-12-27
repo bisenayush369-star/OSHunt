@@ -1,5 +1,5 @@
 import { Fragment, type CSSProperties } from "react";
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 import Link from "next/link";
 import { Backdrop } from "@/components/contact/backdrop";
 import { ContactChannels } from "@/components/contact/contact-channels";
@@ -10,20 +10,37 @@ import "./contact.css";
 const TITLE = "Contact OSHunt";
 const DESCRIPTION =
   "Send OSHunt a question, a bug report or a feature idea. We reply by email.";
-const HEADLINE = "Send us a question, a bug or an idea".split(" ");
+const HEADLINE = [
+  { id: "send", word: "Send" },
+  { id: "us", word: "us" },
+  { id: "first-a", word: "a" },
+  { id: "question", word: "question," },
+  { id: "second-a", word: "a" },
+  { id: "bug", word: "bug" },
+  { id: "or", word: "or" },
+  { id: "an", word: "an" },
+  { id: "idea", word: "idea" },
+] as const;
 
-export const metadata: Metadata = {
-  title: { absolute: TITLE },
-  description: DESCRIPTION,
-  alternates: { canonical: `${SITE_URL}/contact` },
-  openGraph: {
-    type: "website",
-    siteName: "OSHunt",
-    title: TITLE,
+// A page that sets its own openGraph replaces the parent's, image included. The share image from app/opengraph-image.tsx is
+// passed on here, so a link to this page keeps its preview.
+export async function generateMetadata(_props: unknown, parent: ResolvingMetadata): Promise<Metadata> {
+  const { openGraph, twitter } = await parent;
+  return {
+    title: { absolute: TITLE },
     description: DESCRIPTION,
-    url: `${SITE_URL}/contact`,
-  },
-};
+    alternates: { canonical: `${SITE_URL}/contact` },
+    openGraph: {
+      type: "website",
+      siteName: "OSHunt",
+      title: TITLE,
+      description: DESCRIPTION,
+      url: `${SITE_URL}/contact`,
+      images: openGraph?.images,
+    },
+    twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: twitter?.images },
+  };
+}
 
 const jsonLd = {
   "@context": "https://schema.org",
@@ -65,11 +82,11 @@ export default function ContactPage() {
             </ol>
           </nav>
           <h1 className="mt-4 text-balance text-3xl font-semibold tracking-[-0.04em] text-(--oh-strong) sm:text-4xl lg:text-5xl">
-            {HEADLINE.map((word, index) => (
-              <Fragment key={word}>
+            {HEADLINE.map((item, index) => (
+              <Fragment key={item.id}>
                 <span className="oh-word-clip">
                   <span style={step(index)} className="oh-word">
-                    {word}
+                    {item.word}
                   </span>
                 </span>
                 {index < HEADLINE.length - 1 ? " " : null}

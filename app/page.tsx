@@ -1,1263 +1,1182 @@
 "use client";
-import Image from "next/image";
+
+// The landing page. Everything it needs is in this file, and its styles are scoped under .lp so the navbar and the
+// footer keep their own look. The previews are real controls: what you pick goes into a link that opens that tool
+// already set up.
+
+import Form from "next/form";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import React, { useState, useEffect } from "react";
-import { cn } from "@/components/lib/utils";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowRight, Bookmark, Braces, Check, Coffee, Coins, Gauge, PenLine, ShieldCheck } from "lucide-react";
 import HomeNav from "@/components/ui/HomeNav";
-import { Compass, TrendingUp, Target, Telescope } from "lucide-react";
-import { BottomNav, BottomNavSpacer } from "@/components/ui/bottom-nav";
-import HeroLiveTerminal from "@/components/hero-terminal";
-// import Footer from "@/components/ui/footer";
-import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
+import { SITE_URL, SUPPORT_LINK } from "@/components/site/config";
+import { brandLogo } from "@/components/lib/brand-logos";
+import { MAX_PROMPT, parsePrompt, planParts } from "@/components/lib/discovery/prompt";
 
-const css = `
-  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap');
-  *,*::before,*::after{box-sizing:border-box}
-  /* Spacing reset for everything except the bottom dock: an unlayered reset beats Tailwind v4 utilities and would zero the dock padding and margins. */
-  *:where(:not([data-slot="bottom-nav"],[data-slot="bottom-nav"] *)),*::before,*::after{margin:0;padding:0}
-  :root{--bg:#090909;--nav-bg:rgba(9,9,9,0.85);--text:#efefef;--muted:#7d7d7d;--dim:#7a7a7a;--border:rgba(255,255,255,0.07);--accent:#a8ff3e;--font:'Outfit',sans-serif;--font-mono:'JetBrains Mono',monospace;}
-  html{scroll-behavior:smooth}
-  body{background:var(--bg);color:var(--text);font-family:var(--font);min-height:100vh;overflow-x:hidden;-webkit-font-smoothing:antialiased}
-  
-  /* Existing Hero Styles */
-  .hero{min-height:100vh;display:grid;grid-template-columns:1fr 1fr;position:relative;overflow:visible;}
-  .hero-text{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;position:relative;overflow:visible;min-height:100vh;padding:4rem;}
-  .hero-demo{position:relative;overflow:visible;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:4rem;border-left:1px solid var(--border);background-image:radial-gradient(rgba(255,255,255,0.07) 1.2px, transparent 1.2px);background-size:22px 22px;z-index:1;}
-  .hero-demo a.no-underline{text-decoration:none;}
-  .hero-badge{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:20px;border:1px solid var(--border);font-size:12px;color:var(--muted);margin-bottom:2rem;letter-spacing:.3px;}
-  .hero-badge-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);}
-  .hero-h1{font-size:clamp(36px,6vw,72px);font-weight:700;line-height:1.05;letter-spacing:-2px;max-width:560px;background:linear-gradient(180deg,#fff 0%,#888 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:1.5rem;}
-  .hero-h1 em{font-style:normal;-webkit-text-fill-color:var(--accent)}
-  .hero-sub{font-size:clamp(15px,2vw,18px);color:var(--muted);max-width:500px;line-height:1.7;margin-bottom:1.5rem;font-weight:300;}
-  .hero-proof{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:2rem;}
-  .hero-proof-pill{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);color:var(--muted);font-size:12px;font-family:var(--font-mono);}
-  .hero-proof-pill strong{color:var(--text);font-weight:600;}
-  .hero-cta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-start}
-  .cta-primary{padding:12px 26px;font-size:15px;font-weight:600;background:var(--text);color:#090909;border:none;border-radius:30px;cursor:pointer;font-family:var(--font);letter-spacing:-.2px;transition:all .15s;text-decoration:none;display:inline-block;box-shadow:0 14px 28px rgba(168,255,62,.14);}
-  .cta-primary:hover{opacity:.85}
-  .cta-ghost{padding:12px 26px;font-size:15px;font-weight:500;background:none;color:var(--muted);border:1px solid var(--border);border-radius:30px;cursor:pointer;font-family:var(--font);transition:all .15s;}
-  .cta-ghost:hover{color:var(--text);border-color:rgba(255,255,255,.2)}
-  .hero-bg{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:700px;height:700px;border-radius:50%;background:radial-gradient(circle,rgba(168,255,62,.04) 0%,transparent 70%);pointer-events:none;}
-  .hero-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.02) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.02) 1px,transparent 1px);background-size:60px 60px;mask-image:radial-gradient(ellipse at center,black 0%,transparent 70%);pointer-events:none;}
+const HOST = SITE_URL.replace(/^https?:\/\//, "");
 
-  @media (max-width: 980px){
-    .hero{grid-template-columns:1fr;}
-    .hero-text,.hero-demo{min-height:auto;padding:3rem 1.25rem;}
-    .hero-demo{border-left:none;border-top:1px solid var(--border);}
-    .hero-text{padding-bottom:1.5rem;}
-    .hero-bg{width:440px;height:440px;}
-  }
+/* ------------------------------------------------------------------ colour */
 
-  @media (max-width: 560px){
-    .hero-text{padding:2.5rem 1rem 1.25rem;}
-    .hero-demo{padding:1.5rem 1rem 2rem;}
-    .hero-badge{margin-bottom:1.25rem;}
-    .hero-h1{font-size:clamp(30px,11vw,46px);letter-spacing:-1.2px;}
-    .hero-sub{font-size:15px;}
-    .hero-proof{gap:8px;}
-    .hero-proof-pill{width:100%;justify-content:center;}
-    .hero-cta{flex-direction:column;align-items:stretch;}
-    .cta-primary,.cta-ghost{width:100%;text-align:center;justify-content:center;}
-    .hero-bg{width:280px;height:280px;}
-  }
-  
-  /* ANIMATED HOW IT WORKS CSS */
-  .hw-container { max-width: 980px; margin: 4rem auto 5rem; padding: 0 clamp(1rem, 2.6vw, 1.5rem); position: relative; }
-  .hw-glow { position: absolute; top: 6%; left: 50%; transform: translateX(-50%); width: 680px; max-width: 95%; height: 320px; background: radial-gradient(ellipse, rgba(168,255,62,.12) 0%, transparent 72%); filter: blur(54px); pointer-events: none; z-index: 0; }
-  .hw-terminal { position: relative; z-index: 1; overflow: hidden; margin-bottom: 1.4rem; border-radius: 24px; background: linear-gradient(180deg, rgba(16,16,16,.98) 0%, rgba(9,9,9,.98) 100%); border: 1px solid rgba(255,255,255,.08); box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 30px 80px -28px rgba(0,0,0,.85); }
-  .hw-winbar { display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: rgba(255,255,255,.02); border-bottom: 1px solid rgba(255,255,255,.06); }
-  .hw-dot { width: 11px; height: 11px; border-radius: 50%; flex-shrink: 0; }
-  .hw-wintitle { margin-left: auto; margin-right: auto; font-family: var(--font-mono); font-size: 12px; color: var(--dim); }
-  .hw-body { position: relative; padding: clamp(1.2rem, 2.3vw, 2rem); display: flex; flex-direction: column; gap: clamp(1.25rem, 2.2vw, 2rem); overflow: hidden; }
-  .hw-sweep { position: absolute; top: 0; left: -30%; width: 30%; height: 100%; background: linear-gradient(90deg, transparent, rgba(168,255,62,.06), transparent); animation: hwsweep 2.2s ease-in-out infinite; pointer-events: none; }
-  @keyframes hwsweep { 0% { transform: translateX(0); } 100% { transform: translateX(420%); } }
-  .hw-step { opacity: 0.24; transform: translateY(8px) scale(0.99); transition: opacity .5s cubic-bezier(.16,1,.3,1), transform .5s cubic-bezier(.16,1,.3,1); }
-  .hw-step.active { opacity: 1; transform: translateY(0) scale(1); }
-  .hw-step-label { font-size: 11px; color: var(--accent); letter-spacing: 2px; font-weight: 700; text-transform: uppercase; margin-bottom: 0.5rem; display: block; }
-  .hw-step-title { font-size: 16px; font-weight: 600; margin-bottom: 1rem; color: var(--text); }
-  .hw-urlbar { display: flex; align-items: center; gap: 10px; background: #000; border: 1px solid rgba(255,255,255,.07); padding: 0.85rem 1.1rem; border-radius: 999px; font-family: var(--font-mono); color: var(--muted); font-size: 14px; min-height: 20px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.02); }
-  .hw-urlbar svg { flex-shrink: 0; opacity: 0.45; }
-  .hw-urlbar .typing { color: var(--text); flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .hw-cursor { display: inline-block; width: 8px; height: 16px; background: var(--accent); vertical-align: middle; margin-left: 4px; flex-shrink: 0; animation: blink 1s step-start infinite; }
-  @keyframes blink { 50% { opacity: 0; } }
-  .hw-scan { margin-top: 0.35rem; display: flex; flex-direction: column; gap: 0.95rem; }
-  .hw-progress { height: 3px; border-radius: 999px; background: rgba(255,255,255,.07); overflow: hidden; }
-  .hw-scan-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.58rem; }
-  .hw-scan-item { display: flex; align-items: center; gap: 0.65rem; font-size: 13px; color: var(--dim); transition: color .25s ease; }
-  .hw-scan-item.active { color: var(--text); }
-  .hw-scan-item.done { color: var(--muted); }
-  .hw-scan-mark { position: relative; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.16); display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: border-color .25s ease, background .25s ease; }
-  .hw-scan-item.active .hw-scan-mark { border-color: var(--accent); }
-  .hw-scan-item.active .hw-scan-mark::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1.5px solid var(--accent); border-right-color: transparent; border-top-color: transparent; animation: hwspin .8s linear infinite; }
-  .hw-scan-item.done .hw-scan-mark { border-color: transparent; background: rgba(168,255,62,.15); }
-  @keyframes hwspin { to { transform: rotate(360deg); } }
-  .hw-result-panel { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; margin-top: 0.45rem; }
-  .hw-result-card { min-height: 80px; padding: 0.9rem 1rem; border: 1px solid rgba(255,255,255,.07); border-radius: 14px; background: linear-gradient(180deg, rgba(255,255,255,.025) 0%, rgba(255,255,255,.012) 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.03); }
-  .hw-result-card .label { font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin-bottom: 0.35rem; }
-  .hw-result-card .value { font-size: 13px; color: var(--text); line-height: 1.5; }
-  .hw-badge { display: inline-flex; align-items: center; gap: 8px; background: rgba(168,255,62,0.1); border: 1px solid rgba(168,255,62,0.3); color: var(--accent); padding: 10px 18px; border-radius: 30px; font-size: 13px; font-weight: 500; margin-top: 0.85rem; }
-  .hw-badge-dot { width: 8px; height: 8px; background: var(--accent); border-radius: 50%; box-shadow: 0 0 8px var(--accent); }
-  .hw-check { display: flex; align-items: center; gap: 12px; }
-  .hw-check-circle { width: 28px; height: 28px; border-radius: 50%; background: rgba(168,255,62,.12); border: 1px solid rgba(168,255,62,.4); display: flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 0 14px rgba(168,255,62,.25); }
-  .hw-result { display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 10px 18px; border: 1px solid rgba(168,255,62,.24); border-radius: 999px; background: rgba(12,12,12,.85); backdrop-filter: blur(10px); font-size: 14px; opacity: 0; transform: translateY(8px); transition: opacity .5s cubic-bezier(.16,1,.3,1), transform .5s cubic-bezier(.16,1,.3,1); box-shadow: 0 10px 25px rgba(0,0,0,.28); }
-  .hw-result.show { opacity: 1; transform: translateY(0); }
-  .hw-result strong { color: #fff; font-weight: 700; }
-  .hw-result-sub { color: var(--muted); }
+// One colour per meaning, used the same way everywhere on the page. White is kept for the things that matter most.
+const LIME = "#a8ff3e"; // OSHunt and Hunt
+const GREEN = "#39d353"; // GitLense
+const SKY = "#79c0ff"; // Discovery
+const AMBER = "#e3b341"; // Trending, money
+const VIOLET = "#b794ff"; // merged pull requests, drafts
+const ORANGE = "#ff9d5c";
+const ROSE = "#ff7b9c";
 
-  /* SLOGAN QUOTE */
-  .slogan-section { padding: 3.5rem 2rem; text-align: center; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-  .slogan-text { font-size: clamp(18px,2.4vw,24px); font-style: italic; color: var(--text); font-weight: 500; max-width: 700px; margin: 0 auto; line-height: 1.5; }
+/** Sets --c, the colour an element and its children paint with. */
+const tint = (color?: string) => ({ "--c": color }) as React.CSSProperties;
 
-  /* LIME BANNER */
-  .banner-section { background: var(--accent); padding: 2.5rem 2rem; text-align: center; }
-  .banner-text { font-size: clamp(20px,3vw,28px); font-weight: 600; color: #090909; letter-spacing: -.3px; }
-  .banner-text strong { font-weight: 800; }
+/* ------------------------------------------------------------------ content */
 
-  /* FEATURE DEEP-DIVES */
-  .feat-row { position: relative; padding: 5.5rem 2rem; max-width: 1080px; margin: 0 auto; background-image: radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px); background-size: 24px 24px; }
-  .feat-row-glow { position: absolute; top: 10%; width: 380px; height: 380px; border-radius: 50%; filter: blur(90px); opacity: .5; pointer-events: none; z-index: 0; }
-  .feat-row-inner { position: relative; z-index: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 3.5rem; align-items: center; }
-  .feat-row-inner.reverse > *:first-child { order: 2; }
-  .feat-row-eyebrow { display: flex; align-items: center; gap: .55rem; font-family: var(--font-mono); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin-bottom: .9rem; }
-  .feat-row-eyebrow .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
-  .feat-row h2 { font-size: clamp(26px, 3.4vw, 34px); font-weight: 800; letter-spacing: -0.8px; line-height: 1.15; margin-bottom: .9rem; }
-  .feat-row p { font-size: 15px; color: var(--muted); line-height: 1.7; margin-bottom: 1.5rem; max-width: 440px; }
-  .feat-row-points { display: flex; flex-direction: column; gap: .65rem; margin: 0; padding: 0; }
-  .feat-row-points li { display: flex; align-items: flex-start; gap: .6rem; font-size: 13.5px; color: var(--text); list-style: none; }
-  .feat-row-points li svg { flex-shrink: 0; margin-top: 2px; color: var(--accent); }
-  .feat-visual { border: 1px solid var(--border); border-radius: 16px; background: #0c0c0c; overflow: hidden; box-shadow: 0 30px 70px -30px rgba(0,0,0,.65); transition: transform .3s ease; }
-  .hunt-issue { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .9rem 1.1rem; border-bottom: 1px solid var(--border); }
-  .hunt-issue:last-child { border-bottom: none; }
-  .hunt-issue-title { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hunt-issue-repo { font-family: var(--font-mono); font-size: 11px; color: var(--dim); margin-top: 2px; }
-  .hunt-pill { flex-shrink: 0; white-space: nowrap; border-radius: 999px; padding: .3rem .7rem; font-size: 10.5px; font-weight: 600; border: 1px solid; }
-  .roadmap-step { display: flex; align-items: center; gap: .75rem; padding: .7rem 0; }
-  .roadmap-num { flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 700; background: rgba(255,184,77,.12); color: #ffb84d; }
+type Level = "easy" | "medium" | "hard" | "extreme";
 
-  /* CAREER HUB */
-  .career-hub { padding: 5rem 2rem 4rem; max-width: 960px; margin: 0 auto; }
-  .career-hub-sub { text-align: center; color: var(--muted); font-size: 14px; font-weight: 300; max-width: 540px; margin: 0.75rem auto 3rem; line-height: 1.65; }
-  .career-coming-soon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    margin: 0 auto 1rem;
-    padding: 6px 12px;
-    border-radius: 999px;
-    border: 1px solid rgba(168,255,62,0.18);
-    background: rgba(168,255,62,0.04);
-    color: var(--accent);
-    font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: .12em;
-    text-transform: uppercase;
-    font-weight: 700;
-  }
-  .ch-tabs { display: flex; justify-content: center; gap: .5rem; margin-bottom: 2.5rem; }
-  .ch-tab { padding: .65rem 1.4rem; border-radius: 999px; border: 1px solid var(--border); background: rgba(255,255,255,.02); color: var(--muted); font-family: var(--font-mono); font-size: 12.5px; font-weight: 600; cursor: pointer; transition: all .2s ease; }
-  .ch-tab:hover { color: var(--text); }
-  .ch-tab.active { border-color: rgba(168,255,62,.35); background: rgba(168,255,62,.08); color: var(--accent); }
-  .ch-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
-  .ch-stat { border: 1px solid var(--border); border-radius: 14px; padding: 1.25rem; background: #0c0c0c; transition: border-color .2s ease; }
-  .ch-stat-label { font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); }
-  .ch-stat-value { margin-top: .5rem; font-size: 24px; font-weight: 800; color: var(--text); }
-  .ch-timeline { display: flex; flex-direction: column; gap: .6rem; }
-  .ch-timeline-item { display: flex; align-items: flex-start; gap: .75rem; border: 1px solid var(--border); border-radius: 12px; padding: .85rem 1rem; background: rgba(255,255,255,.015); }
-  .ch-dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 6px; flex-shrink: 0; }
-  .ch-score-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 2rem; border: 1px solid rgba(168,255,62,.2); background: rgba(168,255,62,.03); border-radius: 18px; padding: 1.75rem; margin-bottom: 1.5rem; }
-  .ch-categories { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: .75rem; margin-bottom: 1.5rem; }
-  .ch-cat { border: 1px solid var(--border); border-radius: 12px; padding: .9rem 1rem; background: #0c0c0c; }
-  .ch-cat-bar { height: 5px; border-radius: 999px; background: rgba(255,255,255,.06); overflow: hidden; margin-top: .5rem; }
-  .ch-cat-fill { height: 100%; border-radius: 999px; background: var(--accent); transition: width 1s cubic-bezier(.16,1,.3,1); }
-  .ch-mentor { border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: #0c0c0c; margin-bottom: 2rem; }
-  .ch-mentor-head { display: flex; align-items: center; gap: .5rem; padding: .85rem 1.1rem; border-bottom: 1px solid var(--border); background: rgba(255,255,255,.02); font-family: var(--font-mono); font-size: 11px; letter-spacing: .05em; color: var(--dim); }
-  .ch-mentor-body { padding: 1.1rem; display: flex; flex-direction: column; gap: .65rem; }
-  .ch-bubble { max-width: 82%; border-radius: 12px; padding: .6rem .85rem; font-size: 12.5px; line-height: 1.55; }
-  .ch-bubble.bot { background: rgba(255,255,255,.04); border: 1px solid var(--border); color: var(--muted); align-self: flex-start; }
-  .ch-bubble.user { background: rgba(168,255,62,.08); border: 1px solid rgba(168,255,62,.2); color: var(--text); align-self: flex-end; font-family: var(--font-mono); }
+// Name, and the value /hunt reads from ?stack=
+const STACKS: [string, string][] = [
+  ["JavaScript", "javascript"], ["TypeScript", "typescript"], ["Python", "python"], ["Go", "go"], ["Rust", "rust"],
+  ["Java", "java"], ["React", "react"], ["Next.js", "nextjs"], ["Vue", "vue"], ["Django", "django"],
+];
+const MAX_PICKS = 6; // the same limit Hunt has
 
-  /* DIFF SECTION */
-  .diff-section { opacity: 0; transform: translateY(20px); transition: all 0.6s ease; max-width: 900px; margin: 0 auto; }
-  .diff-section.show { opacity: 1; transform: translateY(0); }
-  .diff-eyebrow { display:flex; align-items:center; gap:7px; font-size:11px; font-weight:700; letter-spacing:1.5px; text-transform:uppercase; margin-bottom:.75rem; }
-  .diff-eyebrow.red { color:#ff5f56; }
-  .diff-eyebrow.green { color:var(--accent); }
-  .diff-eyebrow-dot { width:6px; height:6px; border-radius:50%; background:currentColor; box-shadow:0 0 6px currentColor; flex-shrink:0; }
-  .diff-card { background: #0c0c0c; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
-  .diff-winbar { display:flex; align-items:center; gap:6px; padding:10px 14px; border-bottom:1px solid var(--border); background:rgba(255,255,255,.02); }
-  .diff-wdot { width:8px; height:8px; border-radius:50%; flex-shrink:0; }
-  .diff-wtitle { margin-left:6px; font-family:var(--font-mono); font-size:10.5px; color:var(--dim); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .diff-body { padding: 1.65rem 1.75rem; }
-  .diff-text { font-family: var(--font-mono); font-size: 13px; color: var(--muted); line-height: 1.6; }
-  .diff-text strong { color: var(--text); font-size: 15px; font-weight: 600; font-family: var(--font); }
-  .diff-text em { color: #888; font-style: normal; }
-  .diff-text.highlight { color: var(--text); }
-  .diff-text.highlight .hl { color: var(--accent); font-weight: 600; }
-  .diff-caption { margin-top:.85rem; font-size:12.5px; color:var(--muted); line-height:1.55; font-weight:300; max-width: 92%; }
-  .diff-arrows { display: flex; justify-content: space-around; color: var(--accent); margin: 1.5rem 0; padding: 0 22%; }
-  .diff-arrows > div { display:flex; }
-  .diff-split { display: grid; grid-template-columns: 1fr 1fr; gap: 1.75rem; }
+const LEVELS: { value: Level; label: string; color: string; tags: [string, string] }[] = [
+  { value: "easy", label: "Easy", color: GREEN, tags: ["good first issue", "beginner"] },
+  { value: "medium", label: "Medium", color: AMBER, tags: ["intermediate", "medium"] },
+  { value: "hard", label: "Hard", color: ORANGE, tags: ["hard", "advanced"] },
+  { value: "extreme", label: "Extreme", color: ROSE, tags: ["expert", "extreme"] },
+];
 
-  /* ANIMATED MARQUEE SECTION */
-  .marquee-section { padding: 3rem 0; overflow: hidden; display: flex; flex-direction: column; background: #090909; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-  .marquee-label { font-size: 11px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 2rem; font-weight: 600; padding-left: 2rem; max-width: 1060px; margin-left: auto; margin-right: auto; width: 100%; }
-  .marquee-container { width: 100vw; overflow: hidden; display: flex; mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent); -webkit-mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent); }
-  .marquee-track { display: flex; gap: 4rem; align-items: center; width: max-content; animation: scroll 35s linear infinite; padding: 0 2rem; }
-  .marquee-item { font-size: 16px; color: var(--muted); font-weight: 600; letter-spacing: -0.3px; transition: color 0.2s ease; white-space: nowrap; cursor: default; }
-  .marquee-item:hover { color: var(--text); }
-  @keyframes scroll { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
+const MARQUEE = [
+  "React", "Next.js", "TypeScript", "JavaScript", "Node.js", "Python", "Django", "FastAPI", "Vue", "Svelte", "Angular",
+  "Express", "Prisma", "MongoDB", "PostgreSQL", "Go", "Rust", "Java", "Kotlin", "Swift", "PHP", "Ruby", "C#", "C++",
+  "Docker", "Tailwind CSS",
+];
 
-  /* Remaining Sections */
-  .features{padding:5rem 2rem;max-width:1060px;margin:0 auto}
-  .section-label{font-size:12px;color:var(--accent);letter-spacing:1.5px;text-transform:uppercase;font-weight:500;margin-bottom:1rem;text-align:center;}
-  .section-title{font-size:clamp(28px,4vw,42px);font-weight:700;letter-spacing:-1.5px;margin-bottom:1rem;line-height:1.1;text-align:center;}
-  .section-sub{font-size:15px;color:var(--muted);max-width:440px;line-height:1.65;font-weight:300;margin:0 auto 3rem;text-align:center;}
-  .feat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--border);border:1px solid var(--border);border-radius:16px;overflow:hidden}
-  .feat-card{background:#090909;padding:2rem;transition:background .2s}
-  .feat-card:hover{background:#0f0f0f}
-  .feat-title{font-size:15px;font-weight:600;letter-spacing:-.3px;margin-bottom:.5rem}
-  .feat-text{font-size:13px;color:var(--muted);line-height:1.65;font-weight:300}
-  
-  .cta-section{padding:6rem 2rem;text-align:center}
-  .cta-box{max-width:560px;margin:0 auto}
-  .cta-h2{font-size:clamp(30px,5vw,52px);font-weight:700;letter-spacing:-2px;margin-bottom:1rem;line-height:1.05}
-  .cta-p{font-size:15px;color:var(--muted);margin-bottom:2rem;line-height:1.65;font-weight:300}
-  .cta-primary{transition:opacity .15s, transform .25s ease, box-shadow .25s ease;}
-  .cta-primary:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(255,255,255,.12);}
+// Each number is counted in the code: the Hunt technology list, the GitLense roadmap and the GitLense parsers.
+const FACTS = [
+  { value: "146", label: "technologies to filter by", color: LIME },
+  { value: "9", label: "steps from fork to merged PR", color: GREEN },
+  { value: "11", label: "languages GitLense parses", color: GREEN },
+  { value: "₹0", label: "no paid plans", color: "#ededed" },
+];
 
-  /* FOOTER */
-  .footer{border-top:1px solid var(--border);padding:4.5rem 2rem 2rem;}
-  .footer-top{max-width:1060px;margin:0 auto;display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:3rem;padding-bottom:3rem;}
-  .footer-logo{display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px;letter-spacing:-.3px;margin-bottom:.85rem;}
-  .footer-tagline{color:var(--muted);font-size:13.5px;line-height:1.6;max-width:220px;margin-bottom:1.5rem;font-weight:300;}
-  .footer-social{display:flex;gap:10px;}
-  .footer-social-link{width:34px;height:34px;border-radius:50%;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;color:var(--muted);transition:all .2s ease;}
-  .footer-social-link:hover{color:var(--accent);border-color:rgba(168,255,62,.35);transform:translateY(-2px);}
-  .footer-col-title{font-size:12px;font-weight:600;color:var(--text);margin-bottom:1rem;letter-spacing:.2px;}
-  .footer-col{display:flex;flex-direction:column;gap:.75rem;}
-  .footer-col a{color:var(--muted);font-size:13.5px;text-decoration:none;transition:color .15s ease;width:fit-content;}
-  .footer-col a:hover{color:var(--text);}
-  .footer-bottom{max-width:1060px;margin:0 auto;padding-top:2rem;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;font-size:12.5px;color:var(--dim);}
-  .footer-status{display:inline-flex;align-items:center;gap:7px;}
-  .footer-status-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 6px var(--accent);}
+// Where each step happens, and that place's colour
+const PLACE = { Hunt: LIME, GitLense: GREEN, GitHub: VIOLET } as const;
 
-  /* SCROLL REVEAL SYSTEM */
-  .reveal{opacity:0;transform:translateY(26px);transition:opacity .8s cubic-bezier(.16,1,.3,1),transform .8s cubic-bezier(.16,1,.3,1);}
-  .reveal.show{opacity:1;transform:translateY(0);}
+const STEPS: { title: string; where: keyof typeof PLACE; text: string }[] = [
+  { title: "Pick your stack and level", where: "Hunt", text: "Add up to six technologies and say how hard you want it. Difficulty comes from each issue's own GitHub labels." },
+  { title: "Check nobody is on it", where: "Hunt", text: "Sort by merge odds or unassigned first. Open an issue to see who is on it and whether someone already asked." },
+  { title: "Read the repo before the code", where: "GitLense", text: "Paste the repo or issue link for an overview and a roadmap written for your level." },
+  { title: "Ask before you start", where: "Hunt", text: "The Draft proposal button writes a short comment. You edit it and post it on GitHub yourself." },
+  { title: "Open a small pull request", where: "GitHub", text: "Fork the repo, make the change and open the pull request. OSHunt never sends it for you." },
+];
 
-  /* HERO — status dot pulse + floating context chips + cursor parallax glow */
-  .hero-badge-dot{animation:badgePulse 2.2s ease-in-out infinite;}
-  @keyframes badgePulse{0%,100%{box-shadow:0 0 0 0 rgba(168,255,62,.55);}50%{box-shadow:0 0 0 6px rgba(168,255,62,0);}}
-  .hero-bg{transition:transform .3s ease-out;}
-  /* CARD INTERACTION — tilt + cursor spotlight */
-  .feat-card{transition:transform .15s ease-out,background .2s ease-out,box-shadow .3s ease;position:relative;}
+const SORTS = [
+  { value: "best-odds", label: "Best merge odds", hint: "Outside PRs merged most often" },
+  { value: "fastest-merge", label: "Fastest merge", hint: "Outside PRs merged soonest" },
+  { value: "unassigned", label: "Unassigned first", hint: "Nobody is working on it yet" },
+  { value: "bounty", label: "Biggest bounty", hint: "Largest stated amount first" },
+];
 
-  /* STATS STRIP — terminal-style readout, ties to the product's own numbers */
-  .stats-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:0;max-width:1060px;margin:0 auto;border-top:1px solid var(--border);border-bottom:1px solid var(--border);}
-  .stat-item{padding:2.75rem 1.5rem;text-align:center;border-left:1px solid var(--border);}
-  .stat-item:first-child{border-left:none;}
-  .stat-value{font-family:var(--font-mono);font-size:clamp(22px,3vw,30px);font-weight:700;color:var(--accent);margin-bottom:.5rem;letter-spacing:-.5px;}
-  .stat-value::before{content:'> ';color:var(--dim);}
-  .stat-label{font-size:12.5px;color:var(--muted);line-height:1.5;max-width:160px;margin:0 auto;}
+const READERS = [
+  { id: "explorer", name: "Explorer", who: "New to this stack", text: "Plain English, every term explained, every command spelled out." },
+  { id: "architect", name: "Architect", who: "Comfortable with code", text: "How the repo is organized and what to know before changing it." },
+  { id: "veteran", name: "Veteran", who: "Done this before", text: "Trade-offs, risks and the parts a quick skim would miss." },
+];
 
-  .proof-row{display:flex;flex-wrap:wrap;justify-content:center;gap:.5rem 1.75rem;padding:1.5rem 2rem 0;max-width:900px;margin:0 auto;}
-  .proof-item{display:flex;align-items:center;gap:.4rem;font-family:var(--font-mono);font-size:11.5px;color:var(--dim);}
-  .proof-item b{color:var(--muted);font-weight:600;}
+const ROADMAP: [string, string[]][] = [
+  ["Setup", ["Fork and clone", "Install and configure", "Run it once"]],
+  ["Find", ["Pick an issue", "Find the code"]],
+  ["Build", ["Make the change", "Test and lint"]],
+  ["Ship", ["Open the pull request", "Review and merge"]],
+];
 
-  /* Pro plan — quiet ambient signal that this is the recommended tier */
-  .price-card.pro{animation:proGlow 4s ease-in-out infinite;}
-  @keyframes proGlow{0%,100%{box-shadow:0 0 0 rgba(168,255,62,0);}50%{box-shadow:0 0 26px rgba(168,255,62,.10);}}
+const EXAMPLES = [
+  "rust cli tools with 1k+ stars",
+  "good first issues in go, updated this month",
+  "self-hosted notion alternative in typescript",
+];
 
-  /* Accessibility */
-  a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px;}
-  @media(prefers-reduced-motion:reduce){
-    .reveal{transition:none !important;opacity:1 !important;transform:none !important;}
-    .float-chip{animation:none !important;opacity:1 !important;}
-    .hero-badge-dot{animation:none !important;}
-    .price-card.pro{animation:none !important;}
-    .feat-card,.price-card,.cta-primary,.hero-bg{transition:none !important;}
-    .hw-sweep{display:none !important;}
-    .hw-cursor{animation:none !important;}
-    .hw-scan-item.active .hw-scan-mark::before{animation:none !important;}
-    .hw-step{transition:none !important;transform:none !important;}
-  }
-
-  /* ============ RESPONSIVE — 1024 / 768 / 560 ============ */
-
-  /* Small laptop / tablet landscape */
-  @media(max-width:1024px){
-    .hero{grid-template-columns:1fr;}
-    .hero-text{min-height:auto;padding:6rem 1.5rem 3rem;align-items:center;text-align:center;}
-    .hero-cta{justify-content:center;}
-    .hero-demo{min-height:auto;padding:3rem 1.5rem 4rem;border-left:none;border-top:1px solid var(--border);}
-    .feat-grid{grid-template-columns:repeat(2,1fr);}
-    .float-chip{display:none;}
-    .footer-top{grid-template-columns:1.5fr 1fr 1fr;}
-    .footer-brand{grid-column:1 / -1;max-width:320px;margin-bottom:.5rem;}
-  }
-
-  /* Tablet portrait */
-  @media(max-width:768px){
-    .diff-split{grid-template-columns:1fr;gap:1.25rem;}
-    .diff-arrows{padding:0;justify-content:center;margin:1.25rem 0;}
-    .diff-arrows > div:nth-child(2){display:none;}
-    .pricing-grid{grid-template-columns:1fr}
-    .features,.cta-section{padding-left:1.25rem;padding-right:1.25rem}
-    .stats-strip{grid-template-columns:1fr 1fr;}
-    .stat-item:nth-child(odd){border-left:none;}
-    .stat-item{padding:2rem 1rem;}
-    .ch-grid,.ch-categories{grid-template-columns:1fr 1fr;}
-    .feat-row-inner{gap:2.25rem;}
-  }
-
-  /* Phone */
-  @media(max-width:560px){
-    .hero-text { padding: 4.5rem 1rem 2rem; }
-    .hero-demo { width: 100%; padding: 2rem 1rem 3rem; }
-    .hero-badge { text-align: center; }
-    .hero-proof { width: 100%; }
-    .hero-proof-pill { min-width: 0; }
-    .hero-cta { width: 100%; }
-    .stats-strip { width: calc(100% - 2rem); }
-    .proof-row { padding-inline: 1rem; }
-    .hw-container { padding-inline: 1rem; }
-    .hw-terminal { width: 100%; }
-    .slogan-section { padding: 3rem 1rem; }
-    .banner-section { padding: 2rem 1rem; }
-    .feat-row { padding: 3.5rem 1rem; }
-    .feat-row-inner { width: 100%; }
-    .feat-visual { width: 100%; }
-    .hunt-issue { align-items: flex-start; }
-    .hunt-issue-title { white-space: normal; }
-    .features { padding: 4rem 1rem; }
-    .career-hub { padding: 4rem 1rem 3rem; }
-    .ch-tabs { width: 100%; flex-wrap: wrap; }
-    .ch-tab { flex: 1 1 130px; }
-    .diff-section { padding-inline: 1rem; }
-    .diff-caption { max-width: 100%; }
-    .cta-section { padding: 4.5rem 1rem; }
-    .footer-top { grid-template-columns: 1fr; }
-    .footer-brand { grid-column: auto; }
-    .footer-bottom { flex-direction: column; align-items: flex-start; }
-  }
-
-  @media(max-width:390px){
-    .hero-h1 { font-size: clamp(28px, 10.5vw, 38px); }
-    .hero-sub { font-size: 14px; }
-    .hero-proof-pill { font-size: 11.5px; }
-    .stat-item { padding-inline: .75rem; }
-    .stat-label { font-size: 11.5px; }
-    .hw-wintitle { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
-    .hunt-issue { gap: .5rem; padding-inline: .75rem; }
-    .hunt-pill { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
-  }
-
-  /* Final responsive safeguards for every viewport */
-  html, body { max-width: 100%; overflow-x: hidden; }
-  .hero, .marquee-section, .stats-strip, .proof-row, .hw-container,
-  .slogan-section, .banner-section, .feat-row, .features, .career-hub,
-  .diff-section, .cta-section, .footer { width: 100%; max-width: 100vw; }
-  .feat-row { overflow: hidden; }
-  .feat-row-inner { min-width: 0; }
-  .feat-visual, .diff-card, .career-hub, .hw-terminal { min-width: 0; max-width: 100%; }
-  .hunt-issue, .ch-timeline-item, .ch-score-wrap, .ch-mentor,
-  .slogan-text, .banner-text, .cta-box { min-width: 0; }
-`;
-
-const Icon = ({ d }: { d: string }) => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#a8ff3e" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginBottom: "1.25rem", display: "block" }}>
-    <path d={d} />
-  </svg>
-);
-
-const GithubGlyph = ({ size = 16 }: { size?: number }) => (
-  <Image src="/github.svg" alt="GitHub" width={size} height={size} />
-);
-
-const CheckGlyph = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#a8ff3e" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M4 12.5 9 18 20 6" />
-  </svg>
-);
-
-const ArrowDownGlyph = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 4v14M6 13l6 6 6-6" />
-  </svg>
-);
-
-const LogoGlyph = () => (
-  <svg width="16" height="16" viewBox="0 0 36 36" fill="none">
-    <path d="M 18 4 A 14 14 0 0 0 18 32 L 18 26 A 8 8 0 0 1 18 10 Z" fill="#a8ff3e" opacity="0.3" />
-    <path d="M 18 4 L 32 18 L 18 32 L 18 26 L 26 18 L 18 10 Z" fill="#a8ff3e" />
-    <circle cx="13" cy="18" r="2.5" fill="#a8ff3e" />
-  </svg>
-);
+const TREND_SORTS = [
+  { value: "stars", label: "Stars", order: "most stars first" },
+  { value: "pace", label: "Growth", order: "most stars per day first" },
+  { value: "forks", label: "Forks", order: "most forks first" },
+  { value: "issues", label: "Open issues", order: "most open issues first" },
+  { value: "pushed", label: "Last updated", order: "latest push first" },
+];
 
 const FEATURES = [
-  { d: "M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10zm0-4a6 6 0 100-12 6 6 0 000 12zm0-4a2 2 0 100-4 2 2 0 000 4z", title: "Stack-matched issues", text: "Pick your stack. Every issue you see is already filtered to what you can actually fix — no Python issues when you write JavaScript." },
-  { d: "M13 2L3 14h9l-1 8 10-12h-9l1-8z", title: "AI reads the bug for you", text: "Gemini reads the issue and surrounding code. Tells you what's broken, how hard it is, and the exact concept you need to fix it." },
-  { d: "M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z", title: "Score your whole profile", text: "Not just one issue — your entire GitHub history, scored out of 1000, with an AI mentor that tells you what to ship next." },
-  { d: "M18 20V10M12 20V4M6 20v-6", title: "Track your contributions", text: "Every issue you solve gets logged. Build a contribution streak. See your growth. Show it to anyone hiring." },
-  { d: "M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 00-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0020 4.77 5.07 5.07 0 0019.91 1S18.73.65 16 2.48a13.38 13.38 0 00-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 005 4.77a5.44 5.44 0 00-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 009 18.13V22", title: "Real repos, real impact", text: "Everything comes straight from the GitHub API. No curated lists that go stale. Fresh issues from repos people actually use." },
-  { d: "M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75", title: "Built for beginners who mean it", text: "You don't need 3 years of experience to contribute. You need the right issue and enough context. That's exactly what this gives you." },
+  { icon: Gauge, color: LIME, title: "Merge odds from real history", text: "Before you claim an issue, see how often that repo recently merged pull requests from outside contributors." },
+  { icon: Coins, color: LIME, title: "Bounties, read from the issue", text: "If an issue states a bounty, Hunt shows the amount. OSHunt does not hold or check the money, so confirm it is still open." },
+  { icon: PenLine, color: LIME, title: "You post, not us", text: "The Draft proposal button writes the comment. Nothing reaches GitHub until you paste it there yourself." },
+  { icon: Braces, color: GREEN, title: "Reads the code, not only the README", text: "GitLense parses code in 11 languages, so its briefing can point at real files and folders." },
+  { icon: Bookmark, color: "#ededed", title: "Bookmarks that keep the details", text: "Save a repo or an issue and come back to the details you saw when you saved it." },
+  { icon: ShieldCheck, color: "#ededed", title: "A sign-in that cannot touch your code", text: "GitHub sign-in asks for your basic profile and email. No private repositories and no write access." },
 ];
 
-const MARQUEE_ITEMS = [
-  "React", "Next.js", "TypeScript", "Node.js", "Python", "Django", "Vue.js", 
-  "Express", "Prisma", "MongoDB", "PostgreSQL", "Go", "Rust", "Tailwind"
+// Free-tier limits, as set in components/lib/quota.ts
+const ALLOWANCE = [
+  { name: "GitHub reads", total: 15, color: SKY },
+  { name: "AI answers", total: 5, color: VIOLET },
 ];
 
-const STATS = [
-  { value: MARQUEE_ITEMS.length, suffix: "+", label: "Stacks matched to real issues" },
-  { value: 100, suffix: "%", label: "Live from the GitHub API" },
-  { value: 3, suffix: "-in-1", label: "Search, analyze & fix" },
-  { value: 0, prefix: "₹", label: "Start for free" },
+const COUNTS = [
+  "A search in Hunt or Discovery",
+  "A search you type in Trending",
+  "Opening a repo in Discovery or Trending",
+  "A GitLense briefing, file explanation or chat answer",
+  "A Draft proposal in Hunt",
 ];
+const DOES_NOT_COUNT = ["Popular and New lists in Trending", "Your bookmarks", "Your dashboard"];
 
-// Fades an element up into view the first time it enters the viewport.
-function useReveal<T extends HTMLElement = HTMLDivElement>() {
-  const ref = React.useRef<T | null>(null);
-  const [visible, setVisible] = useState(false);
+/* ------------------------------------------------------------------ helpers */
 
+/** Accepts "owner/repo" or any GitHub link to a repo, issue or pull request, and returns the form /gitlense reads. */
+function toGithubUrl(raw: string) {
+  const found = raw.trim().match(/^(?:(?:https?:\/\/)?(?:www\.)?github\.com\/)?([a-z0-9-]+\/[\w.-]+)(\/(?:issues|pull)\/\d+)?(?:[/?#].*)?$/i);
+  return found ? `https://github.com/${found[1]}${found[2] ?? ""}` : "";
+}
+
+// Sections fade up the first time they are scrolled to. They are hidden only after the page has loaded and only if they
+// are below the screen, so nothing is ever blank without JavaScript.
+function useReveal(root: React.RefObject<HTMLElement | null>) {
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-
-    if (typeof IntersectionObserver === "undefined") {
-      // The browser has no observer API; this element is effectively visible immediately.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setVisible(true);
-      return;
-    }
-
-    const obs = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            setVisible(true);
-            obs.unobserve(entry.target);
-          }
-        });
-      },
-      { threshold: 0.15, rootMargin: "0px 0px -60px 0px" }
+    const host = root.current;
+    if (!host || typeof IntersectionObserver === "undefined") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const waiting = Array.from(host.querySelectorAll<HTMLElement>("[data-reveal]")).filter(
+      (el) => el.getBoundingClientRect().top > window.innerHeight,
     );
-
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, []);
-
-  return { ref, visible };
-}
-
-const Reveal = ({
-  children,
-  delay = 0,
-}: {
-  children: React.ReactNode;
-  delay?: number;
-}) => {
-  const { ref, visible } = useReveal<HTMLDivElement>();
-
-  if (!React.isValidElement<{ className?: string; style?: React.CSSProperties; ref?: React.Ref<HTMLDivElement> }>(children)) {
-    return children;
-  }
-
-  return React.cloneElement(children, {
-    ref: ref as unknown as React.Ref<HTMLDivElement>,
-    className: [children.props.className, "reveal", visible ? "show" : ""].filter(Boolean).join(" "),
-    style: { ...(children.props.style || {}), transitionDelay: `${delay}ms` },
-  });
-};
-
-const Counter = ({ value, suffix = "", prefix = "", duration = 1300 }: { value: number; suffix?: string; prefix?: string; duration?: number }) => {
-  const { ref, visible } = useReveal<HTMLSpanElement>();
-  const [display, setDisplay] = useState(value);
-  useEffect(() => {
-    if (!visible) return;
-    const reduceMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (reduceMotion) return;
-    let raf = 0;
-    let start: number | null = null;
-    const step = (ts: number) => {
-      if (start === null) start = ts;
-      const progress = Math.min((ts - start) / duration, 1);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      setDisplay(Math.round(eased * value));
-      if (progress < 1) raf = requestAnimationFrame(step);
+    const seen = new IntersectionObserver(
+      (entries) =>
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.removeAttribute("data-wait");
+          seen.unobserve(entry.target);
+        }),
+      { rootMargin: "0px 0px -40px 0px" },
+    );
+    waiting.forEach((el) => {
+      el.setAttribute("data-wait", "");
+      seen.observe(el);
+    });
+    return () => {
+      seen.disconnect();
+      waiting.forEach((el) => el.removeAttribute("data-wait"));
     };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [visible, value, duration]);
-  return <span ref={ref}>{prefix}{display}{suffix}</span>;
-};
-
-// Subtle tilt + cursor-following spotlight for feature/pricing cards.
-const handleCardMove = (e: React.MouseEvent<HTMLDivElement>, base: string) => {
-  const card = e.currentTarget;
-  const rect = card.getBoundingClientRect();
-  const x = e.clientX - rect.left;
-  const y = e.clientY - rect.top;
-  const rotateX = ((y - rect.height / 2) / (rect.height / 2)) * -3.5;
-  const rotateY = ((x - rect.width / 2) / (rect.width / 2)) * 3.5;
-  card.style.transform = `perspective(800px) rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
-  card.style.background = `radial-gradient(260px circle at ${x}px ${y}px, rgba(168,255,62,.09), transparent 65%), ${base}`;
-};
-const handleCardLeave = (e: React.MouseEvent<HTMLDivElement>) => {
-  e.currentTarget.style.transform = "";
-  e.currentTarget.style.background = "";
-};
-
-const HUNT_ISSUES = [
-  { repo: "supabase/supabase", title: "Add pagination to logs viewer", diff: "Good first issue" },
-  { repo: "trpc/trpc", title: "Improve error message for invalid input", diff: "Intermediate" },
-  { repo: "vitejs/vite", title: "Support custom cache directory", diff: "Advanced" },
-];
-
-const HUNT_PILL_STYLE: Record<string, React.CSSProperties> = {
-  "Good first issue": { background: "rgba(168,255,62,.1)", color: "#a8ff3e", borderColor: "rgba(168,255,62,.25)" },
-  Intermediate: { background: "rgba(255,184,77,.1)", color: "#ffb84d", borderColor: "rgba(255,184,77,.25)" },
-  Advanced: { background: "rgba(255,255,255,.04)", color: "#999", borderColor: "var(--border)" },
-};
-
-type FeatureRowProps = {
-  id: string
-  glow: string
-  reverse?: boolean
-  eyebrow: string
-  eyebrowColor: string
-  title: string
-  description: string
-  points: string[]
-  visual: React.ReactElement<{ className?: string; style?: React.CSSProperties; ref?: React.Ref<HTMLDivElement> }>
+  }, [root]);
 }
 
-const FeatureRow = ({ id, glow, reverse = false, eyebrow, eyebrowColor, title, description, points, visual }: FeatureRowProps) => (
-  <section className="feat-row" id={id}>
-    <span className="feat-row-glow" style={{ [reverse ? "right" : "left"]: "-6%", background: glow }} />
-    <div className={cn("feat-row-inner", reverse && "reverse")}>
-      <Reveal>
-        <div>
-          <div className="feat-row-eyebrow" style={{ color: eyebrowColor }}><span className="dot" />{eyebrow}</div>
-          <h2>{title}</h2>
-          <p>{description}</p>
-          <ul className="feat-row-points">
-            {points.map((point) => (
-              <li key={point}><CheckGlyph />{point}</li>
-            ))}
-          </ul>
-        </div>
-      </Reveal>
-      <Reveal delay={120}>{visual}</Reveal>
-    </div>
-  </section>
-)
-
-const HuntSection = () => (
-  <FeatureRow
-    id="hunt"
-    glow="#a8ff3e"
-    eyebrow="Hunt"
-    eyebrowColor="#a8ff3e"
-    title="Every issue, scored for you."
-    description="Filter by language, difficulty, and bounty. Every result is ranked against your real skill level — not a good-first-issue label some maintainer set two years ago and forgot about."
-    points={[
-      "Segmented difficulty control, from first PR to advanced",
-      "Sort by freshness, match score, or bounty value",
-      "Filters that actually narrow it down, not decorate the page",
-    ]}
-    visual={(
-      <div className="feat-visual" onMouseMove={(e) => handleCardMove(e, "#0c0c0c")} onMouseLeave={handleCardLeave}>
-        {HUNT_ISSUES.map((issue) => (
-          <div className="hunt-issue" key={issue.title}>
-            <div style={{ minWidth: 0 }}>
-              <div className="hunt-issue-title">{issue.title}</div>
-              <div className="hunt-issue-repo">{issue.repo}</div>
-            </div>
-            <span className="hunt-pill" style={HUNT_PILL_STYLE[issue.diff]}>{issue.diff}</span>
-          </div>
-        ))}
-      </div>
-    )}
-  />
-)
-
-const GITLENSE_ROWS = [
-  { label: "Entry point", value: "src/index.ts" },
-  { label: "Core loop", value: "src/reconciler" },
-  { label: "Good first area", value: "src/events" },
-];
-
-const GitLenseSection = () => (
-  <FeatureRow
-    id="gitlense"
-    glow="#a8ff3e"
-    reverse
-    eyebrow="GitLense"
-    eyebrowColor="#a8ff3e"
-    title="Point it at any repo. Get the tour."
-    description="Paste a GitHub URL and GitLense walks the architecture, flags the entry points, and explains it back in plain English — so you&apos;re not reading a stranger&apos;s codebase cold."
-    points={[
-      "Entry points and core modules flagged automatically",
-      "Plain-English breakdown, not a wall of file names",
-      "Answers &quot;where do I even start&quot; in seconds",
-    ]}
-    visual={(
-      <div className="feat-visual" onMouseMove={(e) => handleCardMove(e, "#0c0c0c")} onMouseLeave={handleCardLeave}>
-        <div className="diff-winbar">
-          <span className="diff-wdot" style={{ background: "#ff5f56" }} />
-          <span className="diff-wdot" style={{ background: "#ffbd2e" }} />
-          <span className="diff-wdot" style={{ background: "#27c93f" }} />
-          <span className="diff-wtitle">repo — architecture tour</span>
-        </div>
-        <div className="diff-body">
-          {GITLENSE_ROWS.map((row) => (
-            <div key={row.label} style={{ display: "flex", justifyContent: "space-between", padding: ".6rem 0", borderBottom: "1px solid rgba(255,255,255,.05)" }}>
-              <span style={{ fontSize: 12.5, color: "var(--muted)" }}>{row.label}</span>
-              <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--accent)" }}>{row.value}</span>
-            </div>
-          ))}
-          <p style={{ marginTop: "1rem", padding: "0.85rem 1rem", borderRadius: 10, background: "rgba(168,255,62,.06)", fontSize: 12.5, lineHeight: 1.6, color: "var(--muted)" }}>
-            &quot;Start in the events module — it&apos;s self-contained, well-tested, and gets reviewed fast.&quot;
-          </p>
-        </div>
-      </div>
-    )}
-  />
-)
-
-const ROADMAP_STEPS = ["Fix the flaky test suite", "Add missing types to the API client", "Write the migration guide"];
-
-const GodModeSection = () => (
-  <FeatureRow
-    id="god-mode"
-    glow="#ffb84d"
-    eyebrow="Repo guidance"
-    eyebrowColor="#ffb84d"
-    title="Understand the repo before you touch it."
-    description="When a project feels unfamiliar, the hard part is not reading code — it&apos;s knowing where to start. OSHunt helps you map the repo, understand the likely entry points, and identify the smallest useful contribution."
-    points={[
-      "Repo summaries that explain architecture in plain English",
-      "Issue context that connects the bug to the right file or module",
-      "A clearer path from first read to first contribution",
-    ]}
-    visual={(
-      <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-        <div className="feat-visual" onMouseMove={(e) => handleCardMove(e, "#0c0c0c")} onMouseLeave={handleCardLeave}>
-          <div className="diff-winbar">
-            <span className="diff-wdot" style={{ background: "#ff5f56" }} />
-            <span className="diff-wdot" style={{ background: "#ffbd2e" }} />
-            <span className="diff-wdot" style={{ background: "#27c93f" }} />
-            <span className="diff-wtitle">repo map</span>
-          </div>
-          <div className="diff-body" style={{ fontFamily: "var(--font-mono)", fontSize: 12.5 }}>
-            <p style={{ color: "var(--dim)" }}>› where should I start?</p>
-            <p style={{ marginTop: ".5rem", color: "var(--muted)", lineHeight: 1.6 }}>
-              Start in the <span style={{ color: "var(--accent)" }}>events</span> module. It&apos;s isolated, highly testable, and closest to the problem you&apos;re looking to fix.
-            </p>
-          </div>
-        </div>
-        <div className="feat-visual" onMouseMove={(e) => handleCardMove(e, "#0c0c0c")} onMouseLeave={handleCardLeave}>
-          <div className="diff-winbar">
-            <span className="diff-wdot" style={{ background: "#ff5f56" }} />
-            <span className="diff-wdot" style={{ background: "#ffbd2e" }} />
-            <span className="diff-wdot" style={{ background: "#27c93f" }} />
-            <span className="diff-wtitle">next contribution</span>
-          </div>
-          <div className="diff-body" style={{ paddingTop: ".4rem", paddingBottom: ".4rem" }}>
-            {ROADMAP_STEPS.map((step, i) => (
-              <div className="roadmap-step" key={step}>
-                <span className="roadmap-num">{i + 1}</span>
-                <span style={{ fontSize: 13, color: "var(--text)" }}>{step}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    )}
-  />
-)
-
-const TRENDING_REPOS = [
-  { name: "shadcn-ui/ui", note: "Blowing up this week — mostly docs and a11y fixes needed.", delta: "+2.1k" },
-  { name: "biomejs/biome", note: "Fast-moving Rust toolchain, good if you know TS internals.", delta: "+890" },
-  { name: "t3-oss/create-t3-app", note: "Great for first PRs — small, well-scoped issues.", delta: "+540" },
-];
-
-const TrendingSection = () => (
-  <FeatureRow
-    id="trending"
-    glow="#a8ff3e"
-    reverse
-    eyebrow="Trending"
-    eyebrowColor="#a8ff3e"
-    title="Live GitHub search that explains itself."
-    description="See what&apos;s gaining traction right now, with a one-line reason it&apos;s worth your time — not just a raw star count you have to interpret yourself."
-    points={[
-      "Live search straight from the GitHub API",
-      "A one-line explainer under every result",
-      "Surfaces momentum before it&apos;s obvious",
-    ]}
-    visual={(
-      <div className="feat-visual" onMouseMove={(e) => handleCardMove(e, "#0c0c0c")} onMouseLeave={handleCardLeave}>
-        {TRENDING_REPOS.map((repo) => (
-          <div key={repo.name} className="ch-timeline-item" style={{ borderRadius: 0, borderLeft: "none", borderRight: "none", borderTop: "none" }}>
-            <span className="ch-dot" style={{ background: "#a8ff3e", marginTop: 5 }} />
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: ".5rem" }}>
-                <span style={{ fontFamily: "var(--font-mono)", fontSize: 12.5, color: "var(--text)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{repo.name}</span>
-                <span style={{ fontSize: 11, fontWeight: 600, color: "var(--accent)", flexShrink: 0 }}>{repo.delta}</span>
-              </div>
-              <p style={{ marginTop: 3, fontSize: 12, lineHeight: 1.5, color: "var(--dim)" }}>{repo.note}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-    )}
-  />
-)
-
-const CH_STATS: Array<{ label: string; value?: number; text?: string }> = [
-  { label: "Total Repositories", value: 34 },
-  { label: "Open Issues Found", value: 6 },
-  { label: "Recent Velocity", text: "High" },
-  { label: "Last Activity", text: "2h ago" },
-];
-
-const CH_TIMELINE = [
-  { action: "Opened pull request", target: "vercel/next.js#59231", type: "pr" },
-  { action: "Pushed 3 commits", target: "torvalds/linux", type: "commit" },
-  { action: "Closed issue", target: "prisma/prisma#8842", type: "issue" },
-];
-
-const CH_CATEGORIES = [
-  { name: "Code Quality", score: 108 },
-  { name: "Consistency", score: 92 },
-  { name: "Collaboration", score: 115 },
-];
-
-const CH_CHAT = [
-  { sender: "user", text: "which repo should I contribute to next?" },
-  { sender: "bot", text: "prisma/prisma — you've worked with similar ORMs before, and there are 6 good-first-issues open right now." },
-];
-
-const ScoreRing = ({ score, max = 1000, size = 96 }: { score: number; max?: number; size?: number }) => {
-  const { ref, visible } = useReveal<HTMLDivElement>();
-  const stroke = 8;
-  const radius = (size - stroke) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const pct = Math.min(score / max, 1);
+function Logo({ name }: { name: string }) {
+  const logo = brandLogo(name);
+  if (!logo) return null;
   return (
-    <div ref={ref} style={{ position: "relative", width: size, height: size, flexShrink: 0 }}>
-      <svg width={size} height={size} style={{ transform: "rotate(-90deg)" }}>
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth={stroke} />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke="#a8ff3e"
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={visible ? circumference * (1 - pct) : circumference}
-          style={{ transition: "stroke-dashoffset 1.3s cubic-bezier(.16,1,.3,1)" }}
-        />
-      </svg>
-      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
-        <span style={{ fontSize: 22, fontWeight: 800, color: "var(--text)" }}>
-          <Counter value={score} />
-        </span>
-        <span style={{ fontSize: 10, color: "var(--dim)" }}>/ {max}</span>
-      </div>
+    <svg className="lp-logo" viewBox={`0 0 ${logo.vb} ${logo.vb}`} aria-hidden="true" focusable="false">
+      <path d={logo.d} fill={logo.color} fillRule={logo.eo ? "evenodd" : undefined} />
+    </svg>
+  );
+}
+
+/** The address a preview will open. */
+function Address({ path, color = "var(--lp-ac)" }: { path: string; color?: string }) {
+  return (
+    <div className="lp-bar" title={HOST + path}>
+      <i style={{ background: color }} />
+      <span>
+        <em>{HOST}</em>
+        {path}
+      </span>
     </div>
   );
+}
+
+function Kicker({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="lp-kicker">
+      <i />
+      {children}
+    </p>
+  );
+}
+
+/* ------------------------------------------------------------------ sections */
+
+type StarterProps = {
+  picks: string[];
+  setPicks: (next: string[]) => void;
+  level: Level;
+  setLevel: (next: Level) => void;
 };
 
-const CareerHubSection = () => {
-  const [tab, setTab] = useState<"activity" | "score">("activity");
+function Hero({ picks, setPicks, level, setLevel }: StarterProps) {
+  const [warning, setWarning] = useState("");
+  const current = LEVELS.find((l) => l.value === level)!;
+  const href = `/hunt?stack=${picks.join(",")}&level=${level}`;
+
+  const toggle = (value: string) => {
+    const on = picks.includes(value);
+    if (on && picks.length === 1) return setWarning("Keep at least one");
+    if (!on && picks.length >= MAX_PICKS) return setWarning(`Hunt takes up to ${MAX_PICKS}`);
+    setWarning("");
+    setPicks(on ? picks.filter((v) => v !== value) : [...picks, value]);
+  };
 
   return (
-    <section className="career-hub" id="career-hub">
-      <Reveal><div className="section-label">Open Source Career Hub</div></Reveal>
-      <Reveal delay={80}><div className="career-coming-soon">Coming soon</div></Reveal>
-      <Reveal delay={100}><h2 className="section-title">Your whole profile, scored and coached</h2></Reveal>
-      <Reveal delay={140}>
-        <p className="career-hub-sub" style={{ marginBottom: 18 }}>
-          This GitHub intelligence layer is still in active development. Once live, it will show your activity, strengths, and best next contribution opportunities in one place.
+    <section className="lp-hero" id="/whatisoshunt">
+      <div className="lp-wrap">
+        <p className="lp-status">
+          <i />
+          Now in public beta
         </p>
-      </Reveal>
+        <h1 className="lp-h1">
+          Stop reading tutorials. <em>Start fixing real issues.</em>
+        </h1>
+        <p className="lp-sub">
+          OSHunt finds open issues for your stack, explains the project in plain English, and helps you get from issue to
+          pull request.
+        </p>
 
-      <Reveal delay={180}>
-        <div className="ch-tabs" role="tablist" aria-label="Career Hub view">
-          <button
-            type="button"
-            role="tab"
-            id="ch-tab-activity"
-            aria-selected={tab === "activity"}
-            aria-controls="ch-panel"
-            className={`ch-tab ${tab === "activity" ? "active" : ""}`}
-            onClick={() => setTab("activity")}
-          >
-            Live Activity
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="ch-tab-score"
-            aria-selected={tab === "score"}
-            aria-controls="ch-panel"
-            className={`ch-tab ${tab === "score" ? "active" : ""}`}
-            onClick={() => setTab("score")}
-          >
-            My Score
-          </button>
-        </div>
-      </Reveal>
-
-      {tab === "activity" ? (
-        <div id="ch-panel" role="tabpanel" aria-labelledby="ch-tab-activity">
-          <div className="ch-grid">
-            {CH_STATS.map((s, i) => (
-              <Reveal key={s.label} delay={i * 60}>
-                <div className="ch-stat" onMouseMove={(e) => handleCardMove(e, "#0c0c0c")} onMouseLeave={handleCardLeave}>
-                  <div className="ch-stat-label">{s.label}</div>
-                  <div className="ch-stat-value">{s.value !== undefined ? <Counter value={s.value} /> : s.text}</div>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-          <div className="ch-timeline">
-            {CH_TIMELINE.map((t, i) => (
-              <Reveal key={t.target} delay={i * 60}>
-                <div className="ch-timeline-item">
-                  <span
-                    className="ch-dot"
-                    style={{ background: t.type === "pr" ? "#a8ff3e" : t.type === "commit" ? "#5b9dff" : "#ffb84d" }}
-                  />
-                  <span style={{ fontSize: 13.5, color: "var(--text)" }}>
-                    {t.action} <span style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--dim)" }}>{'// '}{t.target}</span>
-                  </span>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div id="ch-panel" role="tabpanel" aria-labelledby="ch-tab-score">
-          <Reveal>
-            <div className="ch-score-wrap">
-              <ScoreRing score={743} />
-              <div style={{ minWidth: 0 }}>
-                <p style={{ fontFamily: "var(--font-mono)", fontSize: 11, textTransform: "uppercase", letterSpacing: ".08em", color: "var(--dim)", marginBottom: 4 }}>
-                  Overall Score
-                </p>
-                <p style={{ fontSize: 14, color: "var(--muted)", lineHeight: 1.6 }}>
-                  Based on 8 real signals from your public activity — expand any category for exactly why, and what to do about it.
-                </p>
-              </div>
+        <div className="lp-win lp-starter">
+          <Address path={href} />
+          <div className="lp-pane">
+            <p className="lp-label" id="lp-stack">
+              Your stack
+              <span className={warning ? "lp-warn" : undefined} aria-live="polite">
+                {warning || `${picks.length} of ${MAX_PICKS}`}
+              </span>
+            </p>
+            <div className="lp-chips" role="group" aria-labelledby="lp-stack">
+              {STACKS.map(([name, value]) => (
+                <button type="button" key={value} className="lp-chip" style={tint(brandLogo(name)?.color)} aria-pressed={picks.includes(value)} onClick={() => toggle(value)}>
+                  <Logo name={name} />
+                  {name}
+                </button>
+              ))}
             </div>
-          </Reveal>
 
-          <div className="ch-categories">
-            {CH_CATEGORIES.map((cat, i) => (
-              <Reveal key={cat.name} delay={i * 60}>
-                <div className="ch-cat">
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, color: "var(--text)" }}>
-                    <span>{cat.name}</span>
-                    <span style={{ fontFamily: "var(--font-mono)", color: "var(--accent)" }}>{cat.score}/125</span>
-                  </div>
-                  <div className="
-                   ch-cat-bar">
-                    <div className="ch-cat-fill" style={{ width: `${(cat.score / 125) * 100}%` }} />
-                  </div>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-
-          <Reveal>
-            <div className="ch-mentor">
-              <div className="ch-mentor-head">
-                <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#a8ff3e", display: "inline-block" }} />
-                AI MENTOR
-              </div>
-              <div className="ch-mentor-body">
-                {CH_CHAT.map((m) => (
-                  <div key={`${m.sender}:${m.text}`} className={`ch-bubble ${m.sender}`}>
-                    {m.text}
-                  </div>
-                ))}
-              </div>
+            <p className="lp-label lp-next" id="lp-level">
+              Difficulty
+            </p>
+            <div className="lp-seg lp-levels" role="group" aria-labelledby="lp-level">
+              {LEVELS.map((l) => (
+                <button type="button" key={l.value} style={tint(l.color)} aria-pressed={level === l.value} onClick={() => setLevel(l.value)}>
+                  <i />
+                  {l.label}
+                </button>
+              ))}
             </div>
-          </Reveal>
-        </div>
-      )}
+            <p className="lp-hint">
+              Looks for labels such as <code>{current.tags[0]}</code> and <code>{current.tags[1]}</code>.
+            </p>
 
+            <div className="lp-go">
+              <Link href={href} className="lp-btn lp-btn-primary">
+                Show open issues
+                <ArrowRight aria-hidden="true" />
+              </Link>
+              <p>Searching needs a free account. OSHunt never changes your GitHub.</p>
+            </div>
+          </div>
+        </div>
+
+        <Link href="/howitworks" className="lp-textlink">
+          See how it works
+          <ArrowRight aria-hidden="true" />
+        </Link>
+      </div>
     </section>
   );
-};
+}
 
-const GITLENSE_SCAN_ITEMS = [
-  "Reading the repo tree",
-  "Tracing entry points",
-  "Mapping architecture",
-  "Cross-checking source files",
-];
-
-const OSHuntAnimatedFlow = () => {
-  const [phase, setPhase] = useState(1);
-  const [typedUrl, setTypedUrl] = useState("");
-  const [scanStep, setScanStep] = useState(0);
-  const targetUrl = "https://github.com/vercel/next.js";
-
-  useEffect(() => {
-    let isCancelled = false;
-    const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-    const runAnimation = async () => {
-      while (!isCancelled) {
-        setPhase(1);
-        setTypedUrl("");
-        setScanStep(0);
-        await wait(550);
-
-        for (let i = 0; i <= targetUrl.length; i++) {
-          if (isCancelled) return;
-          setTypedUrl(targetUrl.slice(0, i));
-          await wait(28);
-        }
-        await wait(700);
-        if (isCancelled) return;
-
-        setPhase(2);
-        for (let i = 0; i < GITLENSE_SCAN_ITEMS.length; i++) {
-          if (isCancelled) return;
-          await wait(480);
-          setScanStep(i + 1);
-        }
-        await wait(500);
-        if (isCancelled) return;
-
-        setPhase(3);
-        await wait(3200);
-      }
-    };
-
-    runAnimation();
-    return () => {
-      isCancelled = true;
-    };
-  }, []);
+function Marquee() {
+  const track = useRef<HTMLDivElement>(null);
+  // Changing the rate keeps the strip where it is. Changing the CSS duration would make it jump.
+  const pace = (rate: number) => track.current?.getAnimations().forEach((a) => a.updatePlaybackRate(rate));
 
   return (
-    <div className="hw-container" id="how-it-works">
-      <div className="hw-glow" />
-
-      <Card className="hw-terminal">
-        <div className="hw-winbar">
-          <span className="hw-dot" style={{ background: "#ff5f56" }} />
-          <span className="hw-dot" style={{ background: "#ffbd2e" }} />
-          <span className="hw-dot" style={{ background: "#27c93f" }} />
-          <span className="hw-wintitle">oshunt — gitlense</span>
+    <section className="lp-marquee" aria-labelledby="lp-marquee-title">
+      <h2 id="lp-marquee-title">Hunt issues in the stacks you already use</h2>
+      <div className="lp-window" onPointerEnter={() => pace(0.2)} onPointerLeave={() => pace(1)}>
+        <div className="lp-track" ref={track}>
+          {[false, true].map((copy) => (
+            <ul key={String(copy)} aria-hidden={copy || undefined}>
+              {MARQUEE.map((name) => (
+                <li key={name} style={tint(brandLogo(name)?.color)}>
+                  <Logo name={name} />
+                  {name}
+                </li>
+              ))}
+            </ul>
+          ))}
         </div>
-        <div className="hw-body">
-          {phase === 2 && <div className="hw-sweep" />}
+      </div>
+    </section>
+  );
+}
 
-          <div className={`hw-step ${phase >= 1 ? 'active' : ''}`}>
-            <span className="hw-step-label">Step 01</span>
-            <div className="hw-step-title">Paste a public repo URL</div>
-            <div className="hw-urlbar">
-              <GithubGlyph />
-              <span className="typing">{typedUrl}</span>
-              {phase === 1 && <span className="hw-cursor" />}
-            </div>
-          </div>
-
-          <div className={`hw-step ${phase >= 2 ? 'active' : ''}`}>
-            <span className="hw-step-label">Step 02</span>
-            <div className="hw-step-title">GitLense reads the codebase</div>
-            {phase === 2 && (
-              <div className="hw-scan">
-                <Progress
-                  value={(scanStep / GITLENSE_SCAN_ITEMS.length) * 100}
-                  className="hw-progress [&>div]:bg-linear-to-r [&>div]:from-[#a8ff3e] [&>div]:to-[#d4ff9e]"
-                />
-                <ul className="hw-scan-list">
-                  {GITLENSE_SCAN_ITEMS.map((item, i) => {
-                    const done = i < scanStep;
-                    const active = i === scanStep - 1;
-                    return (
-                      <li key={item} className={`hw-scan-item ${done ? 'done' : ''} ${active ? 'active' : ''}`}>
-                        <span className="hw-scan-mark">{done && <CheckGlyph />}</span>
-                        {item}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-            {phase >= 3 && (
-              <div className="hw-result-panel">
-                <div className="hw-result-card">
-                  <div className="label">Architecture</div>
-                  <div className="value">Framework, layers, and runtime entry points.</div>
-                </div>
-                <div className="hw-result-card">
-                  <div className="label">Entry points</div>
-                  <div className="value">Where requests start and how the app boots.</div>
-                </div>
-                <div className="hw-result-card">
-                  <div className="label">Contrib guide</div>
-                  <div className="value">Fast paths for setup, testing, and first changes.</div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className={`hw-step ${phase >= 3 ? 'active' : ''}`}>
-            <span className="hw-step-label">Step 03</span>
-            <div className="hw-check">
-              <div className="hw-check-circle">
-                <CheckGlyph />
-              </div>
-              <div className="hw-step-title" style={{ color: "var(--accent)", marginBottom: 0 }}>Start contributing with full context</div>
-            </div>
+function HowItWorks() {
+  return (
+    <section className="lp-sec" id="how-it-works">
+      <div className="lp-wrap lp-how">
+        <div className="lp-how-intro">
+          <Kicker>How it works</Kicker>
+          <h2 className="lp-h2">Your first pull request, step by step.</h2>
+          <p className="lp-lede">Five steps from choosing a stack to an open pull request.</p>
+          <Link href="/howitworks" className="lp-textlink">
+            Read the full guide
+            <ArrowRight aria-hidden="true" />
+          </Link>
+          <div className="lp-never">
+            <p>What OSHunt never does</p>
+            <ul>
+              <li>Comment, open issues or send pull requests for you</li>
+              <li>Ask for your private repositories</li>
+              <li>Change anything on your GitHub account</li>
+            </ul>
           </div>
         </div>
-      </Card>
+        <ol className="lp-rail">
+          {STEPS.map((step) => (
+            <li key={step.title} style={tint(PLACE[step.where])} data-reveal>
+              <div>
+                <h3>{step.title}</h3>
+                <span>{step.where}</span>
+              </div>
+              <p>{step.text}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
 
-      <Badge variant="outline" className={`hw-result ${phase >= 3 ? 'show' : ''}`}>
-        <LogoGlyph />
-        <strong>1 repo scan.</strong>
-        <span className="hw-result-sub">instead of 12 tabs.</span>
-      </Badge>
+type ToolProps = {
+  id: "hunt" | "gitlense" | "discovery" | "trending";
+  name: string;
+  color: string;
+  title: React.ReactNode;
+  text: string;
+  points: string[];
+  flip?: boolean;
+  children: React.ReactNode;
+};
+
+function Tool({ id, name, color, title, text, points, flip, children }: ToolProps) {
+  return (
+    <section id={id} className={flip ? "lp-sec lp-flip" : "lp-sec"} style={{ "--tool": color } as React.CSSProperties}>
+      <div className="lp-wrap lp-tool">
+        <div className="lp-copy" data-reveal>
+          <Kicker>{name}</Kicker>
+          <h2 className="lp-h2">{title}</h2>
+          <p className="lp-lede">{text}</p>
+          <ul className="lp-points">
+            {points.map((point) => (
+              <li key={point}>
+                <Check aria-hidden="true" />
+                {point}
+              </li>
+            ))}
+          </ul>
+          <Link href={`/${id}`} className="lp-textlink">
+            Open {name}
+            <ArrowRight aria-hidden="true" />
+          </Link>
+        </div>
+        <div data-reveal>{children}</div>
+      </div>
+    </section>
+  );
+}
+
+function HuntPreview({ picks, level }: { picks: string[]; level: Level }) {
+  const [sort, setSort] = useState(SORTS[0].value);
+  const href = `/hunt?stack=${picks.join(",")}&level=${level}&sort=${sort}`;
+  const names = picks.map((value) => STACKS.find((s) => s[1] === value)?.[0]).join(", ");
+
+  return (
+    <div className="lp-win">
+      <Address path={href} />
+      <div className="lp-rows" role="group" aria-label="Sort issues by">
+        {SORTS.map((s) => (
+          <button type="button" key={s.value} aria-pressed={sort === s.value} onClick={() => setSort(s.value)}>
+            <b>{s.label}</b>
+            <span>{s.hint}</span>
+          </button>
+        ))}
+      </div>
+      <div className="lp-foot">
+        <p>
+          From your picks above: {names} · {LEVELS.find((l) => l.value === level)?.label ?? level}
+        </p>
+        <Link href={href} className="lp-btn">
+          Open Hunt with this sort
+          <ArrowRight aria-hidden="true" />
+        </Link>
+      </div>
     </div>
   );
-};
+}
 
-const DiffSection = () => {
-  const { ref, visible } = useReveal<HTMLDivElement>();
+function LensePreview() {
+  const [link, setLink] = useState("");
+  const [bad, setBad] = useState(false);
+  const [reader, setReader] = useState(READERS[0].id);
+  const target = toGithubUrl(link);
+  const current = READERS.find((r) => r.id === reader)!;
+
   return (
-    <section className="diff-wrap" id="difference" ref={ref}>
-      <h2 className={`diff-title-header ${visible ? 'show' : ''}`}>See the difference</h2>
-      <p className="diff-sub">One confusing issue in. Two kinds of clarity out.</p>
+    <div className="lp-win">
+      <Address path={target ? `/gitlense?url=${target}` : "/gitlense"} color="var(--tool)" />
+      <div className="lp-pane">
+        <Form
+          action="/gitlense"
+          className="lp-field"
+          onSubmit={(e: React.SyntheticEvent) => {
+            if (target) return;
+            e.preventDefault();
+            setBad(true);
+          }}
+        >
+          <label htmlFor="lp-repo" className="lp-sr">
+            GitHub repository, issue or pull request link
+          </label>
+          <input
+            id="lp-repo"
+            type="text"
+            inputMode="url"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="https://github.com/owner/repo"
+            value={link}
+            onChange={(e) => {
+              setLink(e.target.value);
+              setBad(false);
+            }}
+            aria-invalid={bad || undefined}
+            aria-describedby="lp-repo-help"
+          />
+          <input type="hidden" name="url" value={target} />
+          <button type="submit" className="lp-btn">
+            Open in GitLense
+          </button>
+        </Form>
+        <p id="lp-repo-help" className={bad ? "lp-hint lp-bad" : "lp-hint"} role={bad ? "alert" : undefined}>
+          {bad ? "That is not a GitHub link. Paste one like github.com/owner/repo." : "A public repository, issue or pull request"}
+        </p>
 
-      <div className={`diff-section ${visible ? 'show' : ''}`}>
-
-        <div className="diff-eyebrow red">
-          <span className="diff-eyebrow-dot" />BEFORE
+        <div className="lp-seg lp-next" role="group" aria-label="Reading level">
+          {READERS.map((r) => (
+            <button type="button" key={r.id} aria-pressed={reader === r.id} onClick={() => setReader(r.id)}>
+              {r.name}
+            </button>
+          ))}
         </div>
-        <div className="diff-card">
-          <div className="diff-winbar">
-            <span className="diff-wdot" style={{ background: "#ff5f56" }} />
-            <span className="diff-wdot" style={{ background: "#ffbd2e" }} />
-            <span className="diff-wdot" style={{ background: "#27c93f" }} />
-            <span className="diff-wtitle">github.com/vercel/next.js</span>
-          </div>
-          <div className="diff-body">
-            <div className="diff-text">
-              <strong>Issue #59231: Hydration mismatch on useSearchParams</strong><br/>
-              <span style={{ color: "var(--dim)" }}>2 days old · 6 replies · still unresolved</span>
+        <p className="lp-hint">
+          <strong>{current.who}.</strong> {current.text}
+        </p>
+
+        <ol className="lp-road">
+          {ROADMAP.map(([phase, steps]) => (
+            <li key={phase}>
+              <b>{phase}</b>
+              <ul>
+                {steps.map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
+  );
+}
+
+function QueryPreview() {
+  const [text, setText] = useState(EXAMPLES[0]);
+  const parts = useMemo(() => planParts(parsePrompt(text)), [text]);
+  const query = text.trim();
+
+  return (
+    <div className="lp-win">
+      <Address path={query ? `/discovery?p=${query}` : "/discovery"} color="var(--tool)" />
+      <div className="lp-pane">
+        <Form action="/discovery" className="lp-field">
+          <label htmlFor="lp-find" className="lp-sr">
+            Describe the project you want
+          </label>
+          <input id="lp-find" name="p" type="text" required maxLength={MAX_PROMPT} enterKeyHint="search" value={text} onChange={(e) => setText(e.target.value)} />
+          <button type="submit" className="lp-btn">
+            Run this search
+          </button>
+        </Form>
+        <div className="lp-examples" role="group" aria-label="Example searches">
+          {EXAMPLES.map((example) => (
+            <button type="button" key={example} aria-pressed={text === example} onClick={() => setText(example)}>
+              {example}
+            </button>
+          ))}
+        </div>
+        <p className="lp-label lp-next">What Discovery understood</p>
+        <ul className="lp-tags" aria-live="polite">
+          {parts.map((part) => (
+            <li key={part.id}>
+              {part.key && <span>{part.key}</span>}
+              {part.label}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function TrendPreview() {
+  const [fresh, setFresh] = useState(true);
+  const [days, setDays] = useState(7);
+  const [sort, setSort] = useState("stars");
+  const query = [fresh ? `list=new&window=${days}` : "", sort === "stars" ? "" : `sort=${sort}`].filter(Boolean).join("&");
+  const href = query ? `/trending?${query}` : "/trending";
+  const { order } = TREND_SORTS.find((s) => s.value === sort)!;
+
+  return (
+    <div className="lp-win">
+      <Address path={href} color="var(--tool)" />
+      <div className="lp-pane">
+        <div className="lp-seg" role="group" aria-label="List">
+          <button type="button" aria-pressed={!fresh} onClick={() => setFresh(false)}>
+            Popular
+          </button>
+          <button type="button" aria-pressed={fresh} onClick={() => setFresh(true)}>
+            New
+          </button>
+        </div>
+        <p className="lp-label lp-next" id="lp-days">
+          Created in the last
+        </p>
+        <div className="lp-seg" role="group" aria-labelledby="lp-days">
+          {[7, 30, 90].map((d) => (
+            <button type="button" key={d} disabled={!fresh} aria-pressed={fresh && days === d} onClick={() => setDays(d)}>
+              {d} days
+            </button>
+          ))}
+        </div>
+        <p className="lp-label lp-next" id="lp-by">
+          Sort by
+        </p>
+        <div className="lp-chips" role="group" aria-labelledby="lp-by">
+          {TREND_SORTS.map((s) => (
+            <button type="button" key={s.value} className="lp-chip" aria-pressed={sort === s.value} onClick={() => setSort(s.value)}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="lp-foot">
+        <p>
+          {fresh ? `Repos created in the last ${days} days` : "Repos of any age"}, {order}
+        </p>
+        <Link href={href} className="lp-btn">
+          Open this list
+          <ArrowRight aria-hidden="true" />
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function Difference() {
+  const winbar = (title: string) => (
+    <div className="lp-winbar">
+      <i style={{ background: "#ff5f56" }} />
+      <i style={{ background: "#ffbd2e" }} />
+      <i style={{ background: "#27c93f" }} />
+      <span>{title}</span>
+    </div>
+  );
+
+  return (
+    <section className="lp-sec lp-diff" id="difference">
+      <div className="lp-wrap">
+        <h2 className="lp-diff-title">See the difference</h2>
+        <p className="lp-diff-sub">One confusing issue in. Two kinds of clarity out. Illustrative example, not a real issue or analysis.</p>
+
+        <div className="lp-diff-body" data-reveal>
+          <p className="lp-eyebrow lp-red">
+            <i />
+            Before
+          </p>
+          <div className="lp-card">
+            {winbar("github.com/vercel/next.js")}
+            <div className="lp-cardbody">
+              <strong>Issue #59231: Hydration mismatch on useSearchParams</strong>
+              <small>2 days old · 6 replies · still unresolved</small>
             </div>
           </div>
-        </div>
 
-        <div className="diff-arrows">
-          <div><ArrowDownGlyph /></div>
-          <div><ArrowDownGlyph /></div>
-        </div>
+          <div className="lp-arrows">
+            <ArrowDown size={16} aria-hidden="true" />
+            <ArrowDown size={16} aria-hidden="true" />
+          </div>
 
-        <div className="diff-split">
-
-          <div>
-            <div className="diff-eyebrow green">
-              <span className="diff-eyebrow-dot" />AI reads the bug
-            </div>
-            <div className="diff-card">
-              <div className="diff-winbar">
-                <span className="diff-wdot" style={{ background: "#ff5f56" }} />
-                <span className="diff-wdot" style={{ background: "#ffbd2e" }} />
-                <span className="diff-wdot" style={{ background: "#27c93f" }} />
-                <span className="diff-wtitle">oshunt — ai breakdown</span>
-              </div>
-              <div className="diff-body">
-                <div className="diff-text highlight">
+          <div className="lp-split">
+            <div>
+              <p className="lp-eyebrow">
+                <i />
+                AI reads the bug
+              </p>
+              <div className="lp-card">
+                {winbar("oshunt — ai breakdown")}
+                <div className="lp-cardbody">
                   Root cause found in <code>/app/layout.tsx</code> — the fix is a 2-line Suspense wrap.
                 </div>
               </div>
+              <p className="lp-caption">Points to the files most likely involved, so you know where to start. Check it before you rely on it.</p>
             </div>
-            <p className="diff-caption">Pinpoints the exact file and the smallest fix that works — no guessing which of the 6 replies is right.</p>
-          </div>
-
-          <div>
-            <div className="diff-eyebrow green">
-              <span className="diff-eyebrow-dot" />GitLense context
-            </div>
-            <div className="diff-card">
-              <div className="diff-winbar">
-                <span className="diff-wdot" style={{ background: "#ff5f56" }} />
-                <span className="diff-wdot" style={{ background: "#ffbd2e" }} />
-                <span className="diff-wdot" style={{ background: "#27c93f" }} />
-                <span className="diff-wtitle">oshunt — gitlense</span>
+            <div>
+              <p className="lp-eyebrow">
+                <i />
+                GitLense context
+              </p>
+              <div className="lp-card">
+                {winbar("oshunt — gitlense")}
+                <div className="lp-cardbody">Root layouts are Server Components — a client hook there blocks SSR for the whole route tree.</div>
               </div>
-              <div className="diff-body">
-                <div className="diff-text highlight">
-                  Root layouts are Server Components — a client hook there blocks SSR for the whole route tree.
-                </div>
-              </div>
+              <p className="lp-caption">Explains why it broke, in plain English, so you understand the repo instead of just patching it.</p>
             </div>
-            <p className="diff-caption">Explains why it broke, in plain English, so you understand the repo instead of just patching it.</p>
           </div>
-
         </div>
       </div>
     </section>
   );
-};
+}
 
-const NAV_ITEMS = [
-  { value: "/hunt", label: "Hunt", icon: Target, href: "/hunt" },
-  { value: "/gitlense", label: "GitLense", icon: Telescope, href: "/gitlense" },
-  { value: "/trending", label: "Trending", icon: TrendingUp, href: "/trending" },
-  { value: "/discovery", label: "Discovery", icon: Compass, href: "/discovery" },
-];
+function Allowance() {
+  return (
+    <section className="lp-sec" aria-labelledby="lp-free-title">
+      <div className="lp-wrap">
+        <div className="lp-head" data-reveal>
+          <Kicker>Your space</Kicker>
+          <h2 className="lp-h2" id="lp-free-title">
+            Free, with a daily allowance you can see.
+          </h2>
+          <p className="lp-lede">OSHunt is free. The AI calls are not, so each account has a limit that resets 24 hours after you first use it.</p>
+        </div>
+        <div className="lp-free" data-reveal>
+          <div className="lp-win">
+            <Address path="/dashboard" />
+            <div className="lp-pane">
+              <p className="lp-label">A new account starts with</p>
+              {ALLOWANCE.map(({ name, total, color }) => (
+                <div className="lp-meter" key={name} style={tint(color)}>
+                  <p>
+                    {name}
+                    <span>
+                      {total} of {total} left
+                    </span>
+                  </p>
+                  <div>
+                    <i />
+                  </div>
+                </div>
+              ))}
+              <div className="lp-links">
+                <Link href="/signin" className="lp-btn lp-btn-primary">
+                  Create a free account
+                </Link>
+                <Link href="/dashboard" className="lp-textlink">
+                  Dashboard
+                </Link>
+                <Link href="/bookmarks" className="lp-textlink">
+                  Bookmarks
+                </Link>
+              </div>
+            </div>
+          </div>
+          <div className="lp-costs">
+            <div style={tint(AMBER)}>
+              <h3>Uses the allowance</h3>
+              <ul>
+                {COUNTS.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+            <div style={tint(GREEN)}>
+              <h3>Does not count</h3>
+              <ul>
+                {DOES_NOT_COUNT.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ page */
 
 export default function Home() {
-  const [heroTilt, setHeroTilt] = useState({ x: 0, y: 0 });
-  const pathname = usePathname();
-  const handleHeroMove = (e: React.MouseEvent<HTMLElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
-    const y = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
-    setHeroTilt({ x, y });
-  };
+  const [picks, setPicks] = useState(["javascript"]);
+  const [level, setLevel] = useState<Level>("easy");
+  const root = useRef<HTMLElement>(null);
+  useReveal(root);
 
   return (
     <>
       <style>{css}</style>
-      
       <HomeNav />
 
-      <section id="/whatisoshunt" className="hero" onMouseMove={handleHeroMove}>
-        <div className="hero-text">
-          <div className="hero-grid" />
-          <div
-            className="hero-bg"
-            style={{ transform: `translate(calc(-50% + ${heroTilt.x * 24}px), calc(-50% + ${heroTilt.y * 24}px))` }}
-          />
-          <div className="hero-badge">
-            <span className="hero-badge-dot" />
-            Now in public beta
-          </div>
-          <h1 className="hero-h1">
-            Stop reading tutorials.<br />
-            <em>Start fixing real issues.</em>
-          </h1>
-          <p className="hero-sub">
-            OSHunt finds the right open-source bug for your stack, explains the fix in plain English, and helps you move from issue to PR faster.
+      <main className="lp" ref={root}>
+        <Hero picks={picks} setPicks={setPicks} level={level} setLevel={setLevel} />
+        <Marquee />
+
+        <section className="lp-facts" aria-label="OSHunt in numbers">
+          <ul className="lp-wrap">
+            {FACTS.map((fact) => (
+              <li key={fact.label} style={tint(fact.color)}>
+                <b>{fact.value}</b>
+                <span>{fact.label}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <HowItWorks />
+
+        <section className="lp-slogan">
+          <p data-reveal>
+            The first real fix makes the rest of the repo feel <em>a lot less intimidating.</em>
           </p>
-          <div className="hero-proof">
-            <span className="hero-proof-pill"><strong>Free</strong> to start</span>
-            <span className="hero-proof-pill"><strong>No</strong> extension required</span>
-          </div>
-          <div className="hero-cta">
-            <Link href="/hunt" className="cta-primary">Explore issues →</Link>
-            <Link href="/howitworks" className="cta-ghost">See how it works</Link>
-          </div>
-        </div>
+        </section>
+        <section className="lp-banner">
+          <p>
+            Confused by the issue. <strong>Confident in the fix.</strong>
+          </p>
+        </section>
 
-       <div className="hero-demo">
-          <HeroLiveTerminal />
-        </div>
-      </section>
+        <Tool
+          id="hunt"
+          name="Hunt"
+          color={LIME}
+          title={
+            <>
+              Find issues you can <em>actually get merged.</em>
+            </>
+          }
+          text="Filter open issues by stack and difficulty, see whether a repo merges outside contributors, and pick one nobody is working on."
+          points={[
+            "Merge odds from the repo's recent outside pull requests",
+            "Bounties shown when the issue states one",
+            "Sort by merge odds, merge speed, unassigned first or bounty",
+          ]}
+        >
+          <HuntPreview picks={picks} level={level} />
+        </Tool>
 
-      <div className="marquee-section">
-        <div className="marquee-label">Hunt issues in the stacks you already use</div>
-        <div className="marquee-container">
-          <div className="marquee-track">
-           {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((item, idx) => (
-  <span key={`${item}-${idx}`} className="marquee-item">{item}</span>
-))}
-          </div>
-        </div>
-      </div>
+        <Tool
+          id="gitlense"
+          name="GitLense"
+          color={GREEN}
+          title={
+            <>
+              Read the repo <em>before you touch it.</em>
+            </>
+          }
+          text="Paste a repository, issue or pull request link. You get an overview, a roadmap from fork to merged pull request, and a chat that already knows the repo."
+          points={[
+            "Parses C, C++, C#, Go, Java, JavaScript, PHP, Python, Ruby, Rust and TypeScript",
+            "Three reading levels, from first time to veteran",
+            "Public repositories only, so your private code stays private",
+          ]}
+          flip
+        >
+          <LensePreview />
+        </Tool>
 
-      <div className="stats-strip">
-        {STATS.map((s, i) => (
-          <Reveal key={s.label} delay={i * 90}>
-            <div className="stat-item">
-              <div className="stat-value"><Counter value={s.value} prefix={s.prefix} suffix={s.suffix} /></div>
-              <div className="stat-label">{s.label}</div>
+        <Tool
+          id="discovery"
+          name="Discovery"
+          color={SKY}
+          title={
+            <>
+              Describe what you want. <em>Get matching repos.</em>
+            </>
+          }
+          text="Write it the way you would say it. Discovery turns your sentence into filters you can see and remove, then returns repositories that match."
+          points={[
+            "Every filter it understood is shown, and each one can be removed",
+            "Compare up to three repos side by side",
+            "What each repo is, what it is for and how to run it",
+          ]}
+        >
+          <QueryPreview />
+        </Tool>
+
+        <Tool
+          id="trending"
+          name="Trending"
+          color={AMBER}
+          title={
+            <>
+              See what developers <em>are starring.</em>
+            </>
+          }
+          text="Popular lists the most starred repositories of all time. New shows the best ones created in the last 7, 30 or 90 days."
+          points={[
+            "Sort by stars, growth, forks, open issues or last update",
+            "Stars over time, commits and merged pull requests for any repo",
+            "Save the ones you want to come back to",
+          ]}
+          flip
+        >
+          <TrendPreview />
+        </Tool>
+
+        <section className="lp-sec" aria-labelledby="lp-feat-title">
+          <div className="lp-wrap">
+            <div className="lp-head" data-reveal>
+              <Kicker>Built different</Kicker>
+              <h2 className="lp-h2" id="lp-feat-title">
+                Not just a list. A guide.
+              </h2>
+              <p className="lp-lede">Finding an issue is the easy part. OSHunt also helps with everything between that and your pull request.</p>
             </div>
-          </Reveal>
-        ))}
-      </div>
-
-      <div className="proof-row">
-        {["repos analyzed", "developers joined", "issues matched", "PRs opened"].map((label) => (
-          <span key={label} className="proof-item"><b>—</b> {label}</span>
-        ))}
-      </div>
-
-      <OSHuntAnimatedFlow />
-
-      <div className="slogan-section">
-        <Reveal><p className="slogan-text">&quot;The first real fix makes the rest of the repo feel a lot less intimidating.&quot;</p></Reveal>
-      </div>
-
-      <div className="banner-section">
-        <p className="banner-text">Confused by the issue. <strong>Confident in the fix.</strong></p>
-      </div>
-
-      <HuntSection />
-      <GitLenseSection />
-      <GodModeSection />
-      <TrendingSection />
-
-      <section className="features">
-        <Reveal><div className="section-label">Built different</div></Reveal>
-        <Reveal delay={80}><h2 className="section-title">Not just a list. A guide.</h2></Reveal>
-        <Reveal delay={140}><p className="section-sub">Every tool out there drops you at the issue page and says good luck. OSHunt holds your hand through the whole thing.</p></Reveal>
-        <div className="feat-grid">
-          {FEATURES.map((f, i) => (
-            <Reveal key={f.title} delay={(i % 3) * 90}>
-              <div
-                className="feat-card"
-                onMouseMove={(e) => handleCardMove(e, "#0f0f0f")}
-                onMouseLeave={handleCardLeave}
-              >
-                <Icon d={f.d} />
-                <div className="feat-title">{f.title}</div>
-                <div className="feat-text">{f.text}</div>
-              </div>
-            </Reveal>
-          ))}
-        </div>
-      </section>
-
-      <CareerHubSection />
-
-      <DiffSection />
-
-      <section className="cta-section">
-        <Reveal>
-          <div className="cta-box">
-            <h2 className="cta-h2">Your next contribution starts with one good hunt.</h2>
-            <p className="cta-p">Stop browsing issues in isolation. Start finding the right bug for your stack, understanding the fix, and moving toward your next contribution.</p>
-            <Link href="/hunt" className="cta-primary" style={{ fontSize: 15, padding: "13px 28px" }}>Start hunting for free →</Link>
-            <p style={{ marginTop: "1.1rem", fontSize: 12.5, color: "var(--dim)" }}>Works with any public repository · nothing to install · you&apos;re always in control</p>
+            <ul className="lp-cards">
+              {FEATURES.map(({ icon: FeatureIcon, color, title, text }) => (
+                <li key={title} style={tint(color)} data-reveal>
+                  <span>
+                    <FeatureIcon aria-hidden="true" strokeWidth={1.75} />
+                  </span>
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </li>
+              ))}
+            </ul>
           </div>
-        </Reveal>
-      </section>
+        </section>
 
-      <BottomNav items={NAV_ITEMS} value={pathname} LinkComponent={Link} />
-      <BottomNavSpacer />
-      
-      {/* <Footer /> */}
+        <Difference />
+        <Allowance />
+
+        <section className="lp-sec lp-cta">
+          <div className="lp-wrap">
+            <div className="lp-cta-box" data-reveal>
+              <h2 className="lp-h2">
+                Your next contribution starts with <em>one good hunt.</em>
+              </h2>
+              <p className="lp-lede">
+                Stop browsing issues in isolation. Start finding the right bug for your stack, understanding the fix, and moving
+                toward your next contribution.
+              </p>
+              <Link href="/hunt" className="lp-btn lp-btn-primary">
+                Start hunting for free
+                <ArrowRight aria-hidden="true" />
+              </Link>
+              <p className="lp-fine">Works with any public repository · nothing to install · you&apos;re always in control</p>
+
+              {/* Hunt links to /#support, so this id has to stay. */}
+              <div className="lp-support" id="support">
+                <div>
+                  <h3>Keep OSHunt free</h3>
+                  <p>{SUPPORT_LINK.desc}</p>
+                </div>
+                <Link href={SUPPORT_LINK.href} className="lp-btn">
+                  <Coffee aria-hidden="true" />
+                  {SUPPORT_LINK.label}
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
     </>
   );
 }
+
+/* ------------------------------------------------------------------ styles */
+
+const css = `
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+
+.lp{
+  --lp-bg:var(--os-bg,#090909);--lp-s1:var(--os-s1,#0f0f10);--lp-s2:var(--os-s2,#151516);--lp-s3:var(--os-s3,#1d1d20);
+  --lp-line:var(--os-line,#1d1d1f);--lp-line2:var(--os-line2,#2a2a2d);--lp-line3:var(--os-line3,#3d3d42);
+  --lp-fg:var(--os-fg,#ededed);--lp-body:var(--os-body,#c8c8cc);--lp-mut:var(--os-mut,#a1a1a8);
+  --lp-ac:var(--os-ac,#a8ff3e);--lp-white:#f6f6f7;--lp-black:#0a0a0b;
+  --lp-mono:var(--os-mono,'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace);
+  --lp-sans:'Inter',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;
+  --lp-ease:var(--os-ease,cubic-bezier(.23,1,.32,1));
+  background:var(--lp-bg);color:var(--lp-body);font:400 16px/1.65 var(--lp-sans);overflow-x:clip;-webkit-font-smoothing:antialiased;
+}
+:where(.lp) p,:where(.lp) ul,:where(.lp) ol{margin:0;padding:0;list-style:none}
+:where(.lp) h1,:where(.lp) h2,:where(.lp) h3{margin:0;font-family:var(--lp-mono);font-weight:700;letter-spacing:-.03em;line-height:1.14;color:var(--lp-fg);text-wrap:balance}
+:where(.lp) a{color:inherit;text-decoration:none}
+:where(.lp) button{margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;cursor:pointer;touch-action:manipulation}
+.lp :focus-visible{outline:2px solid var(--lp-ac);outline-offset:2px}
+.lp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+.lp-wrap{width:100%;max-width:1120px;margin-inline:auto;padding-inline:20px}
+.lp-sec{padding-block:clamp(48px,6vw,80px);border-top:1px solid var(--lp-line);scroll-margin-top:64px}
+.lp-head{max-width:660px;margin:0 auto 32px;text-align:center}
+.lp-kicker{display:flex;align-items:center;gap:8px;margin-bottom:16px;font:500 12px/1 var(--lp-mono);color:var(--lp-mut)}
+.lp-kicker i{width:7px;height:7px;border-radius:1px;background:currentColor}
+.lp-head .lp-kicker{justify-content:center}
+.lp-h2{font-size:clamp(27px,3.5vw,40px);letter-spacing:-.02em}
+.lp-h2 em{font-style:normal;color:var(--tool,var(--lp-ac))}
+.lp-lede{max-width:54ch;margin-top:16px;color:var(--lp-mut)}
+.lp-head .lp-lede{margin-inline:auto}
+
+.lp-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 16px;border:1px solid var(--lp-line3);border-radius:6px;font:600 13.5px/1.25 var(--lp-mono);color:var(--lp-fg);text-align:center;touch-action:manipulation;transition:border-color .15s var(--lp-ease),background-color .15s var(--lp-ease),transform .1s var(--lp-ease)}
+.lp-btn:active{transform:scale(.98)}
+.lp-btn svg{width:16px;height:16px;flex:none}
+.lp-btn-primary{border-color:var(--lp-white);background:var(--lp-white);color:var(--lp-black)}
+.lp-textlink{display:inline-flex;align-items:center;gap:6px;min-height:44px;font:600 13.5px var(--lp-mono);color:var(--lp-fg)}
+.lp-textlink svg{width:16px;height:16px;transition:transform .15s var(--lp-ease)}
+
+.lp-win{min-width:0;overflow:hidden;border:1px solid var(--lp-line2);border-radius:6px;background:var(--lp-s1);text-align:left}
+.lp-bar{display:flex;align-items:center;gap:10px;min-height:38px;padding:0 14px;border-bottom:1px solid var(--lp-line2);background:var(--lp-s2);font:500 12px var(--lp-mono);color:var(--lp-fg)}
+.lp-bar i{flex:none;width:7px;height:7px;border-radius:1px}
+.lp-bar span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lp-bar em{font-style:normal;color:var(--lp-mut)}
+.lp-pane{padding:16px}
+.lp-foot{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:16px;border-top:1px solid var(--lp-line)}
+.lp-foot p{flex:1 1 200px;font-size:13px;color:var(--lp-mut)}
+
+.lp-label{display:flex;justify-content:space-between;gap:12px;margin-bottom:12px;font:600 12px var(--lp-mono);color:var(--lp-fg)}
+.lp-label span{font-weight:500;color:var(--lp-mut)}
+.lp-label span.lp-warn{color:#e3b341}
+.lp-next{margin-top:20px}
+.lp-chips{display:flex;flex-wrap:wrap;gap:8px}
+.lp-chip{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 12px;border:1px solid var(--lp-line2);border-radius:4px;font:500 12.5px var(--lp-mono);color:var(--lp-body);user-select:none;transition:border-color .12s var(--lp-ease),background-color .12s var(--lp-ease)}
+.lp-chip[aria-pressed=true]{border-color:var(--c,var(--tool,#a8ff3e));background:color-mix(in srgb,var(--c,var(--tool,#a8ff3e)) 14%,transparent);color:#fff}
+.lp-logo{flex:none;width:14px;height:14px}
+.lp-seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);overflow:hidden;border:1px solid var(--lp-line2);border-radius:6px}
+.lp-seg button{min-height:40px;padding:6px 4px;border-left:1px solid var(--lp-line2);font:500 12.5px var(--lp-mono);color:var(--lp-mut)}
+.lp-seg button:first-child{border-left:0}
+.lp-seg button[aria-pressed=true]{background:var(--lp-white);font-weight:600;color:var(--lp-black)}
+.lp-levels button{display:flex;align-items:center;justify-content:center;gap:7px}
+.lp-levels i{flex:none;width:7px;height:7px;border-radius:1px;background:var(--c)}
+.lp-seg button:disabled{opacity:.4;cursor:default}
+.lp-seg button:focus-visible,.lp-rows button:focus-visible{outline-offset:-3px}
+.lp-hint{margin-top:12px;font-size:13px;color:var(--lp-mut)}
+.lp-hint code{padding:1px 4px;border:1px solid var(--lp-line2);border-radius:4px;font:500 12px var(--lp-mono);color:var(--lp-body);white-space:nowrap}
+.lp-hint strong{font-weight:600;color:var(--lp-fg)}
+.lp-bad{color:#f85149}
+
+.lp-hero{position:relative;padding-block:calc(var(--os-nav,64px) + clamp(28px,4vw,48px)) clamp(32px,4vw,48px);text-align:center}
+.lp-status{display:inline-flex;align-items:center;gap:8px;font:500 12px var(--lp-mono);color:var(--lp-mut)}
+.lp-status i{width:6px;height:6px;border-radius:1px;background:var(--lp-ac)}
+.lp-h1{margin-top:20px;font-size:clamp(32px,5.6vw,60px);color:#fff}
+.lp-h1 em{display:block;font-style:normal;color:var(--lp-ac)}
+.lp-sub{max-width:58ch;margin:16px auto 0;font-size:clamp(15px,1.5vw,17.5px);color:var(--lp-mut)}
+.lp-starter{position:relative;max-width:780px;margin:28px auto 8px}
+.lp-starter::before{content:"";position:absolute;inset:0 0 auto;height:2px;background:var(--lp-ac)}
+.lp-go{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin-top:20px;padding-top:16px;border-top:1px solid var(--lp-line)}
+.lp-go p{flex:1 1 240px;font-size:13px;color:var(--lp-mut)}
+
+.lp-marquee{padding-block:32px;border-top:1px solid var(--lp-line)}
+.lp-marquee h2{margin-bottom:24px;padding-inline:20px;font-size:12px;font-weight:500;letter-spacing:0;text-align:center;color:var(--lp-mut)}
+.lp-window{overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent);mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent)}
+.lp-track{display:flex;width:max-content;animation:lp-slide 34s linear infinite}
+.lp-track ul{display:flex}
+.lp-track li{display:flex;align-items:center;gap:10px;height:44px;margin-right:10px;padding:0 16px;border:1px solid var(--lp-line);border-radius:6px;font:500 13.5px var(--lp-mono);color:var(--lp-body);white-space:nowrap}
+.lp-track .lp-logo{width:18px;height:18px}
+@keyframes lp-slide{to{transform:translateX(-50%)}}
+
+.lp-facts{padding-block:32px;border-top:1px solid var(--lp-line)}
+.lp-facts ul{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 8px}
+.lp-facts li{text-align:center}
+.lp-facts b{display:block;font:700 clamp(25px,6.5vw,42px)/1.2 var(--lp-mono);letter-spacing:-.03em;color:var(--c)}
+.lp-facts span{display:block;font-size:12px;line-height:1.35;color:var(--lp-mut)}
+
+.lp-how{display:grid;gap:48px}
+.lp-how-intro .lp-textlink{margin-top:8px}
+.lp-never{margin-top:16px;padding-top:16px;border-top:1px solid var(--lp-line)}
+.lp-never p{margin-bottom:12px;font:600 12px var(--lp-mono);color:var(--lp-fg)}
+.lp-never li{position:relative;padding-left:16px;font-size:14px;color:var(--lp-mut)}
+.lp-never li+li{margin-top:6px}
+.lp-never li::before{content:"×";position:absolute;left:0;color:#f85149}
+.lp-rail li{position:relative;padding:0 0 32px 32px}
+.lp-rail li:last-child{padding-bottom:0}
+.lp-rail li::before{content:"";position:absolute;left:3px;top:4px;width:11px;height:11px;border:2px solid var(--c);border-radius:2px;background:var(--lp-bg)}
+.lp-rail li::after{content:"";position:absolute;left:7.5px;top:20px;bottom:0;width:2px;background:var(--lp-line2)}
+.lp-rail li:last-child::before{background:var(--c);transform:rotate(45deg)}
+.lp-rail li:last-child::after{display:none}
+.lp-rail li>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin-bottom:6px}
+.lp-rail h3{font-size:16.5px}
+.lp-rail span{padding:2px 8px;border:1px solid color-mix(in srgb,var(--c) 40%,transparent);border-radius:4px;background:color-mix(in srgb,var(--c) 9%,transparent);font:500 11px var(--lp-mono);color:var(--c)}
+.lp-rail p{max-width:52ch;font-size:14.5px;color:var(--lp-mut)}
+
+.lp-slogan{padding:clamp(40px,4.5vw,56px) 20px;border-top:1px solid var(--lp-line);text-align:center}
+.lp-slogan p{max-width:36ch;margin-inline:auto;font:500 clamp(19px,2.4vw,26px)/1.5 var(--lp-mono);letter-spacing:-.02em;color:#fff;text-wrap:balance}
+.lp-slogan em{font-style:normal;color:var(--lp-ac)}
+.lp-banner{padding:clamp(24px,3.5vw,36px) 20px;background:var(--lp-white);text-align:center}
+.lp-banner p{font:500 clamp(19px,2.8vw,28px)/1.5 var(--lp-mono);letter-spacing:-.02em;color:var(--lp-black);text-wrap:balance}
+.lp-banner strong{font-weight:700;background:linear-gradient(transparent 64%,#a8ff3e 64%,#a8ff3e 94%,transparent 94%)}
+
+.lp-tool{display:grid;gap:24px;align-items:center}
+.lp-tool>*{min-width:0}
+.lp-tool .lp-win{position:relative}
+.lp-tool .lp-win::before{content:"";position:absolute;inset:0 0 auto;height:2px;background:var(--tool)}
+.lp-copy .lp-kicker{color:var(--tool)}
+.lp-points{display:grid;gap:8px;margin-top:16px}
+.lp-points li{display:grid;grid-template-columns:16px minmax(0,1fr);gap:10px;font-size:14.5px}
+.lp-points svg{width:16px;height:16px;margin-top:4px;color:var(--tool)}
+.lp-copy .lp-textlink{margin-top:12px;color:var(--tool)}
+
+.lp-rows button{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 16px;width:100%;padding:12px 16px;border-bottom:1px solid var(--lp-line);text-align:left}
+.lp-rows button:last-child{border-bottom:0}
+.lp-rows b{font:600 13.5px var(--lp-mono);color:var(--lp-body)}
+.lp-rows span{font-size:12.5px;color:var(--lp-mut)}
+.lp-rows button[aria-pressed=true]{background:var(--lp-s3)}
+.lp-rows button[aria-pressed=true] b{color:var(--tool)}
+
+.lp-field{display:flex;flex-wrap:wrap;gap:8px}
+.lp-field input[type=text]{flex:1 1 220px;min-width:0;height:44px;padding:0 12px;border:1px solid var(--lp-line2);border-radius:6px;background:var(--lp-bg);color:var(--lp-fg);font:400 16px var(--lp-mono)}
+.lp-field input:focus-visible{border-color:var(--tool,var(--lp-ac));outline:1px solid var(--tool,var(--lp-ac));outline-offset:0}
+.lp-field input[aria-invalid=true]{border-color:#f85149}
+
+.lp-examples{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.lp-examples button{padding:6px 10px;border:1px solid var(--lp-line);border-radius:4px;font:400 12px var(--lp-mono);color:var(--lp-mut);text-align:left}
+.lp-examples button[aria-pressed=true]{border-color:var(--tool);color:var(--lp-fg)}
+.lp-tags{display:flex;flex-wrap:wrap;gap:8px;min-height:32px}
+.lp-tags li{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border:1px solid var(--lp-line3);border-radius:4px;font:500 12.5px var(--lp-mono);color:var(--lp-fg)}
+.lp-tags span{color:var(--tool)}
+
+.lp-road{display:grid;gap:1px;margin-top:16px;overflow:hidden;border:1px solid var(--lp-line);border-radius:6px;background:var(--lp-line)}
+.lp-road>li{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:baseline;gap:10px;padding:8px 12px;background:var(--lp-s1)}
+.lp-road b{font:600 12px var(--lp-mono);color:var(--tool)}
+.lp-road ul{display:flex;flex-wrap:wrap}
+.lp-road ul li{font-size:12.5px;line-height:1.7}
+.lp-road ul li:not(:last-child)::after{content:"·";margin:0 8px;color:var(--lp-mut)}
+
+.lp-cards{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.lp-cards li{display:grid;grid-template-columns:36px minmax(0,1fr);align-content:start;column-gap:16px;padding:16px;border:1px solid var(--lp-line2);border-radius:6px;background:var(--lp-s1)}
+.lp-cards li>span{display:flex;grid-row:span 2;align-items:center;justify-content:center;width:36px;height:36px;border:1px solid color-mix(in srgb,var(--c) 38%,transparent);border-radius:6px;background:color-mix(in srgb,var(--c) 12%,transparent);color:var(--c)}
+.lp-cards svg{width:18px;height:18px}
+.lp-cards h3{margin-bottom:8px;font-size:15px}
+.lp-cards p{font-size:13.5px;line-height:1.6;color:var(--lp-mut)}
+
+.lp-diff{background-image:radial-gradient(rgba(255,255,255,.09) 1.2px,transparent 1.2px);background-size:22px 22px;background-position:center top}
+.lp-diff-title{font-size:clamp(30px,5vw,48px);text-align:center;text-transform:uppercase}
+.lp-diff-sub{max-width:440px;margin:14px auto 44px;font-size:14px;text-align:center;color:var(--lp-mut)}
+.lp-diff-body{max-width:900px;margin-inline:auto}
+.lp-eyebrow{display:flex;align-items:center;gap:7px;margin-bottom:12px;font:700 11px var(--lp-mono);letter-spacing:1.5px;text-transform:uppercase;color:var(--lp-ac)}
+.lp-eyebrow i{width:6px;height:6px;border-radius:1px;background:currentColor;box-shadow:0 0 6px currentColor}
+.lp-eyebrow.lp-red{color:#ff5f56}
+.lp-card{overflow:hidden;border:1px solid var(--lp-line2);border-radius:6px;background:#0c0c0c}
+.lp-winbar{display:flex;align-items:center;gap:6px;padding:10px 14px;border-bottom:1px solid var(--lp-line2);background:var(--lp-s1);font:400 10.5px var(--lp-mono);color:var(--lp-mut)}
+.lp-winbar i{flex:none;width:8px;height:8px;border-radius:50%}
+.lp-winbar span{min-width:0;margin-left:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lp-cardbody{padding:24px 22px;font:400 13px/1.65 var(--lp-mono);color:var(--lp-fg)}
+.lp-cardbody strong{display:block;font:600 15px/1.5 var(--lp-sans)}
+.lp-cardbody small{font-size:12px;color:var(--lp-mut)}
+.lp-cardbody code{font-family:var(--lp-mono);color:var(--lp-ac)}
+.lp-caption{max-width:92%;margin-top:12px;font-size:13px;color:var(--lp-mut)}
+.lp-arrows{display:flex;justify-content:space-around;margin:22px 0;padding:0 22%;color:var(--lp-ac)}
+.lp-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+
+.lp-free{display:grid;gap:16px}
+.lp-meter{margin-top:16px}
+.lp-meter p{display:flex;justify-content:space-between;gap:12px;font:500 13px var(--lp-mono)}
+.lp-meter span{color:var(--c)}
+.lp-meter div{height:6px;margin-top:8px;border-radius:2px;background:var(--lp-s3)}
+.lp-meter i{display:block;height:100%;border-radius:2px;background:var(--c)}
+.lp-links{display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;margin-top:24px}
+.lp-costs{display:grid;gap:12px}
+.lp-costs>div{padding:16px;border:1px solid var(--lp-line2);border-radius:6px;background:var(--lp-s1)}
+.lp-costs h3{margin-bottom:8px;font-size:13px;color:var(--c)}
+.lp-costs li{position:relative;padding:4px 0 4px 16px;font-size:13.5px;line-height:1.5;color:var(--lp-mut)}
+.lp-costs li::before{content:"";position:absolute;left:0;top:11px;width:6px;height:6px;border-radius:1px;background:var(--c)}
+
+.lp-cta{text-align:center}
+.lp-cta-box{padding:clamp(32px,5vw,56px) 16px 16px;border:1px solid var(--lp-line2);border-radius:6px;background:var(--lp-s1)}
+.lp-cta .lp-h2 em{display:block}
+.lp-cta .lp-lede{margin:16px auto 24px}
+.lp-fine{margin-top:16px;font-size:12.5px;color:var(--lp-mut)}
+.lp-support{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;margin-top:36px;padding:16px;border:1px solid var(--lp-line2);border-radius:6px;background:var(--lp-bg);text-align:left;scroll-margin-top:88px}
+.lp-support>div{flex:1 1 280px}
+.lp-support h3{margin-bottom:2px;font-size:15px}
+.lp-support p{font-size:14px;color:var(--lp-mut)}
+.lp-support svg{color:#e3b341}
+
+.lp [data-reveal]{transition:opacity .2s var(--lp-ease),transform .2s var(--lp-ease)}
+.lp [data-wait]{opacity:0;transform:translateY(12px)}
+
+@media (hover:hover) and (pointer:fine){
+  .lp-btn:hover{border-color:var(--lp-mut)}
+  .lp-btn-primary:hover{border-color:#fff;background:#fff}
+  .lp-textlink:hover{text-decoration:underline;text-underline-offset:4px}
+  .lp-textlink:hover svg{transform:translateX(3px)}
+  .lp-chip[aria-pressed=false]:hover{border-color:var(--lp-line3)}
+  .lp-seg button[aria-pressed=false]:not(:disabled):hover{color:var(--lp-fg)}
+  .lp-rows button:hover{background:var(--lp-s2)}
+  .lp-examples button:hover{color:var(--lp-fg)}
+  .lp-track li:hover{border-color:var(--c);color:#fff}
+  .lp-cards li:hover{border-color:color-mix(in srgb,var(--c) 55%,transparent)}
+  .lp-field input[type=text]{font-size:14px}
+}
+@media (pointer:coarse){.lp-chip,.lp-examples button{min-height:40px}}
+@media (min-width:640px){
+  .lp-wrap{padding-inline:32px}
+  .lp-pane{padding:24px}
+  .lp-foot{padding:16px 24px}
+}
+@media (min-width:768px){
+  .lp-facts span{font-size:13px}
+  .lp-facts li+li{border-left:1px solid var(--lp-line)}
+  .lp-cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lp-cta-box{padding-inline:28px;padding-bottom:28px}
+}
+@media (min-width:900px){
+  .lp-how{grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:80px;align-items:start}
+  .lp-how-intro{position:sticky;top:96px}
+  .lp-tool{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:64px}
+  .lp-flip .lp-copy{order:2}
+  .lp-free{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch}
+  .lp-costs{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (min-width:1024px){
+  .lp-cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .lp-cards li{display:block;padding:20px}
+  .lp-cards h3{margin:16px 0 8px}
+}
+
+@media (max-width:768px){
+  .lp-split{grid-template-columns:minmax(0,1fr);gap:20px}
+  .lp-arrows{justify-content:center;margin:20px 0;padding:0}
+  .lp-arrows svg+svg{display:none}
+  .lp-caption{max-width:100%}
+}
+@media (max-width:359px){
+  .lp-facts ul{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lp-levels{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lp-levels button:nth-child(odd){border-left:0}
+  .lp-levels button:nth-child(n+3){border-top:1px solid var(--lp-line2)}
+}
+@media (max-width:479px){
+  .lp-bar em{display:none}
+  .lp-go .lp-btn,.lp-foot .lp-btn,.lp-field .lp-btn,.lp-support .lp-btn{width:100%}
+  .lp-sec{padding-block:32px}
+  .lp-never,.lp-examples button:nth-child(3){display:none}
+  .lp-cards li{grid-template-columns:32px minmax(0,1fr);column-gap:12px}
+  .lp-cards li>span{grid-row:auto;width:32px;height:32px}
+  .lp-cards svg{width:16px;height:16px}
+  .lp-cards h3{align-self:center;margin:0}
+  .lp-cards p{grid-column:1/-1;margin-top:8px}
+}
+@media (prefers-reduced-motion:reduce){
+  .lp-window{-webkit-mask-image:none;mask-image:none}
+  .lp-track{width:auto;justify-content:center;padding-inline:20px;animation:none}
+  .lp-track ul{flex-wrap:wrap;justify-content:center;gap:10px;max-width:980px}
+  .lp-track li{margin-right:0}
+  .lp-track ul[aria-hidden]{display:none}
+}
+`;

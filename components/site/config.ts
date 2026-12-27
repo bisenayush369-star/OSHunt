@@ -13,6 +13,12 @@ export const BMC_URL = process.env.NEXT_PUBLIC_BMC_URL?.trim() || "https://buyme
 /** The one public contact address, used by the contact page, the legal pages and /coffee. */
 export const CONTACT_EMAIL = "hello.oshunt@gmail.com"
 
+/**
+ * The public address, used by the sitemap, robots.txt and the share image. Set NEXT_PUBLIC_SITE_URL in the host's environment
+ * for a preview deploy or a new domain; without it this is the live site.
+ */
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL?.trim() || "https://oshunt.in").replace(/\/+$/, "")
+
 export type NavIcon = "search" | "compass" | "trending" | "target" | "lens" | "bookmark" | "gauge" | "book" | "coffee"
 
 export interface NavItem {
@@ -26,7 +32,7 @@ export interface NavItem {
 /** The four tools. They are the whole navbar. */
 export const NAV_LINKS: NavItem[] = [
   { href: "/discovery", label: "Discovery", desc: "Describe the project you want in plain words and get matching repos.", icon: "compass" },
-  { href: "/trending", label: "Trending", desc: "Repos gaining stars this week or this month, ranked.", icon: "trending" },
+  { href: "/trending", label: "Trending", desc: "Most starred repos, or the best new ones from the last 7, 30 or 90 days.", icon: "trending" },
   { href: "/hunt", label: "Hunt", desc: "Open issues for your stack, by difficulty, bounty and repo activity.", icon: "target" },
   { href: "/gitlense", label: "GitLense", desc: "Paste a repo or issue link and get a plain-English briefing.", icon: "lens" },
 ]

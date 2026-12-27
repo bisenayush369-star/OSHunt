@@ -14,7 +14,6 @@ import { Label } from "@/components/ui/label"
 import { AuthAlert } from "@/components/auth/auth-alert"
 import { AuthProviderButtons } from "@/components/auth/provider-buttons"
 import { cn } from "@/components/lib/utils"
-import { PASSWORD_MAX, PASSWORD_RULES as RULES, passwordProblem } from "@/components/lib/password-policy"
 import "@/components/site/site.css"
 import { BrandLockup } from "@/components/site/mark"
 
@@ -25,7 +24,7 @@ import { BrandLockup } from "@/components/site/mark"
 const PASSWORD_SIGNUP = true
 // Expected: POST { name, email, password } -> 2xx on success, 409 if the email already exists. Change to match your API.
 const REGISTER_ENDPOINT = "/api/register"
-// POST { firstName, lastName, newsletter, useCase }. The server takes the email from the signed-in session, never from this body.
+// Same contract as your old onboarding page: POST { firstName, lastName, email, newsletter, useCase }
 const ONBOARDING_ENDPOINT = "/api/onboarding"
 // How long a Google/GitHub button plays its animation after a click, before the new tab opens (2-3 seconds).
 const HOLD_MS = 2500
@@ -34,18 +33,13 @@ const USE_CASES = ["Personal projects", "School / education", "Business", "Agenc
 type UseCase = (typeof USE_CASES)[number]
 
 const ERROR_MESSAGES: Record<string, string> = {
-  Configuration: "Sign-up is unavailable right now. Please try again in a few minutes.",
+  Configuration: "That sign-up method isn't available right now. Try another one.",
   OAuthAccountNotLinked: "That email is linked to a different sign-in method. Use the one you signed up with.",
   AccessDenied: "Access was denied. Try again.",
   OAuthSignin: "We couldn't start sign-up. Try again.",
   OAuthCallback: "We couldn't complete sign-up. Try again.",
   Default: "Something went wrong creating your account. Try again.",
 }
-
-// A plain ERROR_MESSAGES[code] answers ?error=constructor or ?error=__proto__ with a built-in object, and rendering that
-// crashes the page. Only the keys above count.
-const messageFor = (code: string | null | undefined) =>
-  code && Object.prototype.hasOwnProperty.call(ERROR_MESSAGES, code) ? ERROR_MESSAGES[code] : ERROR_MESSAGES.Default
 
 const PROVIDERS = [
   { id: "github", label: "GitHub", icon: "/github.svg" },
@@ -55,7 +49,12 @@ const PROVIDERS = [
 type ProviderId = (typeof PROVIDERS)[number]["id"]
 type Busy = ProviderId | "credentials" | "onboarding" | null
 
-// The rules live in components/lib/password-policy.ts, so the server enforces the same ones this form shows.
+const RULES = [
+  { id: "len", label: "8+ characters", test: (p: string) => p.length >= 8 },
+  { id: "case", label: "Upper & lower case", test: (p: string) => /[a-z]/.test(p) && /[A-Z]/.test(p) },
+  { id: "num", label: "A number", test: (p: string) => /\d/.test(p) },
+  { id: "sym", label: "A symbol", test: (p: string) => /[^A-Za-z0-9]/.test(p) },
+]
 const STRENGTH = ["", "bg-red-400", "bg-amber-400", "bg-lime-300", "bg-[#a8ff3e]"]
 const STRENGTH_LABEL = ["", "Weak", "Fair", "Good", "Strong"]
 
@@ -99,10 +98,6 @@ function safeCallbackUrl(raw: string | null, depth = 0): string {
 // The login and sign-up pages link to each other, so the page the visitor was heading for travels with them.
 const withCallbackUrl = (path: string, destination: string) =>
   destination === "/" ? path : `${path}?callbackUrl=${encodeURIComponent(destination)}`
-
-// The account exists but the automatic sign-in did not go through: the login page says so (?created=1) and keeps the destination.
-const loginAfterSignup = (destination: string) =>
-  `/login?created=1${destination === "/" ? "" : `&callbackUrl=${encodeURIComponent(destination)}`}`
 
 // Where an OAuth sign-up comes back to (in the new tab): THIS page, on the use-case step, so it works whatever the route
 // is called (/signin, /signup, ...). It used to be a fixed "/signup?step=2", which is a 404 when the page lives elsewhere.
@@ -387,12 +382,12 @@ function StepOneForm({
           <m.form variants={rise} onSubmit={onSubmit} className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="name" className={labelClass}>Full name</Label>
-              <Input id="name" name="name" placeholder="Jane Doe" autoComplete="name" autoCapitalize="words" maxLength={80} required disabled={busy !== null} aria-describedby={error ? "auth-error" : undefined} className={inputClass} />
+              <Input id="name" name="name" placeholder="Jane Doe" autoComplete="name" autoCapitalize="words" required disabled={busy !== null} aria-describedby={error ? "auth-error" : undefined} className={inputClass} />
             </div>
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="email" className={labelClass}>Email address</Label>
-              <Input id="email" name="email" type="email" placeholder="you@example.com" autoComplete="email" autoCapitalize="none" spellCheck={false} maxLength={254} required disabled={busy !== null} aria-describedby={error ? "auth-error" : undefined} className={inputClass} />
+              <Input id="email" name="email" type="email" placeholder="you@example.com" autoComplete="email" autoCapitalize="none" spellCheck={false} required disabled={busy !== null} aria-describedby={error ? "auth-error" : undefined} className={inputClass} />
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -403,7 +398,6 @@ function StepOneForm({
                   name="password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="new-password"
-                  maxLength={PASSWORD_MAX}
                   aria-describedby={error ? "password-rules auth-error" : "password-rules"}
                   placeholder="Create a strong password"
                   required
@@ -527,7 +521,7 @@ function SignupForm() {
   const csrfRef = useRef<string | null>(null)
   const [opened, setOpened] = useState<ProviderId | null>(null)
   const holdTimer = useRef<number | null>(null)
-  const error = formError ?? (errorCode ? messageFor(errorCode) : null)
+  const error = formError ?? (errorCode ? (ERROR_MESSAGES[errorCode] ?? ERROR_MESSAGES.Default) : null)
 
   const results = RULES.map((r) => ({ ...r, ok: r.test(password) }))
   const score = results.filter((r) => r.ok).length
@@ -597,9 +591,8 @@ function SignupForm() {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (busy) return
-    const passwordIssue = passwordProblem(password)
-    if (passwordIssue) {
-      setFormError(passwordIssue)
+    if (score < RULES.length) {
+      setFormError("Use 8+ characters with upper and lower case, a number and a symbol.")
       document.getElementById("password")?.focus()
       return
     }
@@ -625,7 +618,7 @@ function SignupForm() {
       const login = await signIn("credentials", { email, password, redirect: false })
       if (login?.error) {
         navigating = true
-        router.replace(loginAfterSignup(callbackUrl))
+        router.replace("/login")
       } else {
         setAccount({ name, email })
       }
@@ -650,6 +643,7 @@ function SignupForm() {
         body: JSON.stringify({
           firstName,
           lastName: rest.join(" "),
+          email: account?.email || session?.user?.email || "",
           newsletter,
           useCase,
         }),
@@ -659,9 +653,7 @@ function SignupForm() {
         router.replace(callbackUrl)
         router.refresh()
       } else if (res.status === 401) {
-        // The session ended between the two steps. The built-in next-auth page is unstyled; use ours.
-        navigating = true
-        router.replace(withCallbackUrl("/login", callbackUrl))
+        signIn()
       } else {
         setFormError("Couldn't save your profile. Give it another try in a moment.")
       }

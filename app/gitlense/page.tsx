@@ -16,7 +16,6 @@ import {
   type RefObject,
 } from "react"
 import ReactMarkdown, { type Components } from "react-markdown"
-import useSWR from "swr"
 import { SiGithub } from "react-icons/si"
 import {
   ArrowLeft,
@@ -2054,7 +2053,7 @@ function PopularCard({ repo, desc, lang, tag, index, onPick }: PopularRepo & { i
               <span className="text-neutral-400">{owner}/</span>
               <span className="text-neutral-50">{name}</span>
             </span>
-            <span className="shrink-0 text-[11px] text-neutral-500">{tag}</span>
+            <span className="shrink-0 text-[11px] text-neutral-400">{tag}</span>
           </span>
           <span className="mt-0.5 block truncate text-[12.5px] text-neutral-400">
             {desc}
@@ -2637,8 +2636,9 @@ function IssueProgressStages({ stages }: { stages: IssueProgressStage[] }) {
 
 function IssueProgressItemRow({ kind, number, issue }: { kind: "issue" | "pull"; number: number; issue: IssueFacts | null | undefined }) {
   const isPull = kind === "pull"
+  const itemLabel = isPull ? "Pull request" : "Issue"
   return (
-    <LogRow icon={isPull ? GitPullRequest : CircleDot} label={isPull ? "Pull request" : "Issue"} status={issue ? TICK : SPINNER}>
+    <LogRow icon={isPull ? GitPullRequest : CircleDot} label={itemLabel} status={issue ? TICK : SPINNER}>
       {issue ? `#${issue.number} ${issue.title}` : `Reading #${number} and its comments`}
     </LogRow>
   )
@@ -2651,14 +2651,16 @@ function IssueProgressThreadRow({ issue, thread }: { issue: IssueFacts | null | 
 
 function IssueProgressFilesRow({ issue, facts, noun }: { issue: IssueFacts | null | undefined; facts: Facts | null; noun: string }) {
   if (!issue) return null
-  return <LogRow icon={FolderTree} label="Files" status={facts ? TICK : SPINNER}>{facts ? `${plural(facts.files, "file")} in the repository, matched against the ${noun}` : "Fetching the file tree"}</LogRow>
+  const description = facts ? `${plural(facts.files, "file")} in the repository, matched against the ${noun}` : "Fetching the file tree"
+  return <LogRow icon={FolderTree} label="Files" status={facts ? TICK : SPINNER}>{description}</LogRow>
 }
 
 function IssueProgressBriefRow({ facts, brief, level }: { facts: Facts | null; brief: PartState; level: Level }) {
   if (!facts) return null
-  const status = brief === "write" ? SPINNER : brief === "done" || brief === "fallback" ? TICK : undefined
-  const content = brief === "write" || brief === "wait" ? `Writing it for the ${level} level` : "Brief written"
-  return <LogRow icon={Sparkles} label="Brief" status={status}>{content}</LogRow>
+  const writing = brief === "write" || brief === "wait"
+  const complete = brief === "done" || brief === "fallback"
+  const status = brief === "write" ? SPINNER : complete ? TICK : undefined
+  return <LogRow icon={Sparkles} label="Brief" status={status}>{writing ? `Writing it for the ${level} level` : "Brief written"}</LogRow>
 }
 
 function IssueProgressLog({ kind, noun, number, issue, facts, brief, thread, level }: { kind: "issue" | "pull"; noun: string; number: number; issue: IssueFacts | null | undefined; facts: Facts | null; brief: PartState; thread: string; level: Level }) {
@@ -2848,15 +2850,25 @@ function CountStat({ icon, tone, label, n, hint }: { icon: LucideIcon; tone: Ton
   return <Stat icon={icon} tone={tone} label={label} value={compact(v)} hint={hint} />
 }
 
-function RepoHeaderIdentity({ a, level, headingRef }: {
-  a: Analysis
-  level: Level
-  headingRef: RefObject<HTMLHeadingElement | null>
-}) {
-  const lv = LEVELS.find((l) => l.id === a.level) ?? LEVELS[1]
-
+function LevelStaleNotice({ visible, subject, writtenFor, currentLevel, onRerun }: { visible: boolean; subject: "breakdown" | "brief"; writtenFor: Level; currentLevel: Level; onRerun: () => void }) {
+  if (!visible) return null
   return (
-    <>
+    <div className="flex flex-col gap-2.5 rounded-[6px] border border-white/[0.08] bg-white/[0.03] px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-[12.5px] leading-snug text-neutral-300">
+        This {subject} is written for {writtenFor}. Your level is now {currentLevel}.
+      </p>
+      <Button type="button" variant="outline" onClick={onRerun} className={cn(OUTLINE_BTN, "h-10 shrink-0 px-3 text-[12.5px] lg:h-9")}>
+        <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
+        Re-run as {currentLevel}
+      </Button>
+    </div>
+  )
+}
+
+function RepoHeaderTitle({ a, onAsk, headingRef }: { a: Analysis; onAsk: () => void; headingRef: RefObject<HTMLHeadingElement | null> }) {
+  const lv = LEVELS.find((item) => item.id === a.level) ?? LEVELS[1]
+  return (
+    <div className="flex items-start gap-3.5">
       <RepoAvatar key={a.owner} owner={a.owner} size={52} className="rounded-[6px]" />
       <div className="min-w-0 flex-1">
         <h2 ref={headingRef} tabIndex={-1} className="text-[20px] font-semibold leading-tight tracking-normal outline-none [overflow-wrap:anywhere] sm:text-[26px]">
@@ -2866,57 +2878,26 @@ function RepoHeaderIdentity({ a, level, headingRef }: {
         </h2>
         <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-neutral-400">
           <span>Written for</span>
-          <ToneChip tone={lv.tone} icon={lv.icon}>
-            {a.level}
-          </ToneChip>
+          <ToneChip tone={lv.tone} icon={lv.icon}>{a.level}</ToneChip>
         </p>
       </div>
-    </>
-  )
-}
-
-function RepoHeaderActions({ a, onAsk }: { a: Analysis; onAsk: () => void }) {
-  return (
-    <div className="flex shrink-0 items-center gap-2">
-      {/* The chat sits at the bottom of the page until xl, where it moves beside the result. */}
-      <button type="button" onClick={onAsk} aria-label="Ask about this repo" className={cn(ACTION_BTN, "w-10 px-0 sm:w-auto sm:px-3 xl:hidden")}>
-        <MessageSquare aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-        <span className="hidden sm:inline">Ask</span>
-      </button>
-      <a href={a.url} target="_blank" rel="noopener noreferrer" aria-label="Open on GitHub (opens in a new tab)" className={cn(ACTION_BTN, "w-10 px-0 sm:w-auto sm:px-3")}>
-        <ExternalLink aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-        <span className="hidden sm:inline">GitHub</span>
-      </a>
+      <div className="flex shrink-0 items-center gap-2">
+        <button type="button" onClick={onAsk} aria-label="Ask about this repo" className={cn(ACTION_BTN, "w-10 px-0 sm:w-auto sm:px-3 xl:hidden")}>
+          <MessageSquare aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+          <span className="hidden sm:inline">Ask</span>
+        </button>
+        <a href={a.url} target="_blank" rel="noopener noreferrer" aria-label="Open on GitHub (opens in a new tab)" className={cn(ACTION_BTN, "w-10 px-0 sm:w-auto sm:px-3")}>
+          <ExternalLink aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+          <span className="hidden sm:inline">GitHub</span>
+        </a>
+      </div>
     </div>
   )
 }
 
-function RepoStaleNotice({ stale, a, level, onRerun }: {
-  stale: boolean
-  a: Analysis
-  level: Level
-  onRerun: () => void
-}) {
-  if (!stale) return null
-
-  return (
-    <div className="flex flex-col gap-2.5 rounded-[6px] border border-white/[0.08] bg-white/[0.03] px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-[12.5px] leading-snug text-neutral-300">
-        This breakdown is written for {a.level}. Your level is now {level}.
-      </p>
-      <Button type="button" variant="outline" onClick={onRerun} className={cn(OUTLINE_BTN, "h-10 shrink-0 px-3 text-[12.5px] lg:h-9")}>
-        <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-        Re-run as {level}
-      </Button>
-    </div>
-  )
-}
-
-function RepoHeaderStats({ meta }: { meta: RepoMeta }) {
-  const pushed = timeAgo(meta.lastPushed)
+function RepoHeaderStats({ meta, pushed }: { meta: RepoMeta; pushed: string | null }) {
   const hasStats = typeof meta.stars === "number" || typeof meta.forks === "number" || typeof meta.openIssues === "number" || Boolean(pushed)
   if (!hasStats) return null
-
   return (
     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       {typeof meta.stars === "number" && <CountStat icon={Star} tone="amber" label="Stars" n={meta.stars} hint={`${grouped(meta.stars)} stars`} />}
@@ -2927,11 +2908,10 @@ function RepoHeaderStats({ meta }: { meta: RepoMeta }) {
   )
 }
 
-function RepoDetailChips({ meta }: { meta: RepoMeta }) {
+function RepoHeaderChips({ meta }: { meta: RepoMeta }) {
   const topics = meta.topics ?? []
   const hasChips = Boolean(meta.primaryLanguage || meta.framework || meta.repositoryType || meta.license || topics.length)
   if (!hasChips) return null
-
   return (
     <ul aria-label="Repository details" className="flex flex-wrap gap-1.5">
       {meta.primaryLanguage && (
@@ -2942,66 +2922,24 @@ function RepoDetailChips({ meta }: { meta: RepoMeta }) {
           </span>
         </li>
       )}
-      {meta.framework && (
-        <li>
-          <ToneChip tone="violet" icon={Layers}>
-            {meta.framework}
-          </ToneChip>
-        </li>
-      )}
-      {meta.repositoryType && (
-        <li>
-          <ToneChip tone="sky" icon={Boxes}>
-            {meta.repositoryType === "monorepo" ? "Monorepo" : "Single package"}
-          </ToneChip>
-        </li>
-      )}
-      {meta.license && (
-        <li>
-          <ToneChip tone="amber" icon={Scale}>
-            {meta.license}
-          </ToneChip>
-        </li>
-      )}
-      {topics.slice(0, 6).map((t) => (
-        <li key={t}>
-          <span className={cn(CHIP, "border-white/10 text-neutral-300")}>{t}</span>
-        </li>
-      ))}
-      {topics.length > 6 && (
-        <li>
-          <span className={cn(CHIP, "border-white/10 text-neutral-300")}>+{topics.length - 6}</span>
-        </li>
-      )}
+      {meta.framework && <li><ToneChip tone="violet" icon={Layers}>{meta.framework}</ToneChip></li>}
+      {meta.repositoryType && <li><ToneChip tone="sky" icon={Boxes}>{meta.repositoryType === "monorepo" ? "Monorepo" : "Single package"}</ToneChip></li>}
+      {meta.license && <li><ToneChip tone="amber" icon={Scale}>{meta.license}</ToneChip></li>}
+      {topics.slice(0, 6).map((topic) => <li key={topic}><span className={cn(CHIP, "border-white/10 text-neutral-300")}>{topic}</span></li>)}
+      {topics.length > 6 && <li><span className={cn(CHIP, "border-white/10 text-neutral-300")}>+{topics.length - 6}</span></li>}
     </ul>
   )
 }
 
-function RepoHeader({
-  a,
-  level,
-  onRerun,
-  onAsk,
-  headingRef,
-}: {
-  a: Analysis
-  level: Level
-  onRerun: () => void
-  onAsk: () => void
-  headingRef: RefObject<HTMLHeadingElement | null>
-}) {
-  const stale = a.level !== level
-
+function RepoHeader({ a, level, onRerun, onAsk, headingRef }: { a: Analysis; level: Level; onRerun: () => void; onAsk: () => void; headingRef: RefObject<HTMLHeadingElement | null> }) {
+  const pushed = timeAgo(a.meta.lastPushed)
   return (
     <header className="gl-rise relative overflow-hidden rounded-[6px] border border-white/[0.08] bg-[#161b22] p-4 sm:p-6">
       <div className="relative space-y-5">
-        <div className="flex items-start gap-3.5">
-          <RepoHeaderIdentity a={a} level={level} headingRef={headingRef} />
-          <RepoHeaderActions a={a} onAsk={onAsk} />
-        </div>
-        <RepoStaleNotice stale={stale} a={a} level={level} onRerun={onRerun} />
-        <RepoHeaderStats meta={a.meta} />
-        <RepoDetailChips meta={a.meta} />
+        <RepoHeaderTitle a={a} onAsk={onAsk} headingRef={headingRef} />
+        <LevelStaleNotice visible={a.level !== level} subject="breakdown" writtenFor={a.level} currentLevel={level} onRerun={onRerun} />
+        <RepoHeaderStats meta={a.meta} pushed={pushed} />
+        <RepoHeaderChips meta={a.meta} />
       </div>
     </header>
   )
@@ -3515,51 +3453,31 @@ function DifficultyChip({ value }: { value: Difficulty }) {
   )
 }
 
-function buildIssueHeaderData(a: Analysis, issue: IssueState, level: Level, showStale: boolean) {
-  const facts = issue.facts
+function getIssueHeaderBits(facts: IssueFacts): { icon: LucideIcon; text: string }[] {
   const opened = timeAgo(facts.createdAt)
-  const bits: { icon: LucideIcon; text: string }[] = [
-    ...(facts.author || opened ? [{ icon: Clock, text: `Opened${opened ? ` ${opened}` : ""}${facts.author ? ` by ${facts.author}` : ""}` }] : []),
-    { icon: MessageSquare, text: facts.comments > 0 ? plural(facts.comments, "comment") : "No comments yet" },
-    ...(facts.assignees.length || (facts.kind === "issue" && facts.state === "open") ? [{ icon: User, text: facts.assignees.length ? `Assigned to ${facts.assignees.join(", ")}` : "Nobody assigned" }] : []),
-    ...(facts.locked ? [{ icon: TriangleAlert, text: "Conversation locked" }] : []),
-  ]
-
-  return {
-    facts,
-    state: stateOf(facts),
-    kind: issue.brief ? BRIEF_KIND[issue.brief.kind] : null,
-    levelInfo: LEVELS.find((item) => item.id === a.level) ?? LEVELS[1],
-    stale: showStale && a.level !== level,
-    noun: facts.kind === "pull" ? "pull request" : "issue",
-    bits,
+  const bits: { icon: LucideIcon; text: string }[] = []
+  if (facts.author || opened) bits.push({ icon: Clock, text: `Opened${opened ? ` ${opened}` : ""}${facts.author ? ` by ${facts.author}` : ""}` })
+  bits.push({ icon: MessageSquare, text: facts.comments > 0 ? plural(facts.comments, "comment") : "No comments yet" })
+  if (facts.assignees.length || (facts.kind === "issue" && facts.state === "open")) {
+    bits.push({ icon: User, text: facts.assignees.length ? `Assigned to ${facts.assignees.join(", ")}` : "Nobody assigned" })
   }
+  if (facts.locked) bits.push({ icon: TriangleAlert, text: "Conversation locked" })
+  return bits
 }
 
-function IssueHeaderIdentity({ a, issue, headingRef, noun, onAsk }: {
-  a: Analysis
-  issue: IssueState
-  headingRef: RefObject<HTMLHeadingElement | null>
-  noun: string
-  onAsk: () => void
-}) {
+function IssueHeaderTop({ a, issue, noun, onAsk, headingRef }: { a: Analysis; issue: IssueState; noun: string; onAsk: () => void; headingRef: RefObject<HTMLHeadingElement | null> }) {
+  const facts = issue.facts
   return (
     <div className="flex items-start gap-3.5">
       <div className="min-w-0 flex-1">
         <p className="flex min-w-0 items-center gap-2 text-[12.5px]">
           <RepoAvatar key={a.owner} owner={a.owner} size={22} className="rounded-[4px]" />
-          <span className="min-w-0 truncate font-mono text-neutral-200">
-            <span className="text-neutral-400">{a.owner}/</span>
-            {a.repo}
-          </span>
-          <span className="shrink-0 font-mono text-neutral-300">#{issue.facts.number}</span>
+          <span className="min-w-0 truncate font-mono text-neutral-200"><span className="text-neutral-400">{a.owner}/</span>{a.repo}</span>
+          <span className="shrink-0 font-mono text-neutral-300">#{facts.number}</span>
         </p>
-        <h2 ref={headingRef} tabIndex={-1} className="mt-2.5 text-[20px] font-semibold leading-tight tracking-normal text-white outline-none [overflow-wrap:anywhere] sm:text-[26px]">
-          {issue.facts.title}
-        </h2>
+        <h2 ref={headingRef} tabIndex={-1} className="mt-2.5 text-[20px] font-semibold leading-tight tracking-normal text-white outline-none [overflow-wrap:anywhere] sm:text-[26px]">{facts.title}</h2>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        {/* The chat sits at the bottom of the page until xl, where it moves beside the result. */}
         <button type="button" onClick={onAsk} aria-label={`Ask about this ${noun}`} className={cn(ACTION_BTN, "w-10 px-0 sm:w-auto sm:px-3 xl:hidden")}>
           <MessageSquare aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
           <span className="hidden sm:inline">Ask</span>
@@ -3573,25 +3491,19 @@ function IssueHeaderIdentity({ a, issue, headingRef, noun, onAsk }: {
   )
 }
 
-function IssueHeaderBadges({ state, kind, difficulty }: {
-  state: ReturnType<typeof stateOf>
-  kind: (typeof BRIEF_KIND)[IssueBrief["kind"]] | null
-  difficulty: Difficulty | null
-}) {
+function IssueHeaderBadges({ issue, status }: { issue: IssueState; status: ReturnType<typeof stateOf> }) {
+  const kind = issue.brief ? BRIEF_KIND[issue.brief.kind] : null
   return (
-    <ul aria-label="Issue status" className="flex flex-wrap items-center gap-1.5">
-      <li><ToneChip tone={state.tone} icon={state.icon}>{state.label}</ToneChip></li>
-      {kind ? <li><ToneChip tone={kind.tone} icon={kind.icon}>{kind.label}</ToneChip></li> : null}
-      {difficulty ? <li><DifficultyChip value={difficulty} /></li> : null}
+    <ul aria-label={`About this ${issue.facts.kind === "pull" ? "pull request" : "issue"}`} className="flex flex-wrap items-center gap-1.5">
+      <li><ToneChip tone={status.tone} icon={status.icon}>{status.label}</ToneChip></li>
+      {kind && <li><ToneChip tone={kind.tone} icon={kind.icon}>{kind.label}</ToneChip></li>}
+      {issue.brief?.difficulty && <li><DifficultyChip value={issue.brief.difficulty} /></li>}
     </ul>
   )
 }
 
-function IssueHeaderMetadata({ bits, level, levelInfo }: {
-  bits: { icon: LucideIcon; text: string }[]
-  level: Level
-  levelInfo: (typeof LEVELS)[number]
-}) {
+function IssueHeaderFacts({ bits, writtenLevel }: { bits: { icon: LucideIcon; text: string }[]; writtenLevel: Level }) {
+  const lv = LEVELS.find((item) => item.id === writtenLevel) ?? LEVELS[1]
   return (
     <ul className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12.5px] text-neutral-300">
       {bits.map((bit) => (
@@ -3600,10 +3512,7 @@ function IssueHeaderMetadata({ bits, level, levelInfo }: {
           <span className="min-w-0 [overflow-wrap:anywhere]">{bit.text}</span>
         </li>
       ))}
-      <li className="flex items-center gap-1.5 text-neutral-400">
-        Written for
-        <ToneChip tone={levelInfo.tone} icon={levelInfo.icon}>{level}</ToneChip>
-      </li>
+      <li className="flex items-center gap-1.5 text-neutral-400">Written for <ToneChip tone={lv.tone} icon={lv.icon}>{writtenLevel}</ToneChip></li>
     </ul>
   )
 }
@@ -3635,47 +3544,20 @@ function IssueHeaderChanges({ changes }: { changes: IssueFacts["changes"] }) {
   )
 }
 
-function IssueHeaderStaleNotice({ visible, writtenLevel, currentLevel, onRerun }: {
-  visible: boolean
-  writtenLevel: Level
-  currentLevel: Level
-  onRerun: () => void
-}) {
-  if (!visible) return null
-  return (
-    <div className="flex flex-col gap-2.5 rounded-[6px] border border-white/[0.08] bg-white/[0.03] px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-[12.5px] leading-snug text-neutral-300">
-        This brief is written for {writtenLevel}. Your level is now {currentLevel}.
-      </p>
-      <Button type="button" variant="outline" onClick={onRerun} className={cn(OUTLINE_BTN, "h-10 shrink-0 px-3 text-[12.5px] lg:h-9")}>
-        <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-        Re-run as {currentLevel}
-      </Button>
-    </div>
-  )
-}
-
-function IssueHeader({ a, issue, level, onRerun, onAsk, headingRef, showStale }: {
-  a: Analysis
-  issue: IssueState
-  level: Level
-  onRerun: () => void
-  onAsk: () => void
-  headingRef: RefObject<HTMLHeadingElement | null>
-  /** The level notice belongs to the brief only while the brief is the whole result. */
-  showStale: boolean
-}) {
-  const header = buildIssueHeaderData(a, issue, level, showStale)
-
+function IssueHeader({ a, issue, level, onRerun, onAsk, headingRef, showStale }: { a: Analysis; issue: IssueState; level: Level; onRerun: () => void; onAsk: () => void; headingRef: RefObject<HTMLHeadingElement | null>; showStale: boolean }) {
+  const facts = issue.facts
+  const noun = facts.kind === "pull" ? "pull request" : "issue"
+  const status = stateOf(facts)
+  const bits = getIssueHeaderBits(facts)
   return (
     <header id="gl-issue" className="gl-rise relative scroll-mt-20 overflow-hidden rounded-[6px] border border-white/[0.08] bg-[#161b22] p-4 sm:p-6">
       <div className="relative space-y-4">
-        <IssueHeaderIdentity a={a} issue={issue} headingRef={headingRef} noun={header.noun} onAsk={onAsk} />
-        <IssueHeaderBadges state={header.state} kind={header.kind} difficulty={issue.brief?.difficulty ?? null} />
-        <IssueHeaderMetadata bits={header.bits} level={a.level} levelInfo={header.levelInfo} />
-        <IssueHeaderLabels labels={header.facts.labels} />
-        <IssueHeaderChanges changes={header.facts.changes} />
-        <IssueHeaderStaleNotice visible={header.stale} writtenLevel={a.level} currentLevel={level} onRerun={onRerun} />
+        <IssueHeaderTop a={a} issue={issue} noun={noun} onAsk={onAsk} headingRef={headingRef} />
+        <IssueHeaderBadges issue={issue} status={status} />
+        <IssueHeaderFacts bits={bits} writtenLevel={a.level} />
+        <IssueHeaderLabels labels={facts.labels} />
+        <IssueHeaderChanges changes={facts.changes} />
+        <LevelStaleNotice visible={showStale && a.level !== level} subject="brief" writtenFor={a.level} currentLevel={level} onRerun={onRerun} />
       </div>
     </header>
   )
@@ -3697,26 +3579,14 @@ const PR_STATE: Record<"open" | "merged" | "closed", { label: string; tone: Tone
   closed: { label: "Closed", tone: "rose", icon: GitPullRequest },
 }
 
-type IssueBriefFile = IssueBrief["where"][number]
-type MentionedPullRequest = IssueFacts["prs"][number]
-
-/** The issue/PR summary and the two optional facts that explain its context. */
-function IssueBriefSummary({ brief, pull }: { brief: IssueBrief; pull: boolean }) {
+function IssueBriefSummaryPanel({ brief, isPull }: { brief: IssueBrief; isPull: boolean }) {
   return (
     <Panel title="In short" icon={BookOpen} tone="sky">
       <p className={BODY_TEXT}>{withInlineCode(brief.summary)}</p>
       {(brief.problem || brief.expected) && (
         <dl className="mt-4 grid gap-2.5 sm:grid-cols-2">
-          {brief.problem && (
-            <BriefFact tone="rose" label={pull ? "Why" : "Today"}>
-              {withInlineCode(brief.problem)}
-            </BriefFact>
-          )}
-          {brief.expected && (
-            <BriefFact tone="lime" label={pull ? "After the merge" : "Expected"}>
-              {withInlineCode(brief.expected)}
-            </BriefFact>
-          )}
+          {brief.problem && <BriefFact tone="rose" label={isPull ? "Why" : "Today"}>{withInlineCode(brief.problem)}</BriefFact>}
+          {brief.expected && <BriefFact tone="lime" label={isPull ? "After the merge" : "Expected"}>{withInlineCode(brief.expected)}</BriefFact>}
         </dl>
       )}
       {brief.difficulty && (
@@ -3729,89 +3599,61 @@ function IssueBriefSummary({ brief, pull }: { brief: IssueBrief; pull: boolean }
   )
 }
 
-/** Files worth opening first, with the same color order and click behavior as before. */
-function IssueBriefFiles({ files, pull, onFile }: { files: IssueBriefFile[]; pull: boolean; onFile: (path: string, why?: string) => void }) {
-  if (files.length === 0) return null
-
+function IssueBriefFilesPanel({ brief, isPull, onFile }: { brief: IssueBrief; isPull: boolean; onFile: (path: string, why?: string) => void }) {
+  if (brief.where.length === 0) return null
   return (
-    <Panel title={pull ? "Changed files" : "Where to look"} icon={FileSearch} tone="violet" delay={60}>
+    <Panel title={isPull ? "Changed files" : "Where to look"} icon={FileSearch} tone="violet" delay={60}>
       <ul className="space-y-2">
-        {files.map((file, index) => (
-          <li key={file.path}>
-            <FileRow path={file.path} why={file.why} tone={TONE_CYCLE[index % TONE_CYCLE.length]} onOpen={() => onFile(file.path, file.why)} />
-          </li>
+        {brief.where.map((where, index) => (
+          <li key={where.path}><FileRow path={where.path} why={where.why} tone={TONE_CYCLE[index % TONE_CYCLE.length]} onOpen={() => onFile(where.path, where.why)} /></li>
         ))}
       </ul>
     </Panel>
   )
 }
 
-/** The suggested next steps differ only in their heading for issues versus pull requests. */
-function IssueBriefPlan({ plan, pull }: { plan: string[]; pull: boolean }) {
-  if (plan.length === 0) return null
-
+function IssueBriefPlanPanel({ brief, isPull }: { brief: IssueBrief; isPull: boolean }) {
+  if (brief.plan.length === 0) return null
   return (
-    <Panel title={pull ? "How to review it" : "How to approach it"} icon={Route} tone="lime" delay={120}>
-      <NumberedTips tips={plan} tone="lime" />
+    <Panel title={isPull ? "How to review it" : "How to approach it"} icon={Route} tone="lime" delay={120}>
+      <NumberedTips tips={brief.plan} tone="lime" />
     </Panel>
   )
 }
 
-/** Optional cautions and completion guidance, shown only when the brief contains at least one. */
 function IssueBriefCallouts({ brief }: { brief: IssueBrief }) {
-  if (!brief.watchOut && !brief.doneWhen && !brief.askFirst) return null
-
+  const callouts: { tone: Tone; icon: LucideIcon; label: string; content: string }[] = [
+    brief.watchOut ? { tone: "amber", icon: TriangleAlert, label: "Watch out", content: brief.watchOut } : null,
+    brief.doneWhen ? { tone: "lime", icon: CheckCheck, label: "Done when", content: brief.doneWhen } : null,
+    brief.askFirst ? { tone: "sky", icon: MessageSquare, label: "Ask first", content: brief.askFirst } : null,
+  ].filter((item): item is { tone: Tone; icon: LucideIcon; label: string; content: string } => item !== null)
+  if (callouts.length === 0) return null
   return (
     <div className="space-y-2.5">
-      {brief.watchOut && (
-        <Callout tone="amber" icon={TriangleAlert} label="Watch out">
-          {withInlineCode(brief.watchOut)}
-        </Callout>
-      )}
-      {brief.doneWhen && (
-        <Callout tone="lime" icon={CheckCheck} label="Done when">
-          {withInlineCode(brief.doneWhen)}
-        </Callout>
-      )}
-      {brief.askFirst && (
-        <Callout tone="sky" icon={MessageSquare} label="Ask first">
-          {withInlineCode(brief.askFirst)}
-        </Callout>
-      )}
+      {callouts.map((item) => <Callout key={item.label} tone={item.tone} icon={item.icon} label={item.label}>{withInlineCode(item.content)}</Callout>)}
     </div>
   )
 }
 
-/** GitHub pull requests that mention this issue or pull request. */
-function MentionedPullRequests({ repositoryUrl, pullRequests }: { repositoryUrl: string; pullRequests: MentionedPullRequest[] }) {
-  if (pullRequests.length === 0) return null
+function PullRequestMention({ repoUrl, pull }: { repoUrl: string; pull: IssueFacts["prs"][number] }) {
+  const status = PR_STATE[pull.state]
+  return (
+    <li>
+      <a href={`${repoUrl}/pull/${pull.number}`} target="_blank" rel="noopener noreferrer" className="group flex min-w-0 items-center gap-3 rounded-[6px] border border-white/[0.08] bg-white/[0.02] p-3 outline-none transition-colors hover:border-white/20 hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-white/50">
+        <ToneChip tone={status.tone} icon={status.icon}>{status.label}</ToneChip>
+        <span className="min-w-0 flex-1 truncate text-[13px] text-neutral-100"><span className="font-mono text-neutral-400">#{pull.number}</span> {pull.title}</span>
+        <ArrowUpRight aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-500 transition-colors group-hover:text-neutral-100" />
+        <span className="sr-only"> (opens in a new tab)</span>
+      </a>
+    </li>
+  )
+}
 
+function IssueBriefPullRequestsPanel({ repoUrl, facts }: { repoUrl: string; facts: IssueFacts }) {
+  if (facts.prs.length === 0) return null
   return (
     <Panel title="Pull requests that mention it" icon={GitPullRequest} tone="violet" delay={180}>
-      <ul className="space-y-2">
-        {pullRequests.map((pullRequest) => {
-          const state = PR_STATE[pullRequest.state]
-          return (
-            <li key={pullRequest.number}>
-              <a
-                href={`${repositoryUrl}/pull/${pullRequest.number}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group flex min-w-0 items-center gap-3 rounded-[6px] border border-white/[0.08] bg-white/[0.02] p-3 outline-none transition-colors hover:border-white/20 hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-white/50"
-              >
-                <ToneChip tone={state.tone} icon={state.icon}>
-                  {state.label}
-                </ToneChip>
-                <span className="min-w-0 flex-1 truncate text-[13px] text-neutral-100">
-                  <span className="font-mono text-neutral-400">#{pullRequest.number}</span> {pullRequest.title}
-                </span>
-                <ArrowUpRight aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-500 transition-colors group-hover:text-neutral-100" />
-                <span className="sr-only"> (opens in a new tab)</span>
-              </a>
-            </li>
-          )
-        })}
-      </ul>
+      <ul className="space-y-2">{facts.prs.map((pull) => <PullRequestMention key={pull.number} repoUrl={repoUrl} pull={pull} />)}</ul>
     </Panel>
   )
 }
@@ -3819,15 +3661,14 @@ function MentionedPullRequests({ repositoryUrl, pullRequests }: { repositoryUrl:
 function IssueBriefView({ a, issue, onFile }: { a: Analysis; issue: IssueState; onFile: (path: string, why?: string) => void }) {
   const brief = issue.brief
   if (!brief) return <RawAnswer text={issue.raw} />
-
-  const pull = issue.facts.kind === "pull"
+  const isPull = issue.facts.kind === "pull"
   return (
     <>
-      <IssueBriefSummary brief={brief} pull={pull} />
-      <IssueBriefFiles files={brief.where} pull={pull} onFile={onFile} />
-      <IssueBriefPlan plan={brief.plan} pull={pull} />
+      <IssueBriefSummaryPanel brief={brief} isPull={isPull} />
+      <IssueBriefFilesPanel brief={brief} isPull={isPull} onFile={onFile} />
+      <IssueBriefPlanPanel brief={brief} isPull={isPull} />
       <IssueBriefCallouts brief={brief} />
-      <MentionedPullRequests repositoryUrl={a.url} pullRequests={issue.facts.prs} />
+      <IssueBriefPullRequestsPanel repoUrl={a.url} facts={issue.facts} />
     </>
   )
 }
@@ -3917,24 +3758,6 @@ function issueSuggestions(f: IssueFacts, firstFile?: string): { icon: LucideIcon
 // ── Detail sheet: one tap on an area, a technology or a file ─────────────────
 
 const diveCache = new Map<string, FileDive>()
-
-type DiveQueryKey = readonly [cacheKey: string, repoUrl: string, level: Level, path: string, context: string]
-
-async function fetchFileDive([cacheKey, repoUrl, level, path, context]: DiveQueryKey): Promise<FileDive> {
-  const res = await fetch("/api/gitlense/dive", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ repoUrl, path, expertiseLevel: level, context }),
-  })
-  if (!res.ok) throw await readError(res)
-
-  const parsed = parseDive(await res.json())
-  if (!parsed) throw new Error("Couldn't read the explanation. Try again.")
-
-  diveCache.set(cacheKey, parsed)
-  window.dispatchEvent(new CustomEvent("usage:updated"))
-  return parsed
-}
 
 function NumberedTips({ tips, tone }: { tips: string[]; tone: Tone }) {
   return (
@@ -4035,101 +3858,74 @@ function TechDetail({ tech, onFile, onAsk }: { tech: TechItem; onFile: (path: st
   )
 }
 
-function FileDetail({ a, level, path, why, onAsk }: { a: Analysis; level: Level; path: string; why: string; onAsk: (q: string) => void }) {
-  const key = `${a.url}|${level}|${path}`
-  const cached = diveCache.get(key) ?? null
-  const context = [a.issue ? `Issue #${a.issue.facts.number}: ${a.issue.facts.title}.` : "", a.result?.purpose, a.result?.architecture, why].filter(Boolean).join(" ").slice(0, 2400)
-  const requestKey: DiveQueryKey | null = cached ? null : [key, a.url, level, path, context]
-  const { data, error: requestError, mutate } = useSWR<FileDive>(requestKey, fetchFileDive, {
-    revalidateOnFocus: false,
-    revalidateOnReconnect: false,
-    shouldRetryOnError: false,
-  })
-  const dive = cached ?? data ?? null
-  const error = cached ? "" : requestError ? describeError(requestError, "Couldn't explain this file. Try again.") : ""
+function FileDetailError({ error, onRetry }: { error: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="rounded-[6px] border border-rose-500/25 bg-rose-500/[0.06] p-4">
+      <p className="flex items-start gap-2.5 text-[13.5px] leading-relaxed text-rose-100">
+        <AlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+        {error}
+      </p>
+      <button type="button" onClick={onRetry} className={cn(ACTION_BTN, "mt-3 px-3")}>
+        <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
+        Try again
+      </button>
+    </div>
+  )
+}
 
-  if (error) {
-    return (
-      <div role="alert" className="rounded-[6px] border border-rose-500/25 bg-rose-500/[0.06] p-4">
-        <p className="flex items-start gap-2.5 text-[13.5px] leading-relaxed text-rose-100">
-          <AlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-          {error}
-        </p>
-        <button
-          type="button"
-          onClick={() => {
-            void mutate()
-          }}
-          className={cn(ACTION_BTN, "mt-3 px-3")}
-        >
-          <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-          Try again
-        </button>
+function FileDetailLoading({ path }: { path: string }) {
+  return (
+    <div className="space-y-5">
+      <p role="status" className="flex items-center gap-2.5 text-[13px] text-neutral-300">
+        <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/15 border-t-white motion-reduce:[animation-duration:3s]" />
+        Reading <span className="min-w-0 truncate font-mono text-[12px] text-neutral-100">{path}</span>
+      </p>
+      <div aria-hidden="true" className="space-y-2.5">
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-[94%]" />
+        <Skeleton className="h-4 w-[70%]" />
+        <Skeleton className="mt-5 h-16 w-full rounded-[6px]" />
+        <Skeleton className="h-16 w-full rounded-[6px]" />
       </div>
-    )
-  }
+    </div>
+  )
+}
 
-  if (!dive) {
-    return (
-      <div className="space-y-5">
-        <p role="status" className="flex items-center gap-2.5 text-[13px] text-neutral-300">
-          <span aria-hidden="true" className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/15 border-t-white motion-reduce:[animation-duration:3s]" />
-          Reading <span className="min-w-0 truncate font-mono text-[12px] text-neutral-100">{path}</span>
-        </p>
-        <div aria-hidden="true" className="space-y-2.5">
-          <Skeleton className="h-4 w-full" />
-          <Skeleton className="h-4 w-[94%]" />
-          <Skeleton className="h-4 w-[70%]" />
-          <Skeleton className="mt-5 h-16 w-full rounded-[6px]" />
-          <Skeleton className="h-16 w-full rounded-[6px]" />
-        </div>
-      </div>
-    )
-  }
+function FileDiveParts({ parts }: { parts: FileDive["parts"] }) {
+  if (parts.length === 0) return null
+  return (
+    <section>
+      <Caption as="h3">What is inside</Caption>
+      <ul className="mt-2.5 divide-y divide-white/[0.06] rounded-[6px] border border-white/[0.08] bg-white/[0.02]">
+        {parts.map((part) => (
+          <li key={part.name} className="px-3 py-2.5">
+            <code className="font-mono text-[12px] font-semibold text-violet-200 [overflow-wrap:anywhere]">{part.name}</code>
+            {part.what && <p className="mt-0.5 text-[12.5px] leading-relaxed text-neutral-300">{withInlineCode(part.what)}</p>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
 
+function FileDiveContent({ a, path, dive, onAsk }: { a: Analysis; path: string; dive: FileDive; onAsk: (q: string) => void }) {
   return (
     <div className="space-y-6">
       <div>
         <p className="text-[14px] leading-relaxed text-neutral-100">{withInlineCode(dive.summary)}</p>
         <div className="mt-3 flex flex-wrap gap-1.5">
-          {dive.lines > 0 && (
-            <ToneChip tone="sky" icon={FileCode2}>
-              {grouped(dive.lines)} lines
-            </ToneChip>
-          )}
-          {dive.truncated && (
-            <ToneChip tone="amber" icon={TriangleAlert}>
-              Only the start was read
-            </ToneChip>
-          )}
+          {dive.lines > 0 && <ToneChip tone="sky" icon={FileCode2}>{grouped(dive.lines)} lines</ToneChip>}
+          {dive.truncated && <ToneChip tone="amber" icon={TriangleAlert}>Only the start was read</ToneChip>}
         </div>
       </div>
-      {dive.parts.length > 0 && (
-        <section>
-          <Caption as="h3">What is inside</Caption>
-          <ul className="mt-2.5 divide-y divide-white/[0.06] rounded-[6px] border border-white/[0.08] bg-white/[0.02]">
-            {dive.parts.map((p) => (
-              <li key={p.name} className="px-3 py-2.5">
-                <code className="font-mono text-[12px] font-semibold text-violet-200 [overflow-wrap:anywhere]">{p.name}</code>
-                {p.what && <p className="mt-0.5 text-[12.5px] leading-relaxed text-neutral-300">{withInlineCode(p.what)}</p>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <FileDiveParts parts={dive.parts} />
       {dive.change.length > 0 && (
         <section>
           <Caption as="h3">Changing it safely</Caption>
-          <div className="mt-2.5">
-            <NumberedTips tips={dive.change} tone="sky" />
-          </div>
+          <div className="mt-2.5"><NumberedTips tips={dive.change} tone="sky" /></div>
         </section>
       )}
-      {dive.watchOut && (
-        <Callout tone="amber" icon={TriangleAlert} label="Watch out">
-          {withInlineCode(dive.watchOut)}
-        </Callout>
-      )}
+      {dive.watchOut && <Callout tone="amber" icon={TriangleAlert} label="Watch out">{withInlineCode(dive.watchOut)}</Callout>}
       {dive.tryIt && (
         <section>
           <Caption as="h3">Try it</Caption>
@@ -4151,82 +3947,150 @@ function FileDetail({ a, level, path, why, onAsk }: { a: Analysis; level: Level;
   )
 }
 
+function FileDetailBody({ a, path, dive, error, onRetry, onAsk }: { a: Analysis; path: string; dive: FileDive | null; error: string; onRetry: () => void; onAsk: (q: string) => void }) {
+  if (error) return <FileDetailError error={error} onRetry={onRetry} />
+  if (!dive) return <FileDetailLoading path={path} />
+  return <FileDiveContent a={a} path={path} dive={dive} onAsk={onAsk} />
+}
+
+function FileDetail({ a, level, path, why, onAsk }: { a: Analysis; level: Level; path: string; why: string; onAsk: (q: string) => void }) {
+  const key = `${a.url}|${level}|${path}`
+  const [state, setState] = useState<{ key: string; dive: FileDive | null; error: string } | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const cached = diveCache.get(key) ?? null
+  const current = state && state.key === key ? state : null
+  const dive = cached ?? current?.dive ?? null
+  const error = cached ? "" : (current?.error ?? "")
+
+  useEffect(() => {
+    if (diveCache.has(key)) return
+    const controller = new AbortController()
+    void fetch("/api/gitlense/dive", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        repoUrl: a.url,
+        path,
+        expertiseLevel: level,
+        context: [a.issue ? `Issue #${a.issue.facts.number}: ${a.issue.facts.title}.` : "", a.result?.purpose, a.result?.architecture, why].filter(Boolean).join(" ").slice(0, 2400),
+      }),
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) throw await readError(res)
+        return parseDive(await res.json())
+      })
+      .then((parsed) => {
+        if (controller.signal.aborted) return
+        if (!parsed) throw new Error("Couldn't read the explanation. Try again.")
+        diveCache.set(key, parsed)
+        window.dispatchEvent(new CustomEvent("usage:updated"))
+        setState({ key, dive: parsed, error: "" })
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted && !isAbort(err)) {
+          setState({ key, dive: null, error: describeError(err, "Couldn't explain this file. Try again.") })
+        }
+      })
+    return () => controller.abort()
+  }, [a.url, a.result, a.issue, key, level, path, why, attempt])
+
+  const retry = () => {
+    setState(null)
+    setAttempt((value) => value + 1)
+  }
+
+  return <FileDetailBody a={a} path={path} dive={dive} error={error} onRetry={retry} onAsk={onAsk} />
+}
+
+type DetailHeading = { icon: ReactNode; title: string; sub: string; tone: Tone } | null
+
+function getDetailHeading(detail: Detail | null): DetailHeading {
+  if (!detail) return null
+  switch (detail.kind) {
+    case "area": {
+      const meta = AREA_META[detail.area.kind]
+      return { icon: <ToneIcon icon={meta.icon} tone={meta.tone} className="h-11 w-11" />, title: detail.area.title, sub: `${detail.area.path}/`, tone: meta.tone }
+    }
+    case "tech": {
+      const tone = toneFor(detail.tech.name)
+      return { icon: <Monogram name={detail.tech.name} tone={tone} className="h-11 w-11" />, title: detail.tech.name, sub: detail.tech.role || "Technology", tone }
+    }
+    case "file": {
+      const { dir, file } = splitPath(detail.path)
+      return { icon: <ToneIcon icon={FileCode2} tone="sky" className="h-11 w-11" />, title: file, sub: dir ? dir.replace(/\/$/, "") : "Repository root", tone: "sky" }
+    }
+  }
+}
+
+function DetailBackButton({ back, onChange }: { back: Detail | null; onChange: (detail: Detail | null) => void }) {
+  if (!back) return null
+  return (
+    <button type="button" onClick={() => onChange(back)} aria-label="Back" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border border-white/10 text-neutral-300 outline-none transition-colors hover:border-white/20 hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50">
+      <ArrowLeft aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
+    </button>
+  )
+}
+
+function DetailSheetHandle({ wide }: { wide: boolean }) {
+  if (wide) return null
+  return <span aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-white/20" />
+}
+
+function DetailBody({ a, detail, level, onFile, onAsk }: { a: Analysis; detail: Detail | null; level: Level; onFile: (path: string, why: string) => void; onAsk: (q: string) => void }) {
+  if (!detail) return null
+  switch (detail.kind) {
+    case "area": return <AreaDetail a={a} area={detail.area} onFile={onFile} onAsk={onAsk} />
+    case "tech": return <TechDetail tech={detail.tech} onFile={onFile} onAsk={onAsk} />
+    case "file": return <FileDetail key={detail.path} a={a} level={level} path={detail.path} why={detail.why} onAsk={onAsk} />
+  }
+}
+
 function DetailSheet({ a, detail, level, onChange, onAsk }: { a: Analysis; detail: Detail | null; level: Level; onChange: (d: Detail | null) => void; onAsk: (q: string) => void }) {
   const wide = useMedia("(min-width: 768px)")
-  // Whatever had focus when the sheet opened gets it back on close, because this sheet has no trigger element of its own.
   const opener = useRef<HTMLElement | null>(null)
-  // The last detail stays mounted while the sheet slides out, so it never empties mid-animation.
   const [shown, setShown] = useState<Detail | null>(detail)
   if (detail && detail !== shown) setShown(detail)
 
   const openFile = (path: string, why: string) => onChange({ kind: "file", path, why, back: shown && shown.kind !== "file" ? shown : null })
-
-  let head: { icon: ReactNode; title: string; sub: string; tone: Tone } | null = null
-  if (shown?.kind === "area") {
-    const m = AREA_META[shown.area.kind]
-    head = { icon: <ToneIcon icon={m.icon} tone={m.tone} className="h-11 w-11" />, title: shown.area.title, sub: `${shown.area.path}/`, tone: m.tone }
-  } else if (shown?.kind === "tech") {
-    const tone = toneFor(shown.tech.name)
-    head = { icon: <Monogram name={shown.tech.name} tone={tone} className="h-11 w-11" />, title: shown.tech.name, sub: shown.tech.role || "Technology", tone }
-  } else if (shown?.kind === "file") {
-    const { dir, file } = splitPath(shown.path)
-    head = { icon: <ToneIcon icon={FileCode2} tone="sky" className="h-11 w-11" />, title: file, sub: dir ? dir.replace(/\/$/, "") : "Repository root", tone: "sky" }
-  }
+  const heading = getDetailHeading(shown)
   const back = shown?.kind === "file" ? shown.back : null
 
   return (
-    <Sheet open={detail !== null} onOpenChange={(o) => !o && onChange(null)}>
+    <Sheet open={detail !== null} onOpenChange={(open) => !open && onChange(null)}>
       <SheetContent
         side={wide ? "right" : "bottom"}
         showCloseButton={false}
         onOpenAutoFocus={() => {
           opener.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
         }}
-        onCloseAutoFocus={(e) => {
-          const el = opener.current
-          if (el && el.isConnected) {
-            e.preventDefault()
-            el.focus()
+        onCloseAutoFocus={(event) => {
+          const element = opener.current
+          if (element && element.isConnected) {
+            event.preventDefault()
+            element.focus()
           }
         }}
-        className={cn(
-          "gl-sheet gap-0 border-white/10 bg-[#161b22] p-0 text-neutral-200",
-          wide ? "w-full sm:max-w-[540px]" : "max-h-[90dvh] rounded-t-[6px] border-x-0"
-        )}
+        className={cn("gl-sheet gap-0 border-white/10 bg-[#161b22] p-0 text-neutral-200", wide ? "w-full sm:max-w-[540px]" : "max-h-[90dvh] rounded-t-[6px] border-x-0")}
       >
-        {!wide && <span aria-hidden="true" className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-white/20" />}
+        <DetailSheetHandle wide={wide} />
         <SheetHeader className="relative gap-0 overflow-hidden border-b border-white/[0.07] p-4 sm:p-5">
           <div className="relative flex items-center gap-3">
-            {back && (
-              <button
-                type="button"
-                onClick={() => onChange(back)}
-                aria-label="Back"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border border-white/10 text-neutral-300 outline-none transition-colors hover:border-white/20 hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50"
-              >
-                <ArrowLeft aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-              </button>
-            )}
-            {head?.icon}
+            <DetailBackButton back={back} onChange={onChange} />
+            {heading?.icon}
             <div className="min-w-0 flex-1">
-              <SheetTitle className="truncate text-[16px] font-semibold tracking-normal text-white">{head?.title ?? "Details"}</SheetTitle>
-              <SheetDescription className="mt-0.5 truncate font-mono text-[11.5px] text-neutral-400">{head?.sub ?? ""}</SheetDescription>
+              <SheetTitle className="truncate text-[16px] font-semibold tracking-normal text-white">{heading?.title ?? "Details"}</SheetTitle>
+              <SheetDescription className="mt-0.5 truncate font-mono text-[11.5px] text-neutral-400">{heading?.sub ?? ""}</SheetDescription>
             </div>
             <SheetClose asChild>
-              <button
-                type="button"
-                aria-label="Close"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border border-white/10 text-neutral-300 outline-none transition-colors hover:border-white/20 hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50"
-              >
+              <button type="button" aria-label="Close" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] border border-white/10 text-neutral-300 outline-none transition-colors hover:border-white/20 hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50">
                 <X aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
               </button>
             </SheetClose>
           </div>
         </SheetHeader>
         <div className="gl-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 pb-10 sm:p-5 sm:pb-10">
-          {shown?.kind === "area" && <AreaDetail a={a} area={shown.area} onFile={openFile} onAsk={onAsk} />}
-          {shown?.kind === "tech" && <TechDetail tech={shown.tech} onFile={openFile} onAsk={onAsk} />}
-          {shown?.kind === "file" && <FileDetail key={shown.path} a={a} level={level} path={shown.path} why={shown.why} onAsk={onAsk} />}
+          <DetailBody a={a} detail={shown} level={level} onFile={openFile} onAsk={onAsk} />
         </div>
       </SheetContent>
     </Sheet>
@@ -4335,16 +4199,6 @@ function TypedLine({ text, animate, className }: { text: string; animate: boolea
   )
 }
 
-/** Content-derived keys keep answer bullets stable when other bullets are inserted, removed, or reordered. */
-function withStablePointKeys(points: readonly string[]) {
-  const occurrences = new Map<string, number>()
-  return points.map(point => {
-    const occurrence = occurrences.get(point) ?? 0
-    occurrences.set(point, occurrence + 1)
-    return { point, key: `${point}:${occurrence}` }
-  })
-}
-
 /** The structured answer: the direct answer first, then only the parts that help act on it. */
 function AnswerView({ answer, fresh, onSend, onFile }: { answer: Answer; fresh: boolean; onSend: (q: string) => void; onFile: (path: string, why: string) => void }) {
   const blocks: { key: string; node: ReactNode }[] = []
@@ -4370,8 +4224,8 @@ function AnswerView({ answer, fresh, onSend, onFile }: { answer: Answer; fresh: 
       key: "points",
       node: (
         <ul className="space-y-1.5">
-          {withStablePointKeys(answer.points).map(({ point: p, key }) => (
-            <li key={key} className="flex gap-2.5 text-[13px] leading-relaxed text-neutral-200">
+          {answer.points.map((p, i) => (
+            <li key={p} className="flex gap-2.5 text-[13px] leading-relaxed text-neutral-200">
               <span aria-hidden="true" className="mt-[9px] h-1.5 w-1.5 shrink-0 rotate-45 rounded-[2px] bg-violet-400" />
               <span className="min-w-0 [overflow-wrap:anywhere]">{withInlineCode(p)}</span>
             </li>
@@ -4479,28 +4333,7 @@ interface ChatApi {
   ask: (text: string, send: boolean) => void
 }
 
-type ChatSuggestion = { icon: LucideIcon; tone: Tone; q: string }
-
-function ChatPanelHeader() {
-  return (
-    <header className="flex min-h-[46px] items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-2 sm:px-5">
-      <h3 className="min-w-0 truncate text-[12px] font-semibold text-neutral-300">
-        gitlense <span className="text-neutral-500">·</span> <span className="text-[#39d353]">ask</span>
-      </h3>
-      <span className="shrink-0 text-[11px] text-neutral-500">short answers</span>
-    </header>
-  )
-}
-
-function ChatSuggestions({
-  subject,
-  suggestions,
-  onSend,
-}: {
-  subject: string
-  suggestions: ChatSuggestion[]
-  onSend: (text: string) => void
-}) {
+function ChatEmptyState({ subject, suggestions, onSend }: { subject: string; suggestions: { icon: LucideIcon; tone: Tone; q: string }[]; onSend: (text: string) => void }) {
   return (
     <div className="px-4 py-4 sm:px-5">
       <p className="text-[13px] leading-relaxed text-neutral-400">
@@ -4509,11 +4342,7 @@ function ChatSuggestions({
       <ul className="mt-3 space-y-2">
         {suggestions.map((suggestion) => (
           <li key={suggestion.q}>
-            <button
-              type="button"
-              onClick={() => onSend(suggestion.q)}
-              className="group flex min-h-[44px] w-full items-center gap-2.5 rounded-[6px] border border-white/[0.08] bg-[#0d1117] px-3 py-2 text-left outline-none transition-colors hover:border-white/20 hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-white/50"
-            >
+            <button type="button" onClick={() => onSend(suggestion.q)} className="group flex min-h-[44px] w-full items-center gap-2.5 rounded-[6px] border border-white/[0.08] bg-[#0d1117] px-3 py-2 text-left outline-none transition-colors hover:border-white/20 hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-white/50">
               <span aria-hidden="true" className="shrink-0 text-neutral-500 transition-colors group-hover:text-[#39d353]">›</span>
               <span className="min-w-0 flex-1 text-[12.5px] font-medium leading-snug text-neutral-100 [overflow-wrap:anywhere]">{suggestion.q}</span>
             </button>
@@ -4524,19 +4353,7 @@ function ChatSuggestions({
   )
 }
 
-function ChatMessageItem({
-  message,
-  isLast,
-  onRetry,
-  onSend,
-  onFile,
-}: {
-  message: ChatMessage
-  isLast: boolean
-  onRetry: () => void
-  onSend: (text: string) => void
-  onFile: (path: string, why?: string) => void
-}) {
+function ChatMessageItem({ message, isLast, onRetry, onSend, onFile }: { message: ChatMessage; isLast: boolean; onRetry: () => void; onSend: (text: string) => void; onFile: (path: string, why?: string) => void }) {
   if (message.role === "user") {
     return (
       <div data-msg={message.id} className="gl-rise flex justify-end">
@@ -4544,13 +4361,10 @@ function ChatMessageItem({
       </div>
     )
   }
-
   if (message.failed) {
     return (
       <div data-msg={message.id} role="alert" className="gl-rise flex items-start gap-3">
-        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border border-rose-500/25 bg-rose-500/10 text-rose-400">
-          <AlertIcon className="h-3.5 w-3.5" />
-        </span>
+        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border border-rose-500/25 bg-rose-500/10 text-rose-400"><AlertIcon className="h-3.5 w-3.5" /></span>
         <div className="min-w-0 flex-1">
           <p className="text-[13px] leading-relaxed text-rose-200 [overflow-wrap:anywhere]">{message.content}</p>
           {isLast && (
@@ -4563,153 +4377,58 @@ function ChatMessageItem({
       </div>
     )
   }
-
   return (
     <div data-msg={message.id} className="gl-rise flex gap-3">
       <AssistantMark />
       <div className="min-w-0 flex-1">
-        {message.answer ? <AnswerView answer={message.answer} fresh={Boolean(message.fresh)} onSend={onSend} onFile={onFile} /> : <Markdown>{message.content}</Markdown>}
+        {message.answer ? <AnswerView answer={message.answer} fresh={Boolean(message.fresh)} onSend={onSend} onFile={(path, why) => onFile(path, why)} /> : <Markdown>{message.content}</Markdown>}
         <div className="-ml-2 mt-2">
-          <CopyButton text={message.content} label="Copy answer" className="w-auto border-transparent bg-transparent px-2 text-neutral-400 lg:h-7">
-            <span>Copy</span>
-          </CopyButton>
+          <CopyButton text={message.content} label="Copy answer" className="w-auto border-transparent bg-transparent px-2 text-neutral-400 lg:h-7"><span>Copy</span></CopyButton>
         </div>
       </div>
     </div>
   )
 }
 
-function ChatMessageFeed({
-  messages,
-  waiting,
-  scrolls,
-  listRef,
-  onRetry,
-  onSend,
-  onFile,
-}: {
-  messages: ChatMessage[]
-  waiting: boolean
-  scrolls: boolean
-  listRef: RefObject<HTMLDivElement | null>
-  onRetry: () => void
-  onSend: (text: string) => void
-  onFile: (path: string, why?: string) => void
-}) {
+function ChatTranscript({ messages, waiting, listRef, scrolls, onRetry, onSend, onFile }: { messages: ChatMessage[]; waiting: boolean; listRef: RefObject<HTMLDivElement | null>; scrolls: boolean; onRetry: () => void; onSend: (text: string) => void; onFile: (path: string, why?: string) => void }) {
   return (
-    <div
-      ref={listRef}
-      role="log"
-      aria-label="Conversation"
-      tabIndex={scrolls ? 0 : undefined}
-      hidden={messages.length === 0}
-      className="gl-scroll relative min-h-0 max-h-[min(62dvh,560px)] flex-1 space-y-5 overflow-y-auto px-4 py-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/40 sm:px-5 xl:max-h-none"
-    >
+    <div ref={listRef} role="log" aria-label="Conversation" tabIndex={scrolls ? 0 : undefined} hidden={messages.length === 0} className="gl-scroll relative min-h-0 max-h-[min(62dvh,560px)] flex-1 space-y-5 overflow-y-auto px-4 py-4 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/40 sm:px-5 xl:max-h-none">
       {messages.map((message, index) => (
-        <ChatMessageItem
-          key={message.id}
-          message={message}
-          isLast={index === messages.length - 1}
-          onRetry={onRetry}
-          onSend={onSend}
-          onFile={onFile}
-        />
+        <ChatMessageItem key={message.id} message={message} isLast={index === messages.length - 1} onRetry={onRetry} onSend={onSend} onFile={onFile} />
       ))}
       {waiting && <Thinking />}
     </div>
   )
 }
 
-function ChatComposer({
-  uid,
-  owner,
-  repo,
-  level,
-  onLevel,
-  input,
-  onInputChange,
-  focused,
-  onFocusChange,
-  textRef,
-  fit,
-  waiting,
-  onStop,
-  onSend,
-  onClear,
-  nearLimit,
-  hasMessages,
-}: {
-  uid: string
-  owner: string
-  repo: string
-  level: Level
-  onLevel: (level: Level) => void
-  input: string
-  onInputChange: (value: string) => void
-  focused: boolean
-  onFocusChange: (focused: boolean) => void
-  textRef: RefObject<HTMLTextAreaElement | null>
-  fit: () => void
-  waiting: boolean
-  onStop: () => void
-  onSend: () => void
-  onClear: () => void
-  nearLimit: boolean
-  hasMessages: boolean
+function ChatComposer({ uid, a, level, onLevel, input, focused, waiting, nearLimit, hasMessages, onInputChange, onFocusChange, onFit, onSend, onStop, onClear }: {
+  uid: string; a: Analysis; level: Level; onLevel: (level: Level) => void; input: string; focused: boolean; waiting: boolean; nearLimit: boolean; hasMessages: boolean;
+  onInputChange: (value: string) => void; onFocusChange: (focused: boolean) => void; onFit: () => void; onSend: (text: string) => void; onStop: () => void; onClear: () => void;
 }) {
   return (
-    <form
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (waiting) onStop()
-        else onSend()
-      }}
-      className="border-t border-white/[0.06] p-3 sm:p-4"
-    >
+    <form noValidate onSubmit={(event) => { event.preventDefault(); if (waiting) onStop(); else onSend(input) }} className="border-t border-white/[0.06] p-3 sm:p-4">
       <div className="gl-ask flex items-end gap-2 rounded-[6px] border border-white/10 bg-[#0d1117] p-1.5 pl-3">
-        <label htmlFor={`${uid}-ask`} className="sr-only">
-          Ask a question about {owner}/{repo}
-        </label>
+        <label htmlFor={`${uid}-ask`} className="sr-only">Ask a question about {a.owner}/{a.repo}</label>
         <span aria-hidden="true" className="select-none self-start pt-[11px] font-semibold leading-none text-[#39d353]">&gt;</span>
         <div className="relative min-w-0 flex-1">
           {!input && <RotatingPlaceholder paused={focused} />}
           <textarea
-            id={`${uid}-ask`}
-            ref={textRef}
-            rows={1}
-            maxLength={CHAT_LIMIT}
-            value={input}
-            onChange={(event) => {
-              onInputChange(event.target.value)
-              fit()
-            }}
-            onFocus={() => onFocusChange(true)}
-            onBlur={() => onFocusChange(false)}
+            id={`${uid}-ask`} rows={1} maxLength={CHAT_LIMIT} value={input}
+            onChange={(event) => { onInputChange(event.target.value); onFit() }}
+            onFocus={() => onFocusChange(true)} onBlur={() => onFocusChange(false)}
             onKeyDown={(event) => {
-              // Enter sends on devices with a keyboard; on touch screens it stays a line break and the button sends.
               if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && window.matchMedia("(pointer: fine)").matches) {
                 event.preventDefault()
-                onSend()
+                onSend(input)
               }
             }}
             className="gl-scroll relative block max-h-36 min-h-[40px] w-full resize-none bg-transparent py-2.5 text-base leading-snug text-neutral-50 outline-none sm:text-[13.5px]"
           />
         </div>
         {waiting ? (
-          <Button type="submit" aria-label="Stop" title="Stop" className="h-10 w-10 shrink-0 rounded-[6px] bg-neutral-100 p-0 text-neutral-900 hover:bg-white focus-visible:ring-2 focus-visible:ring-white/70 lg:h-9 lg:w-9">
-            <Square aria-hidden="true" className="h-3.5 w-3.5 fill-current" />
-          </Button>
+          <Button type="submit" aria-label="Stop" title="Stop" className="h-10 w-10 shrink-0 rounded-[6px] bg-neutral-100 p-0 text-neutral-900 hover:bg-white focus-visible:ring-2 focus-visible:ring-white/70 lg:h-9 lg:w-9"><Square aria-hidden="true" className="h-3.5 w-3.5 fill-current" /></Button>
         ) : (
-          <Button
-            type="submit"
-            aria-label="Send"
-            title="Send"
-            disabled={!input.trim()}
-            className="h-10 w-10 shrink-0 rounded-[6px] bg-[#39d353] p-0 text-neutral-950 transition-[transform,filter] hover:brightness-110 focus-visible:ring-2 focus-visible:ring-white/70 active:scale-90 disabled:bg-[#39d353]/20 disabled:text-[#39d353]/60 lg:h-9 lg:w-9"
-          >
-            <CornerDownLeft aria-hidden="true" className="h-4 w-4" strokeWidth={2.25} />
-          </Button>
+          <Button type="submit" aria-label="Send" title="Send" disabled={!input.trim()} className="h-10 w-10 shrink-0 rounded-[6px] bg-[#39d353] p-0 text-neutral-950 transition-[transform,filter] hover:brightness-110 focus-visible:ring-2 focus-visible:ring-white/70 active:scale-90 disabled:bg-[#39d353]/20 disabled:text-[#39d353]/60 lg:h-9 lg:w-9"><CornerDownLeft aria-hidden="true" className="h-4 w-4" strokeWidth={2.25} /></Button>
         )}
       </div>
       <div className="mt-2 flex items-center justify-between gap-3 px-1 text-[11.5px] text-neutral-400">
@@ -4719,16 +4438,9 @@ function ChatComposer({
         </p>
         <div className="flex shrink-0 items-center gap-3">
           <LevelMenu value={level} onChange={onLevel} short className="h-8 px-2.5 text-[12px] lg:h-8" />
-          {nearLimit && (
-            <span className="font-mono tabular-nums text-amber-300">
-              {input.length}/{CHAT_LIMIT}
-            </span>
-          )}
+          {nearLimit && <span className="font-mono tabular-nums text-amber-300">{input.length}/{CHAT_LIMIT}</span>}
           {hasMessages && (
-            <button type="button" onClick={onClear} className="-my-1 inline-flex h-8 items-center gap-1.5 rounded-[4px] px-2 text-neutral-300 outline-none transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50">
-              <Trash2 aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
-              Clear chat
-            </button>
+            <button type="button" onClick={onClear} className="-my-1 inline-flex h-8 items-center gap-1.5 rounded-[4px] px-2 text-neutral-300 outline-none transition-colors hover:bg-white/[0.06] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50"><Trash2 aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />Clear chat</button>
           )}
         </div>
       </div>
@@ -4736,19 +4448,7 @@ function ChatComposer({
   )
 }
 
-function ChatPanel({
-  a,
-  level,
-  onLevel,
-  onFile,
-  apiRef,
-}: {
-  a: Analysis
-  level: Level
-  onLevel: (l: Level) => void
-  onFile: (path: string, why?: string) => void
-  apiRef: RefObject<ChatApi | null>
-}) {
+function ChatPanel({ a, level, onLevel, onFile, apiRef }: { a: Analysis; level: Level; onLevel: (l: Level) => void; onFile: (path: string, why?: string) => void; apiRef: RefObject<ChatApi | null> }) {
   const uid = useId()
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState("")
@@ -4760,14 +4460,8 @@ function ChatPanel({
   const idRef = useRef(0)
   const scrolls = useOverflowY(listRef)
 
-  useEffect(
-    () => () => {
-      abortRef.current?.abort()
-    },
-    []
-  )
+  useEffect(() => () => { abortRef.current?.abort() }, [])
 
-  // A new answer is scrolled to its first line (long answers are read from the top); anything else follows to the bottom.
   useEffect(() => {
     const list = listRef.current
     if (!list || messages.length === 0) return
@@ -4783,11 +4477,7 @@ function ChatPanel({
     list.scrollTo({ top: list.scrollHeight, behavior })
   }, [messages, waiting])
 
-  const nextId = () => {
-    idRef.current += 1
-    return idRef.current
-  }
-
+  const nextId = () => { idRef.current += 1; return idRef.current }
   const fit = () => {
     const element = textRef.current
     if (!element) return
@@ -4800,34 +4490,25 @@ function ChatPanel({
     abortRef.current = controller
     setWaiting(true)
     try {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          repoUrl: a.url,
-          analysis: serializeForChat(a),
-          messages: history.slice(-HISTORY_LIMIT).map(({ role, content }) => ({ role, content })),
-          expertiseLevel: level,
-        }),
+      const res = await fetch("/api/chat", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ repoUrl: a.url, analysis: serializeForChat(a), messages: history.slice(-HISTORY_LIMIT).map(({ role, content }) => ({ role, content })), expertiseLevel: level }),
         signal: controller.signal,
       })
-      if (!response.ok) throw await readError(response)
-      const data = rec(await response.json())
+      if (!res.ok) throw await readError(res)
+      const data = rec(await res.json())
       const answer = parseAnswer(data?.answer)
       const reply = typeof data?.reply === "string" ? data.reply.trim() : ""
       if (!answer && !reply) throw new Error("The reply came back empty. Try asking again.")
       window.dispatchEvent(new CustomEvent("usage:updated"))
-      const assistantMessage: ChatMessage = { id: nextId(), role: "assistant", content: reply, answer, fresh: true }
-      setMessages((previous) => [...previous, assistantMessage])
+      const messageId = nextId()
+      setMessages((prev) => [...prev, { id: messageId, role: "assistant", content: reply, answer, fresh: true }])
     } catch (err) {
       if (isAbort(err)) return
-      const errorMessage: ChatMessage = { id: nextId(), role: "assistant", failed: true, content: describeError(err, "Couldn't get a reply. Try again.") }
-      setMessages((previous) => [...previous, errorMessage])
+      const messageId = nextId()
+      setMessages((prev) => [...prev, { id: messageId, role: "assistant", failed: true, content: describeError(err, "Couldn't get a reply. Try again.") }])
     } finally {
-      if (abortRef.current === controller) {
-        abortRef.current = null
-        setWaiting(false)
-      }
+      if (abortRef.current === controller) { abortRef.current = null; setWaiting(false) }
     }
   }
 
@@ -4858,54 +4539,37 @@ function ChatPanel({
 
   useImperativeHandle(apiRef, () => ({
     ask: (text, go) => {
-      if (go) {
-        send(text)
-        return
-      }
+      if (go) { send(text); return }
       setInput(text.slice(0, CHAT_LIMIT))
-      window.requestAnimationFrame(() => {
-        fit()
-        textRef.current?.focus({ preventScroll: true })
-      })
+      window.requestAnimationFrame(() => { fit(); textRef.current?.focus({ preventScroll: true }) })
     },
   }))
 
   const firstFile = a.result?.startFiles[0]?.path
   const issueOnly = Boolean(a.issue) && !a.result && !a.raw
   const subject = issueOnly && a.issue ? (a.issue.facts.kind === "pull" ? "pull request" : "issue") : "repo"
-  const suggestions: ChatSuggestion[] = a.issue
+  const suggestions: { icon: LucideIcon; tone: Tone; q: string }[] = a.issue
     ? issueSuggestions(a.issue.facts, a.issue.brief?.where[0]?.path)
     : [
         { icon: Play, tone: "sky", q: `How do I run ${a.repo} locally?` },
         { icon: Compass, tone: "violet", q: firstFile ? `Why should I start with ${firstFile}?` : `How is ${a.repo} organized?` },
         { icon: GitPullRequest, tone: "lime", q: "What must I do before opening a pull request?" },
       ]
-  const nearLimit = input.length > CHAT_LIMIT * 0.8
 
   return (
     <Card id="gl-chat" className={cn("gl-rise relative flex min-w-0 scroll-mt-20 flex-col overflow-hidden", PANEL, "xl:sticky xl:top-24 xl:max-h-[calc(100dvh-7rem)]")} style={cssVars({ "--d": "120ms" })}>
       <section aria-label={`Ask about ${a.owner}/${a.repo}${issueOnly && a.issue ? `#${a.issue.facts.number}` : ""}`} className="flex min-h-0 flex-1 flex-col">
-        <ChatPanelHeader />
-        {messages.length === 0 ? <ChatSuggestions subject={subject} suggestions={suggestions} onSend={send} /> : null}
-        <ChatMessageFeed messages={messages} waiting={waiting} scrolls={scrolls} listRef={listRef} onRetry={retry} onSend={send} onFile={onFile} />
+        <header className="flex min-h-[46px] items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-2 sm:px-5">
+          <h3 className="min-w-0 truncate text-[12px] font-semibold text-neutral-300">gitlense <span className="text-neutral-500">·</span> <span className="text-[#39d353]">ask</span></h3>
+          <span className="shrink-0 text-[11px] text-neutral-400">short answers</span>
+        </header>
+        {messages.length === 0 && <ChatEmptyState subject={subject} suggestions={suggestions} onSend={send} />}
+        <ChatTranscript messages={messages} waiting={waiting} listRef={listRef} scrolls={scrolls} onRetry={retry} onSend={send} onFile={onFile} />
         <ChatComposer
-          uid={uid}
-          owner={a.owner}
-          repo={a.repo}
-          level={level}
-          onLevel={onLevel}
-          input={input}
-          onInputChange={setInput}
-          focused={focused}
-          onFocusChange={setFocused}
-          textRef={textRef}
-          fit={fit}
-          waiting={waiting}
-          onStop={() => abortRef.current?.abort()}
-          onSend={() => send(input)}
-          onClear={clear}
-          nearLimit={nearLimit}
-          hasMessages={messages.length > 0}
+          uid={uid} a={a} level={level} onLevel={onLevel} input={input} focused={focused} waiting={waiting}
+          nearLimit={input.length > CHAT_LIMIT * 0.8} hasMessages={messages.length > 0}
+          onInputChange={setInput} onFocusChange={setFocused} onFit={fit} onSend={send}
+          onStop={() => abortRef.current?.abort()} onClear={clear}
         />
       </section>
     </Card>
@@ -4942,86 +4606,83 @@ function AskFab({ onClick, label = "Ask about this repo" }: { onClick: () => voi
 // Page
 // ────────────────────────────────────────────────────────────────────────────
 
-function ResultView({
-  a,
-  level,
-  onLevel,
-  onRerun,
-  onWhole,
-  headingRef,
-}: {
-  a: Analysis
-  level: Level
-  onLevel: (l: Level) => void
-  onRerun: () => void
-  /** Reads the whole repository for a result that so far holds only an issue or a pull request. */
-  onWhole: () => void
-  headingRef: RefObject<HTMLHeadingElement | null>
+function getResultNavItems(result: AnalysisResult | null, issue: IssueState | null): { id: string; label: string; icon: LucideIcon; tone: Tone }[] {
+  if (!result) return []
+  return [
+    ...(issue ? [{ id: "gl-issue", label: issue.facts.kind === "pull" ? "Pull request" : "Issue", icon: CircleDot, tone: "amber" as Tone }] : []),
+    { id: "gl-overview", label: "Overview", icon: BookOpen, tone: "sky" },
+    { id: "gl-roadmap", label: "Roadmap", icon: Route, tone: "lime" },
+    ...(result.areas.length > 0 ? [{ id: "gl-areas", label: "Areas", icon: FolderTree, tone: "violet" as Tone }] : []),
+    { id: "gl-files", label: "Start files", icon: FileCode2, tone: "sky" },
+    ...(result.tech.length > 0 ? [{ id: "gl-stack", label: "Stack", icon: Layers, tone: "amber" as Tone }] : []),
+  ]
+}
+
+function ResultMainSections({ a, level, issue, issueOnly, nav, onRerun, onWhole, onAsk, onFile, onOpenArea, onOpenTech, headingRef, repoHeadingRef }: {
+  a: Analysis; level: Level; issue: IssueState | null; issueOnly: boolean; nav: { id: string; label: string; icon: LucideIcon; tone: Tone }[];
+  onRerun: () => void; onWhole: () => void; onAsk: () => void; onFile: (path: string, why?: string) => void;
+  onOpenArea: (area: Area) => void; onOpenTech: (tech: TechItem) => void; headingRef: RefObject<HTMLHeadingElement | null>; repoHeadingRef: RefObject<HTMLHeadingElement | null>;
 }) {
+  const result = a.result
+  return (
+    <div className="min-w-0 space-y-6 sm:space-y-8">
+      {issue && <IssueSection a={a} issue={issue} level={level} onRerun={onRerun} onAsk={onAsk} headingRef={headingRef} onFile={onFile} onWhole={issueOnly ? onWhole : undefined} />}
+      {!issueOnly && (
+        <>
+          <RepoHeader a={a} level={level} onRerun={onRerun} onAsk={onAsk} headingRef={issue ? repoHeadingRef : headingRef} />
+          {result ? (
+            <>
+              <JumpNav items={nav} />
+              <Overview r={result} />
+              <Glance a={a} />
+              <Roadmap a={a} onFile={onFile} />
+              <AreaGrid areas={result.areas} onOpen={onOpenArea} />
+              <StartFiles files={result.startFiles} repoUrl={a.url} onFile={onFile} />
+              <TechGrid tech={result.tech} onOpen={onOpenTech} />
+            </>
+          ) : (
+            <>
+              <Glance a={a} />
+              <RawAnswer text={a.raw} />
+            </>
+          )}
+          <HuntCta repo={`${a.owner}/${a.repo}`} />
+        </>
+      )}
+    </div>
+  )
+}
+
+function ResultView({ a, level, onLevel, onRerun, onWhole, headingRef }: { a: Analysis; level: Level; onLevel: (l: Level) => void; onRerun: () => void; onWhole: () => void; headingRef: RefObject<HTMLHeadingElement | null> }) {
   const [detail, setDetail] = useState<Detail | null>(null)
   const chatApi = useRef<ChatApi | null>(null)
   const repoHeadingRef = useRef<HTMLHeadingElement | null>(null)
-  const r = a.result
   const issue = a.issue ?? null
-  // An issue or a pull request alone: the brief is the result, and the repository is one tap away.
-  const issueOnly = Boolean(issue) && !r && !a.raw
+  const issueOnly = Boolean(issue) && !a.result && !a.raw
   const subject = issueOnly && issue ? (issue.facts.kind === "pull" ? "pull request" : "issue") : "repo"
+  const nav = getResultNavItems(a.result, issue)
 
   const scrollToChat = () => document.getElementById("gl-chat")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" })
   const focusChat = () => {
     scrollToChat()
     document.querySelector<HTMLTextAreaElement>("#gl-chat textarea")?.focus({ preventScroll: true })
   }
-  // A question from a sheet lands in the chat input, ready to send or to edit.
   const askAbout = (text: string) => {
     setDetail(null)
     scrollToChat()
     chatApi.current?.ask(text, false)
   }
   const openFile = (path: string, why = "") => setDetail({ kind: "file", path, why, back: null })
-
-  const nav: { id: string; label: string; icon: LucideIcon; tone: Tone }[] = r
-    ? [
-        ...(issue ? [{ id: "gl-issue", label: issue.facts.kind === "pull" ? "Pull request" : "Issue", icon: CircleDot, tone: "amber" as Tone }] : []),
-        { id: "gl-overview", label: "Overview", icon: BookOpen, tone: "sky" },
-        { id: "gl-roadmap", label: "Roadmap", icon: Route, tone: "lime" },
-        ...(r.areas.length > 0 ? [{ id: "gl-areas", label: "Areas", icon: FolderTree, tone: "violet" as Tone }] : []),
-        { id: "gl-files", label: "Start files", icon: FileCode2, tone: "sky" as Tone },
-        ...(r.tech.length > 0 ? [{ id: "gl-stack", label: "Stack", icon: Layers, tone: "amber" as Tone }] : []),
-      ]
-    : []
+  const openArea = (area: Area) => setDetail({ kind: "area", area })
+  const openTech = (tech: TechItem) => setDetail({ kind: "tech", tech })
 
   return (
     <>
       <div className="mt-6 grid gap-6 sm:mt-8 xl:grid-cols-[minmax(0,1fr)_388px] xl:items-start xl:gap-8">
-        <div className="min-w-0 space-y-6 sm:space-y-8">
-          {issue && (
-            <IssueSection a={a} issue={issue} level={level} onRerun={onRerun} onAsk={focusChat} headingRef={headingRef} onFile={openFile} onWhole={issueOnly ? onWhole : undefined} />
-          )}
-          {!issueOnly && (
-            <>
-              <RepoHeader a={a} level={level} onRerun={onRerun} onAsk={focusChat} headingRef={issue ? repoHeadingRef : headingRef} />
-              {r ? (
-                <>
-                  <JumpNav items={nav} />
-                  <Overview r={r} />
-                  <Glance a={a} />
-                  <Roadmap a={a} onFile={openFile} />
-                  <AreaGrid areas={r.areas} onOpen={(area) => setDetail({ kind: "area", area })} />
-                  <StartFiles files={r.startFiles} repoUrl={a.url} onFile={openFile} />
-                  <TechGrid tech={r.tech} onOpen={(tech) => setDetail({ kind: "tech", tech })} />
-                </>
-              ) : (
-                <>
-                  <Glance a={a} />
-                  <RawAnswer text={a.raw} />
-                </>
-              )}
-              <HuntCta repo={`${a.owner}/${a.repo}`} />
-            </>
-          )}
-        </div>
-        {/* Keyed by run, so a new analysis starts a fresh conversation. */}
+        <ResultMainSections
+          a={a} level={level} issue={issue} issueOnly={issueOnly} nav={nav} onRerun={onRerun} onWhole={onWhole}
+          onAsk={focusChat} onFile={openFile} onOpenArea={openArea} onOpenTech={openTech} headingRef={headingRef} repoHeadingRef={repoHeadingRef}
+        />
         <ChatPanel key={a.id} a={a} level={level} onLevel={onLevel} onFile={openFile} apiRef={chatApi} />
       </div>
       <DetailSheet a={a} detail={detail} level={level} onChange={setDetail} onAsk={askAbout} />
@@ -5031,6 +4692,87 @@ function ResultView({
 }
 
 type Phase = "idle" | "loading" | "done" | "error"
+
+function HuntContextNote({ fromHunt, huntItem, onClear }: { fromHunt: { label: string } | null; huntItem: LinkItem | null; onClear: () => void }) {
+  if (!fromHunt) return null
+  const description = huntItem
+    ? `GitLense reads this ${huntItem.kind === "pull" ? "pull request" : "issue"} and explains it. It only starts when you press Analyze.`
+    : "GitLense reads the whole repository and only starts when you press Analyze."
+  return (
+    <p role="status" className="mt-1.5 flex items-start gap-2 px-1.5 text-left text-[12px] leading-relaxed text-neutral-400">
+      <CircleDot aria-hidden="true" className="mt-[3px] h-3.5 w-3.5 shrink-0 text-neutral-300" strokeWidth={2} />
+      <span>
+        From Hunt: <span className="font-mono text-neutral-200">{fromHunt.label}</span>. {description}{" "}
+        <button type="button" onClick={onClear} aria-label="Clear the link from Hunt" className="cursor-pointer rounded-sm text-neutral-200 underline underline-offset-4 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-white/50">Clear</button>
+      </span>
+    </p>
+  )
+}
+
+function GitLenseComposerArea({ hero, composer }: { hero: boolean; composer: ReactNode }) {
+  return hero ? <Hero composer={composer} /> : <><h1 className="sr-only">GitLense</h1><div className="gl-rise">{composer}</div></>
+}
+
+function GitLenseProgressState({ phase, progress, onCancel }: { phase: Phase; progress: Progress | null; onCancel: () => void }) {
+  if (phase !== "loading" || !progress) return null
+  return (
+    <div className="mt-5 sm:mt-6">
+      {progress.item ? <IssueProgress key={progress.run} p={progress} onCancel={onCancel} /> : <AnalysisProgress key={progress.run} p={progress} onCancel={onCancel} />}
+      <ResultSkeleton />
+    </div>
+  )
+}
+
+function GitLenseErrorState({ phase, failedItem, error, onRetry, onFocusInput }: { phase: Phase; failedItem: "issue" | "pull" | null; error: string; onRetry: () => void; onFocusInput: () => void }) {
+  if (phase !== "error") return null
+  const title = failedItem ? `Couldn't read this ${failedItem === "pull" ? "pull request" : "issue"}` : "Couldn't analyze this repo"
+  return (
+    <div className="mt-5 sm:mt-6">
+      <StatePanel title={title} message={error}>
+        <Button type="button" onClick={onRetry} className={ANALYZE_BTN}><RefreshCw aria-hidden="true" className="h-4 w-4" strokeWidth={2} />Try again</Button>
+        <Button type="button" variant="outline" onClick={onFocusInput} className={OUTLINE_BTN}>Edit URL</Button>
+      </StatePanel>
+    </div>
+  )
+}
+
+function GitLenseDoneState({ phase, analysis, level, onLevel, onRerun, onWhole, headingRef }: { phase: Phase; analysis: Analysis | null; level: Level; onLevel: (level: Level) => void; onRerun: (analysis: Analysis) => void; onWhole: (analysis: Analysis) => void; headingRef: RefObject<HTMLHeadingElement | null> }) {
+  if (phase !== "done" || !analysis) return null
+  return <ResultView a={analysis} level={level} onLevel={onLevel} onRerun={() => onRerun(analysis)} onWhole={() => onWhole(analysis)} headingRef={headingRef} />
+}
+
+function GitLenseDiscovery({ phase, hero, onPick }: { phase: Phase; hero: boolean; onPick: (repo: string) => void }) {
+  if (phase !== "idle" && phase !== "error") return null
+  return (
+    <div className={cn("space-y-16 sm:space-y-24", hero ? "mt-16 sm:mt-24" : "mt-14 sm:mt-20")}>
+      <PopularRepos onPick={onPick} />
+      <HowItWorks />
+      <HuntCta />
+    </div>
+  )
+}
+
+function GitLensePageLayout({ hero, phase, composer, progress, onCancel, failedItem, error, onRetry, onFocusInput, analysis, level, onLevel, onRerun, onWhole, headingRef, onPick }: {
+  hero: boolean; phase: Phase; composer: ReactNode; progress: Progress | null; onCancel: () => void;
+  failedItem: "issue" | "pull" | null; error: string; onRetry: () => void; onFocusInput: () => void;
+  analysis: Analysis | null; level: Level; onLevel: (level: Level) => void; onRerun: (analysis: Analysis) => void; onWhole: (analysis: Analysis) => void;
+  headingRef: RefObject<HTMLHeadingElement | null>; onPick: (repo: string) => void;
+}) {
+  return (
+    <div className="gl-root relative isolate min-h-svh overflow-x-clip bg-[#0d1117] text-neutral-200 antialiased selection:bg-white/20" style={{ colorScheme: "dark" }}>
+      <style>{GL_CSS}</style>
+      {hero && <div aria-hidden="true" className="gl-grid" />}
+      <Navbar />
+      <main aria-busy={phase === "loading"} className={cn("mx-auto w-full max-w-[1244px] px-4 pb-24 sm:px-6 lg:px-8", hero ? "pt-10 sm:pt-14 lg:pt-20" : "pt-6 sm:pt-8")}>
+        <GitLenseComposerArea hero={hero} composer={composer} />
+        <GitLenseProgressState phase={phase} progress={progress} onCancel={onCancel} />
+        <GitLenseErrorState phase={phase} failedItem={failedItem} error={error} onRetry={onRetry} onFocusInput={onFocusInput} />
+        <GitLenseDoneState phase={phase} analysis={analysis} level={level} onLevel={onLevel} onRerun={onRerun} onWhole={onWhole} headingRef={headingRef} />
+        <GitLenseDiscovery phase={phase} hero={hero} onPick={onPick} />
+      </main>
+    </div>
+  )
+}
 
 function GitLensePageContent() {
   const [level, setLevel] = useState<Level>("Architect")
@@ -5200,90 +4942,29 @@ function GitLensePageContent() {
       invalid={invalid}
       level={level}
       onLevel={setLevel}
-      note={
-        fromHunt && (
-          <p role="status" className="mt-1.5 flex items-start gap-2 px-1.5 text-left text-[12px] leading-relaxed text-neutral-400">
-            <CircleDot aria-hidden="true" className="mt-[3px] h-3.5 w-3.5 shrink-0 text-neutral-300" strokeWidth={2} />
-            <span>
-              From Hunt: <span className="font-mono text-neutral-200">{fromHunt.label}</span>.{" "}
-              {huntItem
-                ? `GitLense reads this ${huntItem.kind === "pull" ? "pull request" : "issue"} and explains it. It only starts when you press Analyze.`
-                : "GitLense reads the whole repository and only starts when you press Analyze."}{" "}
-              <button
-                type="button"
-                onClick={clearHuntLink}
-                aria-label="Clear the link from Hunt"
-                className="cursor-pointer rounded-sm text-neutral-200 underline underline-offset-4 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-white/50"
-              >
-                Clear
-              </button>
-            </span>
-          </p>
-        )
-      }
+      note={<HuntContextNote fromHunt={fromHunt} huntItem={huntItem} onClear={clearHuntLink} />}
     />
   )
 
   return (
-    <div
-      className="gl-root relative isolate min-h-svh overflow-x-clip bg-[#0d1117] text-neutral-200 antialiased selection:bg-white/20"
-      style={{ colorScheme: "dark" }}
-    >
-      <style>{GL_CSS}</style>
-      {hero && <div aria-hidden="true" className="gl-grid" />}
-      <Navbar />
-
-      <main aria-busy={phase === "loading"} className={cn("mx-auto w-full max-w-[1244px] px-4 pb-24 sm:px-6 lg:px-8", hero ? "pt-10 sm:pt-14 lg:pt-20" : "pt-6 sm:pt-8")}>
-        {hero ? (
-          <Hero composer={composer} />
-        ) : (
-          <>
-            <h1 className="sr-only">GitLense</h1>
-            <div className="gl-rise">{composer}</div>
-          </>
-        )}
-
-        {phase === "loading" && progress && (
-          <div className="mt-5 sm:mt-6">
-            {progress.item ? <IssueProgress key={progress.run} p={progress} onCancel={cancel} /> : <AnalysisProgress key={progress.run} p={progress} onCancel={cancel} />}
-            <ResultSkeleton />
-          </div>
-        )}
-
-        {phase === "error" && (
-          <div className="mt-5 sm:mt-6">
-            <StatePanel title={failedItem ? `Couldn't read this ${failedItem === "pull" ? "pull request" : "issue"}` : "Couldn't analyze this repo"} message={error}>
-              <Button type="button" onClick={() => void runGitLense(lastRun.current.target || url, { carry: lastRun.current.carry })} className={ANALYZE_BTN}>
-                <RefreshCw aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-                Try again
-              </Button>
-              <Button type="button" variant="outline" onClick={focusInput} className={OUTLINE_BTN}>
-                Edit URL
-              </Button>
-            </StatePanel>
-          </div>
-        )}
-
-        {phase === "done" && analysis && (
-          <ResultView
-            a={analysis}
-            level={level}
-            onLevel={setLevel}
-            onRerun={() => rerun(analysis)}
-            onWhole={() => void runGitLense(analysis.url, { carry: analysis.issue ?? null })}
-            headingRef={headingRef}
-          />
-        )}
-
-        {(phase === "idle" || phase === "error") && (
-          <div className={cn("space-y-16 sm:space-y-24", hero ? "mt-16 sm:mt-24" : "mt-14 sm:mt-20")}>
-            <PopularRepos onPick={pick} />
-            <HowItWorks />
-            <HuntCta />
-          </div>
-        )}
-      </main>
-    </div>
+    <GitLensePageLayout
+      hero={hero}
+      phase={phase}
+      composer={composer}
+      progress={progress}
+      onCancel={cancel}
+      failedItem={failedItem}
+      error={error}
+      onRetry={() => void runGitLense(lastRun.current.target || url, { carry: lastRun.current.carry })}
+      onFocusInput={focusInput}
+      analysis={analysis}
+      level={level}
+      onLevel={setLevel}
+      onRerun={rerun}
+      onWhole={(result) => void runGitLense(result.url, { carry: result.issue ?? null })}
+      headingRef={headingRef}
+      onPick={pick}
+    />
   )
 }
 

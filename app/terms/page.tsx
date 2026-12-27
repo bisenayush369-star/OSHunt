@@ -26,7 +26,7 @@ const SECTIONS: LegalSection[] = [
     title: "Your account",
     body: (
       <p>
-        You must be at least 13 years old, and old enough to accept these terms where you live. You can sign up with an email address or sign in with GitHub or Google. Keep your sign-in details safe and your information accurate. You are responsible for what happens under your account. If you think it has been compromised, tell us at <Email />.
+        You must be at least 13 years old. If you are under 18, or not yet old enough to accept a contract where you live, a parent or guardian has to agree to these terms for you. You can sign up with an email address or sign in with GitHub or Google. Keep your sign-in details safe and your information accurate. You are responsible for what happens under your account. If you think it has been compromised, tell us at <Email />.
       </p>
     ),
   },
@@ -75,9 +75,14 @@ const SECTIONS: LegalSection[] = [
     id: "content",
     title: "Your code and content",
     body: (
-      <p>
-        You keep ownership of your code and of what you save on OSHunt. OSHunt claims no rights over them, and uses what you save, such as bookmarks, only to run the features for you. GitLense reads public repository content to answer your questions. That content belongs to its owners and stays under their licenses.
-      </p>
+      <>
+        <p>
+          You keep ownership of your code and of what you save on OSHunt. OSHunt claims no rights over them, and uses what you save, such as bookmarks, only to run the features for you. GitLense reads public repository content to answer your questions. That content belongs to its owners and stays under their licenses.
+        </p>
+        <p>
+          If you think something shown on OSHunt infringes your rights or should not be shown, email <Email /> with the link and the reason. We will review it and remove it where we should.
+        </p>
+      </>
     ),
   },
   {
@@ -182,13 +187,21 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms of Service"
-      updated="December 6, 2026"
+      updated="December 22, 2026"
       intro={
         <p>
           These terms are the agreement between you and OSHunt. By creating an account or using OSHunt, you accept them and the <A href="/privacy">Privacy Policy</A>. If you do not agree, please do not use OSHunt.
         </p>
       }
+      summary={[
+        "OSHunt is free, independent and not affiliated with GitHub. Features can change or stop.",
+        "Results are suggestions. Issue matches, merge odds, bounty amounts and AI briefings can be wrong, so check the issue and the project's rules before you start.",
+        "Bounties come from third parties. OSHunt does not offer, hold, pay or check them.",
+        "Be fair: no scraping, no spam pull requests and no getting around the usage limits.",
+        "You keep ownership of your code and what you save. Donations are voluntary gifts, not a purchase.",
+      ]}
       sections={SECTIONS}
+      related={{ href: "/privacy", label: "Read the Privacy Policy" }}
     />
   )
 }
