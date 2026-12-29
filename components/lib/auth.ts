@@ -1,9 +1,9 @@
 import crypto from "crypto"
-import { promisify } from "util"
 import NextAuth, { CredentialsSignin } from "next-auth"
 import Credentials from "next-auth/providers/credentials"
 import GitHub from "next-auth/providers/github"
 import Google from "next-auth/providers/google"
+import { derivePasswordKey } from "@/components/lib/passwordKey"
 import { prisma } from "@/components/lib/prisma"
 import { upsertGitHubConnection } from "@/components/lib/github-connection"
 import { isBlocked } from "@/app/admin/lib/store"
@@ -52,11 +52,9 @@ export function verifyPassword(password: string, storedHash?: string | null) {
   return crypto.timingSafeEqual(Buffer.from(hash, "hex"), Buffer.from(candidate, "hex"))
 }
 
-const pbkdf2 = promisify(crypto.pbkdf2)
-
 export async function hashPasswordAsync(password: string) {
   const salt = crypto.randomBytes(16).toString("hex")
-  const hash = (await pbkdf2(password, salt, 120000, 64, "sha512")).toString("hex")
+  const hash = (await derivePasswordKey(password, salt)).toString("hex")
   return `${salt}:${hash}`
 }
 
@@ -64,7 +62,7 @@ export async function verifyPasswordAsync(password: string, storedHash?: string 
   if (!storedHash || !password) return false
   const [salt, hash] = storedHash.split(":")
   if (!salt || !hash) return false
-  const candidate = await pbkdf2(password, salt, 120000, 64, "sha512")
+  const candidate = await derivePasswordKey(password, salt)
   const expected = Buffer.from(hash, "hex")
   return expected.length === candidate.length && crypto.timingSafeEqual(expected, candidate)
 }
