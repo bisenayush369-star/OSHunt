@@ -146,7 +146,7 @@ const labelClass = "text-[13px] font-medium leading-none text-[#a3a3a3]"
 const linkClass =
   "rounded-sm text-[#a8ff3e] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a8ff3e]/50"
 const subtleLinkClass =
-  "-my-[5px] inline-flex min-h-6 cursor-pointer items-center rounded-sm bg-transparent p-0 text-[12px] font-medium text-[#8a8a8a] transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a8ff3e]/50 disabled:cursor-not-allowed disabled:opacity-50"
+  "-my-[5px] inline-flex min-h-6 [@media(pointer:coarse)]:-my-[11px] [@media(pointer:coarse)]:min-h-9 cursor-pointer items-center rounded-sm bg-transparent p-0 text-[12px] font-medium text-[#8a8a8a] transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a8ff3e]/50 disabled:cursor-not-allowed disabled:opacity-50"
 const legalLinkClass = "text-[#b3b3b3] underline underline-offset-2 transition-colors hover:text-white"
 // "Back to sign in" under the reset form: same quiet style as the other secondary links, taller hit area on touch.
 const backLinkClass =
@@ -155,7 +155,7 @@ const backLinkClass =
 // 16px on touch keeps iOS Safari from zooming into the field on focus.
 const inputClass = cn(
   control,
-  "auth-field border-[#262626] bg-[#1a1a1a] px-3.5 text-[14px] text-[#ededed] shadow-none transition-[border-color,box-shadow] duration-150",
+  "auth-field border-[#262626] bg-[#1a1a1a] px-3.5 text-[15px] text-[#ededed] shadow-none transition-[border-color,box-shadow] duration-150",
   "placeholder:text-[#858585] hover:border-[#333333] dark:bg-[#1a1a1a]",
   "focus-visible:border-[#a8ff3e]/55 focus-visible:ring-[3px] focus-visible:ring-[#a8ff3e]/15",
   "disabled:cursor-not-allowed disabled:opacity-60 [@media(pointer:coarse)]:!text-base"
@@ -339,7 +339,7 @@ function SignInPanel({
               <m.div
                 variants={rise}
                 aria-hidden
-                className="my-4 flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[#8a8a8a]"
+                className="my-4 flex items-center gap-3 text-[12px] font-medium uppercase tracking-[0.08em] text-[#8a8a8a]"
               >
                 <span className="h-px flex-1 bg-[#222222]" />
                 or

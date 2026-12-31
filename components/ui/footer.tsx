@@ -1,6 +1,5 @@
 import Image from "next/image"
 import Link from "next/link"
-import { Heart } from "lucide-react"
 import { FOOTER_COLUMNS, SUPPORT_LINK } from "@/components/site/config"
 import Wordmark from "@/components/site/wordmark"
 import { GITHUB_URL, X_URL } from "@/lib/site-urls"
@@ -28,42 +27,40 @@ const COLUMNS = FOOTER_COLUMNS.slice(0, 3).map((column, index) =>
 )
 
 const linkClass =
-  "os-focus inline-flex min-h-11 touch-manipulation items-center rounded-sm text-[15px] leading-[1.35] transition-colors duration-150 [-webkit-tap-highlight-color:transparent] hover:text-[var(--os-fg,#ededed)] active:text-[var(--os-fg,#ededed)]"
+  "os-focus inline-flex min-h-11 touch-manipulation items-center rounded-sm text-[13px] font-medium leading-[1.2] tracking-[-0.13px] [@media(pointer:fine)]:min-h-8 transition-colors duration-150 [-webkit-tap-highlight-color:transparent] hover:text-[var(--os-fg,#ededed)] active:text-[var(--os-fg,#ededed)]"
 
 export default function Footer() {
   return (
     <footer className="os-sans border-t border-[color:var(--os-line,#1d1d1f)] bg-[var(--os-bg,#090909)] text-[var(--os-mut,#a1a1a8)]">
-      <div className="os-wrap max-w-[1100px] pb-[calc(1.75rem+env(safe-area-inset-bottom,0px))] pt-14">
-        <Link
-          href="/"
-          aria-label="OSHunt home"
-          className="os-focus -ml-1 inline-flex touch-manipulation items-center gap-3 rounded-md p-1 [-webkit-tap-highlight-color:transparent]"
-        >
-          {/* white.png has an opaque black background; screen blending drops it into the footer colour. */}
-          <Image src="/white.png" alt="" width={36} height={36} className="h-9 w-9 mix-blend-screen" />
-          <Wordmark className="text-[22px]" />
-        </Link>
-        <p className="mt-5 max-w-[26rem] text-[16px] leading-[1.75]">
-          Find open-source work you can finish, with a briefing on the repo before you start.
-        </p>
-
-        <nav aria-label="Footer" className="mt-8 flex flex-wrap gap-x-12 gap-y-4">
-          {COLUMNS.map((column) => (
-            <ul key={column.title} aria-label={column.title} className="min-w-0">
-              {column.links.map((link) => (
-                <li key={`${column.title}-${link.label}`}>
-                  <Link href={link.href} className={linkClass}>
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ))}
-        </nav>
+      <div className="mx-auto w-full max-w-[1263px] px-4 pb-[calc(64px+env(safe-area-inset-bottom,0px))] pt-[64px] sm:px-[32px]">
+        <div className="flex flex-col items-start gap-8 lg:flex-row lg:justify-between">
+          <Link
+            href="/"
+            aria-label="OSHunt home"
+            className="os-focus -ml-1 inline-flex touch-manipulation items-center gap-3 rounded-md p-1 [-webkit-tap-highlight-color:transparent]"
+          >
+            {/* white.png has an opaque black background; screen blending drops it into the footer colour. */}
+            <Image src="/white.png" alt="" width={36} height={36} className="h-9 w-9 mix-blend-screen" />
+            <Wordmark className="text-[22px]" />
+          </Link>
+          <nav aria-label="Footer" className="flex flex-wrap gap-x-12 gap-y-4">
+            {COLUMNS.map((column) => (
+              <ul key={column.title} aria-label={column.title} className="min-w-0">
+                {column.links.map((link) => (
+                  <li key={`${column.title}-${link.label}`}>
+                    <Link href={link.href} className={linkClass}>
+                      {link.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ))}
+          </nav>
+        </div>
 
         <div className="mt-8 border-t border-[color:var(--os-line,#1d1d1f)] pt-6">
           <div className="flex items-center justify-between gap-4">
-            <p className="flex min-w-0 flex-wrap gap-x-1.5 text-[14px] leading-[1.6]">
+            <p className="flex min-w-0 flex-wrap gap-x-1.5 text-[12px] leading-[1.2] tracking-[-0.12px]">
               <span className="whitespace-nowrap">&copy; {new Date().getFullYear()} OSHunt.</span>
               <span className="whitespace-nowrap">All rights reserved.</span>
             </p>
@@ -75,9 +72,9 @@ export default function Footer() {
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={item.label}
-                    className="os-focus flex h-11 w-11 touch-manipulation items-center justify-center rounded-md text-[var(--os-mut,#a1a1a8)] transition-colors duration-150 [-webkit-tap-highlight-color:transparent] hover:text-[var(--os-fg,#ededed)] active:text-[var(--os-fg,#ededed)]"
+                    className="os-focus flex h-11 w-11 [@media(pointer:fine)]:h-10 [@media(pointer:fine)]:w-10 touch-manipulation items-center justify-center rounded-md text-[var(--os-mut,#a1a1a8)] transition-colors duration-150 [-webkit-tap-highlight-color:transparent] hover:text-[var(--os-fg,#ededed)] active:text-[var(--os-fg,#ededed)]"
                   >
-                    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[22px] w-[22px] fill-current">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px] fill-current">
                       <path d={item.path} />
                     </svg>
                   </a>
@@ -85,17 +82,6 @@ export default function Footer() {
               ))}
             </ul>
           </div>
-          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[14px] leading-[1.6]">
-            <span className="inline-flex items-center gap-x-1.5 whitespace-nowrap">
-              Built with
-              <Heart aria-label="love" role="img" className="h-3.5 w-3.5 text-[var(--os-ac,#a8ff3e)]" fill="currentColor" strokeWidth={0} />
-              by Ayush
-            </span>
-            <span>for open source contributors</span>
-          </p>
-          <p className="mt-4 max-w-[70ch] text-[12px] leading-[1.6] opacity-80">
-            OSHunt is an independent project. It is not affiliated with or endorsed by GitHub. Product names and logos belong to their owners.
-          </p>
         </div>
       </div>
     </footer>

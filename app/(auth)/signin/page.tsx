@@ -166,7 +166,7 @@ const legalLinkClass = "text-[#b3b3b3] underline underline-offset-2 transition-c
 // 16px on touch keeps iOS Safari from zooming into the field on focus.
 const inputClass = cn(
   control,
-  "auth-field border-[#262626] bg-[#1a1a1a] px-3.5 text-[14px] text-[#ededed] shadow-none transition-[border-color,box-shadow] duration-150",
+  "auth-field border-[#262626] bg-[#1a1a1a] px-3.5 text-[15px] text-[#ededed] shadow-none transition-[border-color,box-shadow] duration-150",
   "placeholder:text-[#858585] hover:border-[#333333] dark:bg-[#1a1a1a]",
   "focus-visible:border-[#a8ff3e]/55 focus-visible:ring-[3px] focus-visible:ring-[#a8ff3e]/15",
   "disabled:cursor-not-allowed disabled:opacity-60 [@media(pointer:coarse)]:!text-base"
@@ -262,7 +262,7 @@ const Stepper = ({ step }: { step: 1 | 2 }) => (
       <div key={s} className="flex items-center">
         <span
           className={cn(
-            "flex size-6 items-center justify-center rounded-full text-[11px] font-semibold transition-colors duration-300",
+            "flex size-6 items-center justify-center rounded-full text-[12px] font-semibold transition-colors duration-300",
             step >= s ? "bg-[#a8ff3e] text-[#0a0a0a]" : "border border-[#2a2a2a] bg-[#1a1a1a] text-[#8a8a8a]"
           )}
         >
@@ -373,7 +373,7 @@ function StepOneForm({
 
       {PASSWORD_SIGNUP && (
         <>
-          <m.div variants={rise} aria-hidden className="my-4 flex items-center gap-3 text-[11px] font-medium uppercase tracking-[0.08em] text-[#8a8a8a]">
+          <m.div variants={rise} aria-hidden className="my-4 flex items-center gap-3 text-[12px] font-medium uppercase tracking-[0.08em] text-[#8a8a8a]">
             <span className="h-px flex-1 bg-[#222222]" />
             or
             <span className="h-px flex-1 bg-[#222222]" />
@@ -480,9 +480,9 @@ function StepTwoForm({
             const id = `use-case-${i}`
             const selected = useCase === opt
             return (
-              <label key={opt} htmlFor={id} className={cn("flex min-h-11 cursor-pointer items-center justify-between gap-4 px-3.5 py-2.5 transition-colors duration-150", i < USE_CASES.length - 1 && "border-b border-[#262626]", selected ? "bg-[#222222]" : "bg-[#1a1a1a] hover:bg-[#1f1f1f]")}>
+              <label key={opt} htmlFor={id} className={cn("flex min-h-[38px] cursor-pointer items-center justify-between gap-4 px-3.5 py-2 transition-colors duration-150 [@media(pointer:coarse)]:min-h-11", i < USE_CASES.length - 1 && "border-b border-[#262626]", selected ? "bg-[#222222]" : "bg-[#1a1a1a] hover:bg-[#1f1f1f]")}>
                 <span className={cn("text-[14px] transition-colors", selected ? "font-medium text-white" : "text-[#a3a3a3]")}>{opt}</span>
-                <RadioGroupItem value={opt} id={id} className="size-[18px] border-2 border-[#3a3a3a] bg-transparent shadow-none focus-visible:border-[#a8ff3e] focus-visible:ring-[3px] focus-visible:ring-[#a8ff3e]/25 data-[state=checked]:border-[#a8ff3e] dark:bg-transparent [&_svg]:fill-[#a8ff3e] [&_svg]:stroke-[#a8ff3e]" />
+                <RadioGroupItem value={opt} id={id} className="size-4 border-2 border-[#3a3a3a] bg-transparent shadow-none focus-visible:border-[#a8ff3e] focus-visible:ring-[3px] focus-visible:ring-[#a8ff3e]/25 data-[state=checked]:border-[#a8ff3e] dark:bg-transparent [&_svg]:fill-[#a8ff3e] [&_svg]:stroke-[#a8ff3e]" />
               </label>
             )
           })}

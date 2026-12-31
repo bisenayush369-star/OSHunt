@@ -1282,18 +1282,19 @@ const HUNT_CSS = `
 .oshunt-footer { display: none !important; }
 /* JetBrains Mono is the site's only typeface. The body rule is for the menus and the drawer, which render outside .hunt-root. */
 body { font-family: var(--os-mono, "JetBrains Mono", ui-monospace, monospace); }
-/* Looks like 80% browser zoom at 100% on desktop. Heights and widths tied to the window are divided by the zoom so full-screen layouts still fill it. */
-:root { --hz: 1; }
-/* CSS zoom does not change media queries, so every breakpoint in this file is the usual one times 0.8 (sm 512, md 614, lg 819, xl 1024): at 80% the layout then switches at the same window widths as real 80% browser zoom. */
-@media (min-width: 512px) { html { zoom: 0.8 !important; } :root { --hz: 0.8; } }
+/* Compact desktop scale, the same as the other app pages: spacing at 80% (h-10 is 32px) and matching corners. Only for a
+   mouse or trackpad at 640px and up, so phones and tablets keep the bigger touch targets. The navbar is left alone. */
+@media (min-width: 640px) and (pointer: fine) {
+  .hunt-body, .hunt-sheet, .hunt-dialog, .hunt-menu, .hunt-tip { --spacing: .2rem; --radius-sm: .3rem; --radius-md: .4rem; --radius-lg: .5rem; --radius-xl: .7rem; --radius-2xl: .9rem; }
+}
 .hunt-root { font-family: var(--os-mono, "JetBrains Mono", ui-monospace, monospace); }
 .hunt-root p, .hunt-dialog p, .hunt-sheet p { text-wrap: pretty; }
 
 .hunt-sheet a[href*="/gitlense"] > svg:first-child { display: none; }
 .hunt-sheet a[href*="/gitlense"]::before {
   content: "";
-  width: 16px;
-  height: 16px;
+  width: calc(var(--spacing) * 4);
+  height: calc(var(--spacing) * 4);
   flex-shrink: 0;
   background: currentColor;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m10.065 12.493-6.18 1.318a.934.934 0 0 1-1.108-.702l-.537-2.15a1.07 1.07 0 0 1 .691-1.262l13.542-4.9a1.07 1.07 0 0 1 1.32.78l.537 2.15a.934.934 0 0 1-.702 1.108l-6.18 1.318'/%3E%3Cpath d='m13.56 11.747 4.332-.944'/%3E%3Cpath d='m16 21-3.105-6.9'/%3E%3Cpath d='M8 21l3.105-6.9'/%3E%3Cpath d='M12 3v4'/%3E%3Ccircle cx='12' cy='9' r='2'/%3E%3C/svg%3E") center / contain no-repeat;
@@ -1311,15 +1312,15 @@ body { font-family: var(--os-mono, "JetBrains Mono", ui-monospace, monospace); }
 /* Repository facts and issue drawer breathing room */
 .hunt-root [aria-label="Repository"] { }
 .hunt-root .hunt-detail-facts { }
-.hunt-root section.hunt-rise { padding-top: 1.75rem; padding-bottom: 1.75rem; }
-.hunt-root section.hunt-rise > div:first-of-type { margin-bottom: 1rem; }
-.hunt-root dl.divide-y > div { min-height: 52px; padding: 0.875rem 1rem; }
-.hunt-root dl.divide-y dd { gap: 0.5rem 0.625rem; }
-.hunt-root section.hunt-rise .grid.grid-cols-2 { gap: 0.75rem; }
-.hunt-root section.hunt-rise .grid.grid-cols-2 > * { min-height: 78px; padding: 0.875rem 1rem; }
-.hunt-root section.hunt-rise ul.flex.flex-wrap { gap: 0.5rem; }
+.hunt-root section.hunt-rise { padding-top: calc(var(--spacing) * 7); padding-bottom: calc(var(--spacing) * 7); }
+.hunt-root section.hunt-rise > div:first-of-type { margin-bottom: calc(var(--spacing) * 4); }
+.hunt-root dl.divide-y > div { min-height: calc(var(--spacing) * 13); padding: calc(var(--spacing) * 3.5) calc(var(--spacing) * 4); }
+.hunt-root dl.divide-y dd { gap: calc(var(--spacing) * 2) calc(var(--spacing) * 2.5); }
+.hunt-root section.hunt-rise .grid.grid-cols-2 { gap: calc(var(--spacing) * 3); }
+.hunt-root section.hunt-rise .grid.grid-cols-2 > * { min-height: calc(var(--spacing) * 19.5); padding: calc(var(--spacing) * 3.5) calc(var(--spacing) * 4); }
+.hunt-root section.hunt-rise ul.flex.flex-wrap { gap: calc(var(--spacing) * 2); }
 .hunt-root section.hunt-rise ul.flex.flex-wrap > li { line-height: 1.5; }
-.hunt-root section.hunt-rise > div.rounded-xl > div { padding-top: 1rem; padding-bottom: 1rem; }
+.hunt-root section.hunt-rise > div.rounded-xl > div { padding-top: calc(var(--spacing) * 4); padding-bottom: calc(var(--spacing) * 4); }
 .hunt-root section.hunt-rise > div.rounded-xl > div:nth-child(n+2) { margin-top: 0; }
 .hunt-root .rounded-lg.border.border-white\/\[0\.08\] { }
 
@@ -1386,11 +1387,11 @@ body { font-family: var(--os-mono, "JetBrains Mono", ui-monospace, monospace); }
 .hunt-scope::before { content: ""; position: absolute; inset: 0; border-radius: 9999px; background: conic-gradient(from 0deg, transparent 0deg, transparent 300deg, rgba(255,255,255,.05) 335deg, rgba(255,255,255,.2) 359deg, rgba(255,255,255,.5) 360deg); animation: hunt-sweep 7s linear infinite; }
 .hunt-blip { position: absolute; left: var(--x); top: var(--y); width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 9999px; background: #a8ff3e; opacity: .8; }
 
-/* Drawers and sheets. Widths are forced because shadcn versions disagree on the default (w-3/4, min-[512px]:max-w-sm).
+/* Drawers and sheets. Widths are forced because shadcn versions disagree on the default (w-3/4, sm:max-w-sm).
    Layering and the open/close motion are set here too, so they behave the same whatever the project's shadcn version
    or its navbar do: the panel and its backdrop sit above any sticky header (the avatar used to cover the close button). */
-.hunt-filters-drawer { width: min(100vw, 420px) !important; max-width: none !important; }
-.hunt-detail-drawer { width: min(100vw, 600px) !important; max-width: none !important; }
+.hunt-filters-drawer { width: min(100vw, calc(var(--spacing) * 105)) !important; max-width: none !important; }
+.hunt-detail-drawer { width: min(100vw, calc(var(--spacing) * 150)) !important; max-width: none !important; }
 body:has(.hunt-sheet) [data-slot="sheet-overlay"] { z-index: 999 !important; background-color: rgba(3,3,3,.66) !important; -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 body:has(.hunt-sheet) [data-slot="sheet-overlay"][data-state="open"] { animation: hunt-fade .45s cubic-bezier(.22,1,.36,1) both !important; }
 body:has(.hunt-sheet) [data-slot="sheet-overlay"][data-state="closed"] { animation: hunt-fade-out .3s ease-out both !important; }
@@ -1409,8 +1410,8 @@ body:has(.hunt-sheet) [data-slot="sheet-overlay"][data-state="closed"] { animati
 .hunt-dialog { position: fixed; z-index: 1001; inset: 0; }
 .hunt-dialog[data-state="open"] { animation: hunt-in-bottom .5s cubic-bezier(.22,1,.36,1) both; }
 .hunt-dialog[data-state="closed"] { animation: hunt-out-bottom .22s ease-in both; }
-@media (min-width: 512px) {
-  .hunt-dialog { inset: 0; margin: auto; height: min(calc(88dvh / var(--hz)), 740px); width: min(calc(94vw / var(--hz)), 860px); }
+@media (min-width: 640px) {
+  .hunt-dialog { inset: 0; margin: auto; height: min(88dvh, calc(var(--spacing) * 185)); width: min(94vw, 768px); }
   .hunt-dialog[data-state="open"] { animation-name: hunt-pop-in; }
   .hunt-dialog[data-state="closed"] { animation-name: hunt-pop-out; }
 }
@@ -1474,7 +1475,7 @@ function SectionTitle({
   className?: string
 }) {
   return (
-    <div className={cn("mb-2.5 flex min-h-[20px] items-center justify-between gap-3", className)}>
+    <div className={cn("mb-2.5 flex min-h-5 items-center justify-between gap-3", className)}>
       <Tag className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-400">{children}</Tag>
       {aside}
     </div>
@@ -1493,7 +1494,7 @@ const OUTLINE_BTN =
 
 /** Small bordered actions on a row (40px touch target on phones, 32px from lg). */
 const ACTION_BTN =
-  "inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.02] px-3 text-[12.5px] font-medium text-neutral-300 transition-[background-color,border-color,color,transform] duration-150 hover:border-white/20 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.97] min-[819px]:h-8"
+  "inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.02] px-3 text-[12.5px] font-medium text-neutral-300 transition-[background-color,border-color,color,transform] duration-150 hover:border-white/20 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.97] lg:h-8"
 
 /** The close button every drawer and dialog shares: a visible 40px target in the same corner each time. */
 const CLOSE_BTN =
@@ -1526,7 +1527,7 @@ function Avatar({ login, size = 24, className }: { login: string | null; size?: 
         "relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/10 bg-neutral-800 font-mono text-[10px] font-semibold uppercase text-neutral-300",
         className
       )}
-      style={{ width: size, height: size }}
+      style={{ width: `calc(var(--spacing) * ${size / 4})`, height: `calc(var(--spacing) * ${size / 4})` }}
     >
       {(login ?? "?").slice(0, 1)}
       {login && !failed && (
@@ -1562,7 +1563,7 @@ const LINK_FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-inset f
 
 function Dot({ tone }: { tone: "good" | "warn" | "bad" | "muted" }) {
   const color = { good: "bg-emerald-400", warn: "bg-amber-400", bad: "bg-rose-500", muted: "bg-neutral-500" }[tone]
-  return <span aria-hidden="true" className={cn("h-[7px] w-[7px] shrink-0 rounded-full", color)} />
+  return <span aria-hidden="true" className={cn("h-1.75 w-1.75 shrink-0 rounded-full", color)} />
 }
 
 const CHIP_SOFT = "inline-flex items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 text-[12px] text-neutral-300"
@@ -1594,7 +1595,7 @@ function Reveal({ children }: { children: ReactNode }) {
 function LevelBadge({ level, className }: { level: Difficulty; className?: string }) {
   return (
     <span className={cn(CHIP_SOFT, "py-0.5 text-[11.5px]", className)}>
-      <span aria-hidden="true" className={cn("h-[7px] w-[7px] shrink-0 rounded-full", DIFF[level].dot)} />
+      <span aria-hidden="true" className={cn("h-1.75 w-1.75 shrink-0 rounded-full", DIFF[level].dot)} />
       {DIFF[level].label}
     </span>
   )
@@ -1606,7 +1607,7 @@ const stackOf = (issue: Issue) => stackKey(issue.matchedLanguage || issue.langua
 
 /** The pill the stack chips and the level tabs share. The highlight behind the active one glides from pill to pill. */
 const PILL =
-  "relative inline-flex h-10 shrink-0 cursor-pointer items-center rounded-full border px-3.5 text-[13px] font-medium outline-none transition-[border-color,color] duration-200 focus-visible:ring-2 focus-visible:ring-white/50 disabled:cursor-not-allowed disabled:opacity-40 min-[819px]:h-8"
+  "relative inline-flex h-10 shrink-0 cursor-pointer items-center rounded-full border px-3.5 text-[13px] font-medium outline-none transition-[border-color,color] duration-200 focus-visible:ring-2 focus-visible:ring-white/50 disabled:cursor-not-allowed disabled:opacity-40 lg:h-8"
 const PILL_ON = "border-transparent text-white"
 const PILL_OFF = "border-white/[0.09] bg-white/[0.02] text-neutral-300 hover:border-white/20 hover:text-white"
 const PILL_HIGHLIGHT = "absolute inset-0 rounded-full border border-white/25 bg-white/[0.1]"
@@ -1634,7 +1635,7 @@ function StackSwitch({ picks, counts, value, onChange }: { picks: string[]; coun
   const total = picks.reduce((sum, p) => sum + (counts[stackKey(p)] ?? 0), 0)
   const items: { key: string | null; label: string; n: number }[] = [{ key: null, label: "All stacks", n: total }, ...picks.map((p) => ({ key: p, label: p, n: counts[stackKey(p)] ?? 0 }))]
   return (
-    <div ref={rowRef} role="group" aria-label="Show issues for one stack" className="hunt-hide-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 py-0.5 min-[512px]:mx-0 min-[512px]:px-0">
+    <div ref={rowRef} role="group" aria-label="Show issues for one stack" className="hunt-hide-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 py-0.5 sm:mx-0 sm:px-0">
       {items.map((it) => {
         const active = it.key === value
         return (
@@ -1708,7 +1709,7 @@ function DifficultyPicker({ value, onChange }: { value: Difficulty; onChange: (v
               <span
                 aria-hidden="true"
                 className={cn(
-                  "flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border transition-colors duration-200",
+                  "flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full border transition-colors duration-200",
                   active ? "border-transparent bg-neutral-100 text-neutral-900" : "border-white/25"
                 )}
               >
@@ -1759,14 +1760,14 @@ function SwitchRow({
       <span
         aria-hidden="true"
         className={cn(
-          "relative h-[22px] w-10 shrink-0 rounded-full border transition-colors duration-200",
+          "relative h-5.5 w-10 shrink-0 rounded-full border transition-colors duration-200",
           checked ? "border-transparent bg-neutral-100" : "border-white/25 bg-white/[0.06]"
         )}
       >
         <span
           className={cn(
-            "absolute left-[2px] top-[2px] h-4 w-4 rounded-full transition-[transform,background-color] duration-200 ease-[cubic-bezier(.22,1,.36,1)]",
-            checked ? "translate-x-[18px] bg-neutral-900" : "translate-x-0 bg-neutral-300"
+            "absolute left-0.5 top-0.5 h-4 w-4 rounded-full transition-[transform,background-color] duration-200 ease-[cubic-bezier(.22,1,.36,1)]",
+            checked ? "translate-x-4.5 bg-neutral-900" : "translate-x-0 bg-neutral-300"
           )}
         />
       </span>
@@ -1817,12 +1818,12 @@ function StackTile({ option, selected, atLimit, onToggle }: { option: LanguageOp
       onClick={onToggle}
       title={blocked ? `Limit of ${MAX_PICKS} reached. Remove one to add another.` : undefined}
       className={cn(
-        "group/t flex min-h-[52px] w-full cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left outline-none transition-[background-color,border-color,transform] duration-150 focus-visible:ring-2 focus-visible:ring-white/60 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40",
+        "group/t flex min-h-13 w-full cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left outline-none transition-[background-color,border-color,transform] duration-150 focus-visible:ring-2 focus-visible:ring-white/60 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40",
         selected ? "border-white/35 bg-white/[0.09]" : "border-white/[0.08] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]"
       )}
     >
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-white/10 bg-black/30">
-        <TechIcon option={option} className="h-[18px] w-[18px]" />
+        <TechIcon option={option} className="h-4.5 w-4.5" />
       </span>
       <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-neutral-100">{option.label}</span>
       <span
@@ -1897,24 +1898,24 @@ function PickerBody({ picks, onChange }: { picks: string[]; onChange: (next: str
 
   return (
     <>
-      <div className="flex shrink-0 items-start gap-3 px-4 pb-3 pt-4 min-[512px]:px-5 min-[512px]:pt-5">
+      <div className="flex shrink-0 items-start gap-3 px-4 pb-3 pt-4 sm:px-5 sm:pt-5">
         <span aria-hidden="true" className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#090909] ring-1 ring-white/10">
           <HuntMark className="h-7 w-7" />
         </span>
         <div className="min-w-0 flex-1">
-          <DialogPrimitive.Title className="text-[18px] font-semibold leading-tight tracking-tight text-white">Choose your stack</DialogPrimitive.Title>
+          <DialogPrimitive.Title className="text-[18px] sm:text-[16px] font-semibold leading-tight tracking-tight text-white">Choose your stack</DialogPrimitive.Title>
           <DialogPrimitive.Description className="mt-1 text-[12.5px] leading-snug text-neutral-400">
             Pick up to {MAX_PICKS}. A language finds repos written in it. A framework or tool finds issues that mention it.
           </DialogPrimitive.Description>
         </div>
         <DialogPrimitive.Close asChild>
           <button type="button" aria-label="Close stack picker" className={CLOSE_BTN}>
-            <X className="h-[18px] w-[18px]" strokeWidth={2} />
+            <X className="h-4.5 w-4.5" strokeWidth={2} />
           </button>
         </DialogPrimitive.Close>
       </div>
 
-      <div className="shrink-0 space-y-2.5 border-b border-white/[0.07] px-4 pb-3 min-[512px]:px-5">
+      <div className="shrink-0 space-y-2.5 border-b border-white/[0.07] px-4 pb-3 sm:px-5">
         <div className="relative">
           <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-neutral-400" strokeWidth={2} />
           <input
@@ -1939,7 +1940,7 @@ function PickerBody({ picks, onChange }: { picks: string[]; onChange: (next: str
             placeholder="Search: react, py, postgres, k8s..."
             aria-label="Search languages, frameworks and tools"
             // 16px on phones: iOS Safari zooms the page when a smaller field is focused.
-            className="h-11 w-full rounded-lg border border-white/10 bg-white/[0.03] pl-10 pr-11 text-base text-neutral-100 outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-neutral-400 hover:border-white/20 focus:border-white/45 focus:ring-2 focus:ring-white/10 min-[512px]:text-[14px]"
+            className="h-11 w-full rounded-lg border border-white/10 bg-white/[0.03] pl-10 pr-11 text-base text-neutral-100 outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-neutral-400 hover:border-white/20 focus:border-white/45 focus:ring-2 focus:ring-white/10 sm:text-[13px]"
           />
           {query && (
             <button
@@ -1953,7 +1954,7 @@ function PickerBody({ picks, onChange }: { picks: string[]; onChange: (next: str
           )}
         </div>
 
-        <div role="group" aria-label="Category" className="hunt-hide-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 min-[512px]:-mx-5 min-[512px]:px-5">
+        <div role="group" aria-label="Category" className="hunt-hide-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:-mx-5 sm:px-5">
           {["all", ...PICKER_CATEGORIES].map((c) => {
             const active = !q && category === c
             return (
@@ -1978,16 +1979,16 @@ function PickerBody({ picks, onChange }: { picks: string[]; onChange: (next: str
         </div>
       </div>
 
-      <div ref={listRef} onKeyDown={onGridKeyDown} className="hunt-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 min-[512px]:px-5">
+      <div ref={listRef} onKeyDown={onGridKeyDown} className="hunt-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 sm:px-5">
         <p role="status" className="sr-only">
           {q ? `${results.length} ${results.length === 1 ? "match" : "matches"}` : ""}
         </p>
         {q && results.length === 0 ? (
-          <div className="mx-auto flex max-w-xs flex-col items-center px-2 py-14 text-center">
+          <div className="mx-auto flex max-w-80 flex-col items-center px-2 py-14 text-center">
             <span className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-neutral-300">
               <Search className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
             </span>
-            <p className="text-[15px] font-semibold text-neutral-100">Nothing matches &ldquo;{q}&rdquo;</p>
+            <p className="text-[15px] sm:text-[14px] font-semibold text-neutral-100">Nothing matches &ldquo;{q}&rdquo;</p>
             <p className="mt-1 text-[13px] leading-relaxed text-neutral-400">Try the short name: js, ts, py, go, k8s or pg all work.</p>
           </div>
         ) : (
@@ -1997,7 +1998,7 @@ function PickerBody({ picks, onChange }: { picks: string[]; onChange: (next: str
                 {s.title}
                 <span className="tabular-nums">{s.options.length}</span>
               </h3>
-              <div className="grid grid-cols-2 gap-2 min-[512px]:grid-cols-3 min-[614px]:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
                 {s.options.map((o) => (
                   <StackTile key={o.value} option={o} selected={isPicked(o)} atLimit={atLimit} onToggle={() => toggle(o)} />
                 ))}
@@ -2007,7 +2008,7 @@ function PickerBody({ picks, onChange }: { picks: string[]; onChange: (next: str
         )}
       </div>
 
-      <div className="shrink-0 border-t border-white/[0.07] bg-[#0b0b0b] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 min-[512px]:rounded-b-2xl min-[512px]:px-5 min-[512px]:pb-4">
+      <div className="shrink-0 border-t border-white/[0.07] bg-[#0b0b0b] px-4 pb-[max(calc(var(--spacing)*4),env(safe-area-inset-bottom))] pt-3 sm:rounded-b-2xl sm:px-5 sm:pb-4">
         <div className="flex items-end gap-3">
           <div className="min-w-0 flex-1">
             <p className="mb-1.5 flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.14em] text-neutral-400">
@@ -2027,7 +2028,7 @@ function PickerBody({ picks, onChange }: { picks: string[]; onChange: (next: str
               )}
             </p>
             {picks.length === 0 ? (
-              <p className="flex min-h-[32px] items-center text-[13px] text-neutral-400">Nothing selected yet.</p>
+              <p className="flex min-h-8 items-center text-[13px] text-neutral-400">Nothing selected yet.</p>
             ) : (
               <ul aria-label="Selected stack" className="flex flex-wrap gap-1.5">
                 {picks.map((p) => (
@@ -2055,7 +2056,7 @@ function StackPicker({ open, onOpenChange, picks, onChange }: { open: boolean; o
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="hunt-overlay" />
         <DialogPrimitive.Content
-          className="hunt-dialog hunt-root flex flex-col overflow-hidden bg-[#0b0b0b] text-neutral-200 outline-none min-[512px]:rounded-2xl min-[512px]:border min-[512px]:border-white/10 min-[512px]:shadow-[0_30px_80px_rgba(0,0,0,0.7)]"
+          className="hunt-dialog hunt-root flex flex-col overflow-hidden bg-[#0b0b0b] text-neutral-200 outline-none sm:rounded-2xl sm:border sm:border-white/10 sm:shadow-[0_30px_80px_rgba(0,0,0,0.7)]"
           style={{ colorScheme: "dark" }}
           onOpenAutoFocus={(e) => {
             // Typing straight away is right on a desktop; on a phone the keyboard would cover half the list.
@@ -2151,7 +2152,7 @@ function FiltersPanel(props: FiltersPanelProps) {
                 <HuntMark className="h-7 w-7" />
               </span>
               <div className="min-w-0">
-                <h1 className="text-[18px] font-semibold leading-tight tracking-tight text-white">Hunt Issues</h1>
+                <h1 className="text-[18px] sm:text-[15px] font-semibold leading-tight tracking-tight text-white">Hunt Issues</h1>
                 <p className="text-[12.5px] leading-snug text-neutral-400">Real bugs from real repos, matched to your stack</p>
               </div>
             </div>
@@ -2185,7 +2186,7 @@ function FiltersPanel(props: FiltersPanelProps) {
         </div>
       </div>
 
-      <div className="relative shrink-0 border-t border-white/[0.06] bg-[#0b0b0b] px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
+      <div className="relative shrink-0 border-t border-white/[0.06] bg-[#0b0b0b] px-5 pb-[max(calc(var(--spacing)*4),env(safe-area-inset-bottom))] pt-4">
         {/* soft fade so scrolled content slides under the pinned buttons instead of being sliced */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-[#0b0b0b] to-transparent" />
         <div className="flex items-center gap-2.5">
@@ -2258,7 +2259,7 @@ function ActivityStatus({ issue }: { issue: Issue }) {
       <TooltipTrigger asChild>
         {/* z-[1] lifts it above the row's click area so the tooltip can open on hover */}
         <span className={cn("relative z-[1] inline-flex shrink-0 items-center gap-1.5 text-[12px]", inactive ? "font-medium text-rose-300" : "text-neutral-400")}>
-          <span aria-hidden="true" className={cn("h-[7px] w-[7px] shrink-0 rounded-full", inactive ? "bg-rose-500" : "bg-emerald-400")} />
+          <span aria-hidden="true" className={cn("h-1.75 w-1.75 shrink-0 rounded-full", inactive ? "bg-rose-500" : "bg-emerald-400")} />
           <span>{inactive ? `Inactive${since ? ` ${shortDuration(since)}` : ""}` : "Active"}</span>
           {/* the tooltip is hover-only, so screen readers get the same detail inline (and it isn't an extra tab stop on every row) */}
           <span className="sr-only">. {tip}</span>
@@ -2266,7 +2267,7 @@ function ActivityStatus({ issue }: { issue: Issue }) {
       </TooltipTrigger>
       <TooltipContent
         side="top"
-        className="border border-white/10 bg-[#1a1a1a] text-[12px] text-neutral-200 [&_svg]:bg-[#1a1a1a] [&_svg]:fill-[#1a1a1a]"
+        className="hunt-tip border border-white/10 bg-[#1a1a1a] text-[12px] text-neutral-200 [&_svg]:bg-[#1a1a1a] [&_svg]:fill-[#1a1a1a]"
       >
         {tip}
       </TooltipContent>
@@ -2285,9 +2286,9 @@ const ODDS_UI: Record<Odds, { word: string; cell: string }> = {
 /** One bar per real pull request, oldest on the left. Coloured means merged, grey means closed without merging. */
 function MergeStrip({ strip, mergedClass, size = "sm" }: { strip: readonly ("m" | "c")[]; mergedClass: string; size?: "sm" | "md" }) {
   return (
-    <span aria-hidden="true" className="inline-flex items-end gap-[2px]">
+    <span aria-hidden="true" className="inline-flex items-end gap-0.5">
       {strip.map((cell, i) => (
-        <span key={i} className={cn("rounded-[1px]", size === "sm" ? "h-3 w-[4px]" : "h-4 w-[6px]", cell === "m" ? mergedClass : "bg-white/20")} />
+        <span key={i} className={cn("rounded-[1px]", size === "sm" ? "h-3 w-1" : "h-4 w-1.5", cell === "m" ? mergedClass : "bg-white/20")} />
       ))}
     </span>
   )
@@ -2317,7 +2318,7 @@ function MergeOdds({ record }: { record: MergeRecord | null | undefined }) {
           <span className="sr-only">. {heading}. {tip}</span>
         </span>
       </TooltipTrigger>
-      <TooltipContent side="top" className="max-w-[260px] border border-white/10 bg-[#1a1a1a] text-[12px] text-neutral-200 [&_svg]:bg-[#1a1a1a] [&_svg]:fill-[#1a1a1a]">
+      <TooltipContent side="top" className="hunt-tip max-w-65 border border-white/10 bg-[#1a1a1a] text-[12px] text-neutral-200 [&_svg]:bg-[#1a1a1a] [&_svg]:fill-[#1a1a1a]">
         <span className="font-medium text-neutral-50">{heading}</span>
         <br />
         {tip}
@@ -2358,7 +2359,7 @@ function BountyTag({ bounty }: { bounty: Bounty | null }) {
   return (
     <span title={tip} className="relative z-[1] ml-auto flex shrink-0 flex-col items-end gap-1 pt-px text-right leading-none">
       {bounty.amount ? (
-        <span aria-hidden="true" className="font-mono text-[15px] font-semibold tabular-nums text-[#a8ff3e]">
+        <span aria-hidden="true" className="font-mono text-[15px] sm:text-[14px] font-semibold tabular-nums text-[#a8ff3e]">
           {bounty.amount}
         </span>
       ) : (
@@ -2417,7 +2418,7 @@ function ProposalPanelHeading({ proposal, number, onRegenerate }: {
           {label}
         </span>
       </span>
-      <button type="button" onClick={onRegenerate} disabled={waiting} className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium text-neutral-300 transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 disabled:pointer-events-none disabled:opacity-50 min-[819px]:h-7">
+      <button type="button" onClick={onRegenerate} disabled={waiting} className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium text-neutral-300 transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 disabled:pointer-events-none disabled:opacity-50 lg:h-7">
         <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />Regenerate
       </button>
     </div>
@@ -2484,11 +2485,11 @@ function ProposalPanel({ issue, proposal, copied, onChange, onCopy, onRegenerate
   const { assignees, maintainer } = claimSignals(issue)
   const number = issueNumber(issue.html_url)
   return (
-    <div id={`proposal-${issue.id}`} className="scroll-mb-28 scroll-mt-24 border-t border-white/[0.05] bg-white/[0.015] px-4 py-4 min-[512px]:px-5 min-[614px]:pl-[4.75rem]">
+    <div id={`proposal-${issue.id}`} className="scroll-mb-28 scroll-mt-24 border-t border-white/[0.05] bg-white/[0.015] px-4 py-4 sm:px-5 md:pl-19">
       <div className="overflow-hidden rounded-xl border border-white/10 bg-[#0a0a0a] transition-[border-color,box-shadow] duration-150 focus-within:border-white/40 focus-within:ring-2 focus-within:ring-white/10">
         <ProposalPanelHeading proposal={proposal} number={number} onRegenerate={onRegenerate} />
         <ProposalPreflight issue={issue} assignees={assignees} maintainer={maintainer} onLearn={onLearn} onComments={onComments} />
-        <textarea ref={areaRef} value={text} onChange={(e) => onChange(e.target.value)} aria-label={`Claiming comment for ${issue.title}`} rows={4} className="block min-h-[104px] w-full resize-none overflow-y-auto bg-transparent px-3.5 py-3 font-mono text-base leading-relaxed text-neutral-200 outline-none min-[512px]:text-[13px]" />
+        <textarea ref={areaRef} value={text} onChange={(e) => onChange(e.target.value)} aria-label={`Claiming comment for ${issue.title}`} rows={4} className="block min-h-26 w-full resize-none overflow-y-auto bg-transparent px-3.5 py-3 font-mono text-base leading-relaxed text-neutral-200 outline-none sm:text-[13px]" />
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-white/[0.07] bg-white/[0.025] px-3 py-2">
           <span className="text-[12px] tabular-nums text-neutral-400">{text.length} characters</span>
           <ProposalCopyActions copied={copied} onCopy={onCopy} issue={issue} />
@@ -2549,7 +2550,7 @@ function IssueRow({
           else el.removeAttribute("inert")
         }}
         className={cn(
-          "group/row relative flex flex-wrap items-start gap-x-3.5 gap-y-3 px-4 py-4 transition-colors duration-150 min-[512px]:px-5 min-[614px]:flex-nowrap min-[614px]:items-center min-[614px]:gap-x-4",
+          "group/row relative flex flex-wrap items-start gap-x-3.5 gap-y-3 px-4 py-4 transition-colors duration-150 sm:px-5 md:flex-nowrap md:items-center md:gap-x-4",
           locked ? "pointer-events-none select-none opacity-60 blur-[3px]" : "hover:bg-white/[0.03]"
         )}
         aria-hidden={locked || undefined}
@@ -2558,14 +2559,14 @@ function IssueRow({
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 left-0 w-0.5 origin-center scale-y-0 bg-white/70 transition-transform duration-200 ease-out group-hover/row:scale-y-100"
         />
-        <span aria-hidden="true" className="hidden w-5 shrink-0 text-right font-mono text-[11px] tabular-nums text-[#8a8a8a] min-[819px]:block">
+        <span aria-hidden="true" className="hidden w-5 shrink-0 text-right font-mono text-[11px] tabular-nums text-[#8a8a8a] lg:block">
           {String(index + 1).padStart(2, "0")}
         </span>
 
         <RepoAvatar owner={owner.replace(/\/$/, "")} option={rowLangOpt} />
 
-        <div className="min-w-0 flex-1 basis-[calc(100%-50px)] min-[614px]:basis-0">
-          <p className="mb-1.5 flex min-w-0 items-start gap-2 text-[15px] font-medium leading-snug tracking-tight text-neutral-100">
+        <div className="min-w-0 flex-1 basis-[calc(100%_-_var(--spacing)*12.5)] md:basis-0">
+          <p className="mb-1.5 flex min-w-0 items-start gap-2 text-[15px] sm:text-[13.5px] font-medium leading-snug tracking-tight text-neutral-100">
             {/* Above the stretched button so the tooltip shows; a click on it still opens the details. */}
             <KindBadge
               kind={kind}
@@ -2634,7 +2635,7 @@ function IssueRow({
           </div>
         </div>
 
-        <div className="relative z-[1] flex w-full items-center gap-2 pl-[50px] min-[614px]:ml-auto min-[614px]:w-auto min-[614px]:shrink-0 min-[614px]:gap-1.5 min-[614px]:pl-0">
+        <div className="relative z-[1] flex w-full items-center gap-2 pl-12.5 md:ml-auto md:w-auto md:shrink-0 md:gap-1.5 md:pl-0">
           <button
             type="button"
             onClick={onToggleProposal}
@@ -2652,7 +2653,7 @@ function IssueRow({
             onClick={onCopyRepo}
             title="Copy repo link"
             aria-label={copied ? "Repo link copied" : "Copy repo link"}
-            className={cn(ACTION_BTN, "ml-auto w-10 px-0 min-[614px]:ml-0 min-[819px]:w-8", copied && "border-white/25 bg-white/[0.09] text-white")}
+            className={cn(ACTION_BTN, "ml-auto w-10 px-0 md:ml-0 lg:w-8", copied && "border-white/25 bg-white/[0.09] text-white")}
           >
             {copied ? <Check className="h-3.5 w-3.5" strokeWidth={2.25} /> : <Copy className="h-3.5 w-3.5" strokeWidth={2} />}
           </button>
@@ -2682,18 +2683,18 @@ function SkeletonRow({ i }: { i: number }) {
   return (
     <li
       aria-hidden="true"
-      className="flex items-start gap-3.5 px-4 py-4 min-[512px]:px-5 min-[614px]:items-center min-[614px]:gap-4"
+      className="flex items-start gap-3.5 px-4 py-4 sm:px-5 md:items-center md:gap-4"
       style={{ opacity: Math.max(0.3, 1 - i * 0.1) }}
     >
-      <Skeleton className="hidden h-3 w-5 min-[819px]:block" />
+      <Skeleton className="hidden h-3 w-5 lg:block" />
       <Skeleton className="h-9 w-9 shrink-0 rounded-lg" />
       <div className="min-w-0 flex-1 space-y-2.5">
         <Skeleton className="h-4" style={{ width: `${56 + ((i * 17) % 32)}%` }} />
         <Skeleton className="h-3 w-[38%]" />
       </div>
-      <div className="hidden items-center gap-1.5 min-[614px]:flex">
-        <Skeleton className="h-10 w-[104px] rounded-lg min-[819px]:h-8" />
-        <Skeleton className="h-10 w-10 rounded-lg min-[819px]:h-8 min-[819px]:w-8" />
+      <div className="hidden items-center gap-1.5 md:flex">
+        <Skeleton className="h-10 w-26 rounded-lg lg:h-8" />
+        <Skeleton className="h-10 w-10 rounded-lg lg:h-8 lg:w-8" />
         <Skeleton className="h-8 w-8 rounded-lg" />
       </div>
     </li>
@@ -2827,7 +2828,7 @@ function TemplateCard({ t, index, leaving, onRun }: { t: Template; index: number
           className="absolute inset-x-0 top-0 h-px opacity-60 transition-opacity duration-300 group-hover:opacity-100"
           style={{ backgroundImage: `linear-gradient(90deg, ${stops.join(", ")}${stops.length === 1 ? ", transparent" : ""})` }}
         />
-        <CardContent className="relative z-10 flex h-full flex-col p-4 min-[512px]:p-5">
+        <CardContent className="relative z-10 flex h-full flex-col p-4 sm:p-5">
           <div className="mb-4 flex items-center justify-between gap-3">
             <span aria-hidden="true" className="flex -space-x-2">
               {picks.slice(0, 3).map((p, i) => (
@@ -2836,7 +2837,7 @@ function TemplateCard({ t, index, leaving, onRun }: { t: Template; index: number
                   className="hunt-tile flex h-9 w-9 items-center justify-center rounded-lg border transition-transform duration-300 group-hover:-translate-y-px"
                   style={cssVars({ "--tc": p.rgb, "--td": `${index * 45 + 140 + i * 90}ms` })}
                 >
-                  <TechIcon option={p.option} className="h-[18px] w-[18px]" />
+                  <TechIcon option={p.option} className="h-4.5 w-4.5" />
                 </span>
               ))}
             </span>
@@ -2846,7 +2847,7 @@ function TemplateCard({ t, index, leaving, onRun }: { t: Template; index: number
             </span>
           </div>
 
-          <h3 className="text-[15px] font-semibold tracking-tight text-neutral-100">
+          <h3 className="text-[15px] sm:text-[14px] font-semibold tracking-tight text-neutral-100">
             {/* The ::after stretches this native button over the whole card, so the entire card is the click target. */}
             <button
               type="button"
@@ -2882,12 +2883,12 @@ function StartingPoints({ onRun }: { onRun: (t: Template) => void }) {
   // The icon turns half a turn when the cards start to leave and the other half when new ones arrive.
   const turn = (deck?.run ?? 0) * 360 + (deck?.leaving ? 180 : 0)
   return (
-    <section aria-labelledby="hunt-starts" className="mt-14 min-[512px]:mt-16">
+    <section aria-labelledby="hunt-starts" className="mt-14 sm:mt-16">
       <SectionTitle
         as="h3"
         aside={
           <div className="flex items-center gap-3">
-            <span className="hidden text-[12px] text-neutral-400 min-[614px]:inline">One click runs the search · {TEMPLATES.length} combinations</span>
+            <span className="hidden text-[12px] text-neutral-400 md:inline">One click runs the search · {TEMPLATES.length} combinations</span>
             <button type="button" onClick={shuffleDeck} disabled={!deck} className={cn(ACTION_BTN, "gap-2 disabled:opacity-60")}>
               <Shuffle
                 aria-hidden="true"
@@ -2903,10 +2904,10 @@ function StartingPoints({ onRun }: { onRun: (t: Template) => void }) {
       >
         <span id="hunt-starts">Starting points</span>
       </SectionTitle>
-      <ul key={deck?.run ?? -1} className="grid grid-cols-1 gap-3 min-[512px]:grid-cols-2 min-[512px]:gap-4 min-[1024px]:grid-cols-4">
+      <ul key={deck?.run ?? -1} className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         {deck
           ? deck.cards.map((t, i) => <TemplateCard key={t.key} t={t} index={i} leaving={deck.leaving} onRun={onRun} />)
-          : Array.from({ length: DECK_SIZE }, (_, i) => <li key={i} aria-hidden="true" className="hunt-skel h-[176px] rounded-xl border border-white/[0.06]" />)}
+          : Array.from({ length: DECK_SIZE }, (_, i) => <li key={i} aria-hidden="true" className="hunt-skel h-44 rounded-xl border border-white/[0.06]" />)}
       </ul>
       <p role="status" className="sr-only">
         {deck && deck.run > 0 && !deck.leaving ? `New starting points: ${deck.cards.slice(0, 3).map((c) => c.title).join(", ")} and ${deck.cards.length - 3} more.` : ""}
@@ -2970,13 +2971,13 @@ function HowItWorks({ picks, difficulty }: { picks: string[]; difficulty: Diffic
     </>,
   ]
   return (
-    <section aria-labelledby="hunt-how" className="mt-14 min-[512px]:mt-16">
+    <section aria-labelledby="hunt-how" className="mt-14 sm:mt-16">
       <SectionTitle as="h3">
         <span id="hunt-how">How a search works</span>
       </SectionTitle>
-      <ol className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.06] min-[614px]:grid-cols-2 min-[1024px]:grid-cols-4">
+      <ol className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.06] md:grid-cols-2 xl:grid-cols-4">
         {HOW_STEPS.map((s, i) => (
-          <li key={s.title} className="flex flex-col gap-3.5 bg-[#0b0b0b] p-4 transition-colors duration-300 hover:bg-[#0e0e0e] min-[512px]:p-5">
+          <li key={s.title} className="flex flex-col gap-3.5 bg-[#0b0b0b] p-4 transition-colors duration-300 hover:bg-[#0e0e0e] sm:p-5">
             <div className="flex items-center justify-between gap-3">
               <IconTile className="h-9 w-9">
                 <s.icon className="h-4 w-4" strokeWidth={2} />
@@ -2986,7 +2987,7 @@ function HowItWorks({ picks, difficulty }: { picks: string[]; difficulty: Diffic
               </span>
             </div>
             <div className="min-w-0">
-              <h4 className="text-[14.5px] font-medium text-neutral-100">
+              <h4 className="text-[14.5px] sm:text-[13.5px] font-medium text-neutral-100">
                 <span className="sr-only">Step {i + 1}: </span>
                 {s.title}
               </h4>
@@ -3016,7 +3017,7 @@ function HeroSearch({
 }) {
   return (
     <div className="hunt-rise mt-7" style={cssVars({ "--d": "150ms" })}>
-      <div className="flex flex-col gap-2 rounded-xl border border-white/[0.12] bg-[#0d0d0d] p-2 min-[512px]:flex-row min-[512px]:items-center">
+      <div className="flex flex-col gap-2 rounded-xl border border-white/[0.12] bg-[#0d0d0d] p-2 sm:flex-row sm:items-center">
         <button
           type="button"
           onClick={onOpenPicker}
@@ -3038,11 +3039,11 @@ function HeroSearch({
           </span>
           <span className="min-w-0 flex-1">
             <span className="block font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-400">Stack</span>
-            <span className="block truncate text-[15px] font-medium text-neutral-100">{picks.length > 0 ? picks.join(", ") : "Choose your stack"}</span>
+            <span className="block truncate text-[15px] sm:text-[14px] font-medium text-neutral-100">{picks.length > 0 ? picks.join(", ") : "Choose your stack"}</span>
           </span>
           <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-400 transition-colors group-hover:text-neutral-200" strokeWidth={2} />
         </button>
-        <Button id="hunt-hero-search" type="button" onClick={onSearch} disabled={picks.length === 0} className={cn(SEARCH_BTN, "h-14 px-7 text-[14.5px] disabled:opacity-60")}>
+        <Button id="hunt-hero-search" type="button" onClick={onSearch} disabled={picks.length === 0} className={cn(SEARCH_BTN, "h-14 px-7 text-[14.5px] sm:text-[13.5px] disabled:opacity-60")}>
           <Search className="h-4 w-4" strokeWidth={2.25} />
           Search issues
         </Button>
@@ -3054,7 +3055,7 @@ function HeroSearch({
           <span className="sr-only"> (label: {DIFF[difficulty].rule})</span>
         </span>
         <FiltersButton count={filterCount} className="h-9 px-3 text-[12.5px]" />
-        <span className="hidden min-[819px]:inline">Change it, or add paid bounties, in the sidebar.</span>
+        <span className="hidden lg:inline">Change it, or add paid bounties, in the sidebar.</span>
       </div>
     </div>
   )
@@ -3080,26 +3081,26 @@ function Landing({
 }) {
   return (
     <div className="relative">
-      <div aria-hidden="true" className="hunt-dots pointer-events-none absolute inset-x-0 top-0 h-[480px]" />
-      <div className="relative mx-auto w-full max-w-[1280px] px-4 pb-16 pt-8 min-[512px]:px-6 min-[512px]:pt-12 min-[819px]:pt-16">
-        <section aria-labelledby="hunt-hero" className="grid items-center gap-10 min-[614px]:grid-cols-[minmax(0,1fr)_200px] min-[819px]:grid-cols-[minmax(0,1fr)_260px]">
+      <div aria-hidden="true" className="hunt-dots pointer-events-none absolute inset-x-0 top-0 h-120" />
+      <div className="relative mx-auto w-full max-w-320 px-4 pb-16 pt-8 sm:px-6 sm:pt-12 lg:pt-16">
+        <section aria-labelledby="hunt-hero" className="grid items-center gap-10 md:grid-cols-[minmax(0,1fr)_calc(var(--spacing)*50)] lg:grid-cols-[minmax(0,1fr)_calc(var(--spacing)*65)]">
           <div className="min-w-0">
-            <h2 id="hunt-hero" className="hunt-blur text-balance text-[30px] font-semibold leading-[1.1] tracking-tight text-white min-[512px]:text-[42px]">
+            <h2 id="hunt-hero" className="hunt-blur text-balance text-[30px] font-semibold leading-[1.1] tracking-tight text-white sm:text-[32px]">
               What do you want to hunt today?
             </h2>
-            <p className="hunt-rise mt-3.5 max-w-xl text-[15px] leading-relaxed text-neutral-400 min-[512px]:text-[16px]" style={cssVars({ "--d": "90ms" })}>
+            <p className="hunt-rise mt-3.5 max-w-144 text-[15px] leading-relaxed text-neutral-400 sm:text-[14px]" style={cssVars({ "--d": "90ms" })}>
               Pick a stack and a difficulty. Hunt finds open GitHub issues that fit, from active repos.
             </p>
             <HeroSearch picks={picks} difficulty={difficulty} filterCount={filterCount} onOpenPicker={onOpenPicker} onSearch={onSearch} />
             {notice && (
               <p role="status" className="hunt-rise mt-3 flex items-start gap-2 px-1 text-[12.5px] leading-relaxed text-neutral-300">
-                <InfoIcon aria-hidden="true" className="mt-[3px] h-3.5 w-3.5 shrink-0 text-neutral-400" strokeWidth={2} />
+                <InfoIcon aria-hidden="true" className="mt-0.75 h-3.5 w-3.5 shrink-0 text-neutral-400" strokeWidth={2} />
                 <span>{notice}</span>
               </p>
             )}
           </div>
 
-          <div aria-hidden="true" className="hunt-fade mx-auto hidden w-full min-[614px]:block">
+          <div aria-hidden="true" className="hunt-fade mx-auto hidden w-full md:block">
             <div className="hunt-scope">
               <span className="hunt-blip" style={cssVars({ "--x": "66%", "--y": "30%" })} />
               <span className="hunt-blip" style={cssVars({ "--x": "34%", "--y": "40%" })} />
@@ -3131,8 +3132,8 @@ function StatePanel({
   children?: ReactNode
 }) {
   return (
-    <div role={role} className="hunt-rise mx-auto w-full max-w-lg px-4 py-12 min-[512px]:py-20">
-      <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0d0d0d] px-6 pb-7 pt-9 text-center min-[512px]:px-9">
+    <div role={role} className="hunt-rise mx-auto w-full max-w-128 px-4 py-12 sm:py-20">
+      <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0d0d0d] px-6 pb-7 pt-9 text-center sm:px-9">
         <div aria-hidden="true" className="hunt-dots pointer-events-none absolute inset-x-0 top-0 h-40 opacity-70" />
         <span
           className={cn(
@@ -3142,8 +3143,8 @@ function StatePanel({
         >
           {icon}
         </span>
-        <h2 className="relative mb-1.5 text-[18px] font-semibold tracking-tight text-neutral-100">{title}</h2>
-        <p className="relative mx-auto mb-6 max-w-sm text-[13.5px] leading-relaxed text-neutral-400">{message}</p>
+        <h2 className="relative mb-1.5 text-[18px] sm:text-[16px] font-semibold tracking-tight text-neutral-100">{title}</h2>
+        <p className="relative mx-auto mb-6 max-w-96 text-[13.5px] leading-relaxed text-neutral-400">{message}</p>
         {children && <div className="relative flex flex-wrap items-center justify-center gap-2.5">{children}</div>}
       </div>
     </div>
@@ -3211,16 +3212,16 @@ type StageState = "done" | "active" | "pending"
 function Stage({ state, title, hint, aside, last, children }: { state: StageState; title: string; hint?: string; aside?: ReactNode; last?: boolean; children?: ReactNode }) {
   return (
     <li className={cn("relative flex gap-3", last ? "pb-1" : "pb-4")}>
-      {!last && <span className={cn("absolute bottom-[-2px] left-[8.5px] top-[22px] w-px", state === "done" ? "bg-white/25" : "bg-white/[0.08]")} />}
-      <span className="relative mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center">
+      {!last && <span className={cn("absolute -bottom-0.5 left-[calc(var(--spacing)*2.125)] top-5.5 w-px", state === "done" ? "bg-white/25" : "bg-white/[0.08]")} />}
+      <span className="relative mt-0.5 flex h-4.5 w-4.5 shrink-0 items-center justify-center">
         {state === "done" ? (
-          <span className="hunt-pop flex h-[18px] w-[18px] items-center justify-center rounded-full bg-emerald-400/15 text-emerald-300">
+          <span className="hunt-pop flex h-4.5 w-4.5 items-center justify-center rounded-full bg-emerald-400/15 text-emerald-300">
             <Check className="h-3 w-3" strokeWidth={2.5} />
           </span>
         ) : state === "active" ? (
-          <span className="h-[14px] w-[14px] animate-spin rounded-full border-2 border-white/15 border-t-white motion-reduce:[animation-duration:3s]" />
+          <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/15 border-t-white motion-reduce:[animation-duration:3s]" />
         ) : (
-          <span className="h-[14px] w-[14px] rounded-full border border-white/25" />
+          <span className="h-3.5 w-3.5 rounded-full border border-white/25" />
         )}
       </span>
       <div className="min-w-0 flex-1">
@@ -3272,11 +3273,11 @@ function buildSearchProgressModel(progress: ProgressState | null, picks: string[
 }
 
 function SearchProgressHeader({ summary, step, elapsed, onCancel }: { summary: string; step: number; elapsed: number; onCancel: () => void }) {
-  return <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3 min-[512px]:px-5"><div aria-hidden="true" className="min-w-0"><p className="text-[14px] font-medium text-neutral-100">Searching GitHub</p><p className="truncate text-[12.5px] text-neutral-400">{summary}</p></div><div className="flex shrink-0 items-center gap-2"><span aria-hidden="true" className="hidden font-mono text-[11.5px] text-neutral-400 min-[512px]:inline">Step {step} of 3</span><span aria-hidden="true" className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 font-mono text-[12px] tabular-nums text-neutral-300">{formatElapsed(elapsed)}</span><button type="button" onClick={onCancel} className={cn(ACTION_BTN, "gap-1.5")}><X aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.25} />Cancel<span className="sr-only"> search</span></button></div></div>
+  return <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3 sm:px-5"><div aria-hidden="true" className="min-w-0"><p className="text-[14px] sm:text-[13px] font-medium text-neutral-100">Searching GitHub</p><p className="truncate text-[12.5px] text-neutral-400">{summary}</p></div><div className="flex shrink-0 items-center gap-2"><span aria-hidden="true" className="hidden font-mono text-[11.5px] text-neutral-400 sm:inline">Step {step} of 3</span><span aria-hidden="true" className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 font-mono text-[12px] tabular-nums text-neutral-300">{formatElapsed(elapsed)}</span><button type="button" onClick={onCancel} className={cn(ACTION_BTN, "gap-1.5")}><X aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.25} />Cancel<span className="sr-only"> search</span></button></div></div>
 }
 
 function SearchProgressBar({ progress, fraction }: { progress: ProgressState | null; fraction: number }) {
-  return <div aria-hidden="true" className="relative h-[2px] overflow-hidden bg-white/[0.06]">{progress === null ? <span className="hunt-bar absolute inset-y-0 left-0 w-1/3 bg-white/50 motion-reduce:hidden" /> : <span className="absolute inset-0 origin-left bg-white/70 transition-transform duration-500 ease-out motion-reduce:transition-none" style={{ transform: `scaleX(${Math.max(0.04, fraction)})` }} />}</div>
+  return <div aria-hidden="true" className="relative h-0.5 overflow-hidden bg-white/[0.06]">{progress === null ? <span className="hunt-bar absolute inset-y-0 left-0 w-1/3 bg-white/50 motion-reduce:hidden" /> : <span className="absolute inset-0 origin-left bg-white/70 transition-transform duration-500 ease-out motion-reduce:transition-none" style={{ transform: `scaleX(${Math.max(0.04, fraction)})` }} />}</div>
 }
 
 function SearchQueriesStage({ model }: { model: SearchProgressModel }) {
@@ -3308,11 +3309,11 @@ function SearchProgress({ progress, picks, target, difficulty, bounty, onCancel 
     return () => window.clearInterval(id)
   }, [])
   const model = buildSearchProgressModel(progress, picks, target, difficulty, bounty)
-  return <div className="hunt-fade overflow-hidden border-y border-white/[0.07] bg-[#0d0d0d] min-[512px]:rounded-xl min-[512px]:border">
+  return <div className="hunt-fade overflow-hidden border-y border-white/[0.07] bg-[#0d0d0d] sm:rounded-xl sm:border">
     <span role="status" className="sr-only">{model.spoken}</span>
     <SearchProgressHeader summary={model.summary} step={model.step} elapsed={elapsed} onCancel={onCancel} />
     <SearchProgressBar progress={progress} fraction={model.fraction} />
-    <div aria-hidden="true"><ol className="px-4 pb-2 pt-4 min-[512px]:px-5"><SearchQueriesStage model={model} /><SearchMergeStage model={model} /><SearchHealthStage model={model} /></ol>{elapsed > 8000 && !model.finished && <p className="hunt-fade border-t border-white/[0.06] px-4 py-2.5 text-[12.5px] text-neutral-400 min-[512px]:px-5">Still working. GitHub can take a few seconds more for busy stacks.</p>}</div>
+    <div aria-hidden="true"><ol className="px-4 pb-2 pt-4 sm:px-5"><SearchQueriesStage model={model} /><SearchMergeStage model={model} /><SearchHealthStage model={model} /></ol>{elapsed > 8000 && !model.finished && <p className="hunt-fade border-t border-white/[0.06] px-4 py-2.5 text-[12.5px] text-neutral-400 sm:px-5">Still working. GitHub can take a few seconds more for busy stacks.</p>}</div>
   </div>
 }
 
@@ -3321,7 +3322,7 @@ function SearchProgress({ progress, picks, target, difficulty, bounty, onCancel 
 // ────────────────────────────────────────────────────────────────────────────
 
 const CHIP =
-  "h-8 shrink-0 gap-1.5 whitespace-nowrap rounded-md border-white/[0.09] bg-white/[0.03] px-2 text-[12px] font-medium text-neutral-300 min-[819px]:h-7"
+  "h-8 shrink-0 gap-1.5 whitespace-nowrap rounded-md border-white/[0.09] bg-white/[0.03] px-2 text-[12px] font-medium text-neutral-300 lg:h-7"
 
 /** True while an element's content is wider than the element, so it can be given a keyboard stop only when it actually scrolls. */
 function useScrollsX() {
@@ -3363,7 +3364,7 @@ function FiltersButton({ count, className }: { count: number; className?: string
       <button
         type="button"
         className={cn(
-          "inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3.5 text-[13px] font-medium text-neutral-100 outline-none transition-[background-color,border-color,transform] duration-150 hover:border-white/20 hover:bg-white/[0.07] focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.97] min-[819px]:hidden",
+          "inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] px-3.5 text-[13px] font-medium text-neutral-100 outline-none transition-[background-color,border-color,transform] duration-150 hover:border-white/20 hover:bg-white/[0.07] focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.97] lg:hidden",
           className
         )}
       >
@@ -3373,7 +3374,7 @@ function FiltersButton({ count, className }: { count: number; className?: string
           <>
             <span
               aria-hidden="true"
-              className="ml-0.5 flex h-5 min-w-[20px] items-center justify-center rounded-md bg-white/[0.12] px-1 font-mono text-[11px] font-semibold tabular-nums text-white"
+              className="ml-0.5 flex h-5 min-w-5 items-center justify-center rounded-md bg-white/[0.12] px-1 font-mono text-[11px] font-semibold tabular-nums text-white"
             >
               {count}
             </span>
@@ -3396,7 +3397,7 @@ function StackChip({ picks, onOpen }: { picks: string[]; onOpen: () => void }) {
       title={picks.join(", ")}
       className={cn(
         "group inline-flex shrink-0 cursor-pointer items-center rounded-md border px-2 text-[12px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-white/50",
-        "h-8 gap-1.5 border-white/[0.09] bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:bg-white/[0.07] hover:text-white min-[819px]:h-7"
+        "h-8 gap-1.5 border-white/[0.09] bg-white/[0.03] text-neutral-300 hover:border-white/25 hover:bg-white/[0.07] hover:text-white lg:h-7"
       )}
     >
       <span aria-hidden="true" className="flex -space-x-1">
@@ -3428,11 +3429,11 @@ function SortMenu({ value, onToggle, onClear, count }: { value: SortBy[]; onTogg
         <button
           type="button"
           aria-label={`Sort issues. Current: ${picked.map((p) => p.label).join(", ")}`}
-          className="group ml-auto inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] pl-3 pr-2.5 text-[12.5px] outline-none transition-[background-color,border-color] duration-150 hover:border-white/20 hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-white/50 data-[state=open]:border-white/25 data-[state=open]:bg-white/[0.07] min-[512px]:ml-0 min-[819px]:h-8"
+          className="group ml-auto inline-flex h-10 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] pl-3 pr-2.5 text-[12.5px] outline-none transition-[background-color,border-color] duration-150 hover:border-white/20 hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-white/50 data-[state=open]:border-white/25 data-[state=open]:bg-white/[0.07] sm:ml-0 lg:h-8"
         >
           <first.icon aria-hidden="true" className="h-3.5 w-3.5 text-neutral-400" strokeWidth={2} />
           <span className="hidden text-neutral-400 min-[400px]:inline">Sort</span>
-          <span className="max-w-[8.5rem] truncate font-medium text-neutral-100">{first.short}</span>
+          <span className="max-w-34 truncate font-medium text-neutral-100">{first.short}</span>
           {picked.length > 1 && <span className="font-mono text-[11.5px] text-neutral-400">+{picked.length - 1}</span>}
           <ChevronDown aria-hidden="true" className="h-3.5 w-3.5 text-neutral-400 transition-transform duration-200 group-data-[state=open]:rotate-180" strokeWidth={2} />
         </button>
@@ -3441,7 +3442,7 @@ function SortMenu({ value, onToggle, onClear, count }: { value: SortBy[]; onTogg
         align="end"
         sideOffset={8}
         collisionPadding={12}
-        className="hunt-scroll max-h-[min(calc(80dvh/var(--hz)),44rem)] w-[min(19.5rem,calc(100vw/var(--hz)_-_1.5rem))] overflow-y-auto rounded-xl border-white/10 bg-[#0e0e0e] p-1.5 text-neutral-200 shadow-[0_18px_44px_rgba(0,0,0,0.6)]"
+        className="hunt-menu hunt-scroll max-h-[min(var(--radix-dropdown-menu-content-available-height,80dvh),44rem)] w-[min(19.5rem,calc(100vw_-_1.5rem))] overflow-y-auto rounded-xl border-white/10 bg-[#0e0e0e] p-1.5 text-neutral-200 shadow-[0_18px_44px_rgba(0,0,0,0.6)]"
       >
         {SORT_GROUPS.map((g, gi) => (
           <div key={g.label} role="presentation">
@@ -3529,10 +3530,10 @@ function ResultsToolbar({
       className={cn(
         "sticky top-0 z-20 border-b bg-[#090909]/85 backdrop-blur-xl transition-[border-color,box-shadow] duration-300",
         scrolled ? "border-white/[0.09] shadow-[0_10px_30px_-14px_rgba(0,0,0,0.9)]" : "border-white/[0.05]",
-        mode === "other" && "min-[819px]:hidden"
+        mode === "other" && "lg:hidden"
       )}
     >
-      <div className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 min-[512px]:flex-nowrap min-[512px]:px-6 min-[819px]:py-2">
+      <div className="mx-auto flex w-full max-w-360 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 sm:flex-nowrap sm:px-6 lg:py-2">
         <FiltersButton count={filterCount} />
 
         {/* One scrolling line of chips: never wraps into a tall block, even with every filter on. */}
@@ -3542,7 +3543,7 @@ function ResultsToolbar({
           aria-label="Search summary"
           // Keyboard users can only scroll this line if it can take focus, so it becomes a tab stop only while it overflows.
           tabIndex={stripScrolls ? 0 : undefined}
-          className="hunt-hide-scrollbar order-3 flex min-w-0 basis-full items-center gap-2 overflow-x-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/50 min-[512px]:order-none min-[512px]:flex-1 min-[512px]:basis-auto"
+          className="hunt-hide-scrollbar order-3 flex min-w-0 basis-full items-center gap-2 overflow-x-auto rounded-md outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/50 sm:order-none sm:flex-1 sm:basis-auto"
         >
           {mode === "loading" && (
             <span className="font-mono text-[12.5px] text-neutral-400" aria-hidden="true">
@@ -3577,7 +3578,7 @@ function ResultsToolbar({
       </div>
 
       {busy && (
-        <div aria-hidden="true" className="absolute inset-x-0 -bottom-px h-[2px] overflow-hidden">
+        <div aria-hidden="true" className="absolute inset-x-0 -bottom-px h-0.5 overflow-hidden">
           <div className="hunt-bar h-full w-[28%] rounded-full bg-[#a8ff3e]" />
         </div>
       )}
@@ -4016,8 +4017,8 @@ function LearnView({ id, issue, repoFull, repoUrl, details, onLearn }: { id: Lea
   const L = lessonFor(id, { issue, repoFull, repoUrl, name, number: issueNumber(issue.html_url), repo: details.repo, community: details.community })
   const text = "text-[13px] leading-relaxed"
   return (
-    <div className="space-y-6 px-4 py-5 min-[512px]:px-6">
-      <p className="text-[14px] leading-relaxed text-neutral-200">
+    <div className="space-y-6 px-4 py-5 sm:px-6">
+      <p className="text-[14px] sm:text-[13px] leading-relaxed text-neutral-200">
         <Rich text={L.lead} />
       </p>
 
@@ -4027,7 +4028,7 @@ function LearnView({ id, issue, repoFull, repoUrl, details, onLearn }: { id: Lea
           <ul className="mt-2 space-y-1.5">
             {L.here.lines.map((l, i) => (
               <li key={l.text} className={cn("flex items-start gap-2.5 text-neutral-100", text)}>
-                <span className="mt-[7px] flex">
+                <span className="mt-1.75 flex">
                   <Dot tone={l.tone} />
                 </span>
                 <span className="min-w-0 [overflow-wrap:anywhere]">
@@ -4130,7 +4131,7 @@ function LearnView({ id, issue, repoFull, repoUrl, details, onLearn }: { id: Lea
 
 function DetailBlock({ title, aside, delay = 0, children }: { title: string; aside?: ReactNode; delay?: number; children: ReactNode }) {
   return (
-    <section className="hunt-rise px-4 py-5 min-[512px]:px-6" style={cssVars({ "--d": `${delay}ms` })}>
+    <section className="hunt-rise px-4 py-5 sm:px-6" style={cssVars({ "--d": `${delay}ms` })}>
       <SectionTitle as="h3" aside={aside}>
         {title}
       </SectionTitle>
@@ -4142,7 +4143,7 @@ function DetailBlock({ title, aside, delay = 0, children }: { title: string; asi
 /** One label/value row. Used inside a <dl>. With `learn`, the label is a button that opens the guide for it. */
 function KV({ label, learn, children }: { label: string; learn?: () => void; children: ReactNode }) {
   return (
-    <div className="flex min-h-[44px] items-center justify-between gap-4 px-3.5 py-2.5 text-[13px]">
+    <div className="flex min-h-11 items-center justify-between gap-4 px-3.5 py-2.5 text-[13px]">
       <dt className="shrink-0 text-neutral-400">
         {learn ? (
           <button
@@ -4248,7 +4249,7 @@ function Stat({ icon: Icon, label, value, hint, href, onLearn }: { icon: LucideI
         <span className="truncate font-mono text-[11px] font-semibold uppercase tracking-[0.12em]">{label}</span>
         {onLearn && <InfoIcon aria-hidden="true" className="ml-auto h-3.5 w-3.5 shrink-0" strokeWidth={2} />}
       </span>
-      <span className="mt-1 block truncate font-mono text-[17px] font-semibold tabular-nums text-neutral-50">{value}</span>
+      <span className="mt-1 block truncate font-mono text-[17px] sm:text-[15px] font-semibold tabular-nums text-neutral-50">{value}</span>
       {onLearn && <span className="sr-only">. Learn what this means.</span>}
     </>
   )
@@ -4277,7 +4278,7 @@ function Stat({ icon: Icon, label, value, hint, href, onLearn }: { icon: LucideI
 // ── This issue ───────────────────────────────────────────────────────────────
 
 function IssueHeading({ issue, number }: { issue: Issue; number: number | null }) {
-  return <div className="p-4 pb-3.5"><p className="text-[15.5px] font-medium leading-snug text-neutral-100"><ExtLink href={safeUrl(issue.html_url)} className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white/50">{issue.title}</ExtLink></p><p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[12px] text-neutral-400">{number !== null && <span>#{number}</span>}<time dateTime={issue.created_at}>opened {timeAgo(issue.created_at)}</time></p></div>
+  return <div className="p-4 pb-3.5"><p className="text-[15.5px] sm:text-[14px] font-medium leading-snug text-neutral-100"><ExtLink href={safeUrl(issue.html_url)} className="rounded-sm underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-white/50">{issue.title}</ExtLink></p><p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[12px] text-neutral-400">{number !== null && <span>#{number}</span>}<time dateTime={issue.created_at}>opened {timeAgo(issue.created_at)}</time></p></div>
 }
 
 function IssueSummary({ summary, kind }: { summary: string | null; kind: IssueKind }) {
@@ -4327,12 +4328,12 @@ function CopyRow({ label, value, copied, onCopy }: { label: string; value: strin
   return (
     <div className="flex items-start gap-2 rounded-lg border border-white/[0.08] bg-black/30 py-1.5 pl-3 pr-1.5">
       <span className="w-12 shrink-0 pt-3 font-mono text-[11px] font-semibold uppercase tracking-wider text-neutral-400">{label}</span>
-      <code className="min-w-0 flex-1 py-[11px] font-mono text-[12.5px] leading-snug text-neutral-200 [overflow-wrap:anywhere]">{value}</code>
+      <code className="min-w-0 flex-1 py-2.75 font-mono text-[12.5px] leading-snug text-neutral-200 [overflow-wrap:anywhere]">{value}</code>
       <button
         type="button"
         onClick={onCopy}
         aria-label={copied ? `${label} command copied` : `Copy ${label.toLowerCase()} command`}
-        className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-neutral-300 outline-none transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 min-[819px]:h-8 min-[819px]:w-8"
+        className="inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-neutral-300 outline-none transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 lg:h-8 lg:w-8"
       >
         {copied ? <Check className="h-3.5 w-3.5" strokeWidth={2.25} /> : <Copy className="h-3.5 w-3.5" strokeWidth={2} />}
       </button>
@@ -4419,9 +4420,9 @@ function OverviewBlock({ repo, languages, repoUrl, onLearn }: { repo: Part<RepoI
   if (repo.status === "loading") {
     return (
       <DetailBlock title="Repository" delay={90}>
-        <div className="grid grid-cols-2 gap-2 min-[512px]:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} className="h-[62px] rounded-lg" />
+            <Skeleton key={i} className="h-15.5 rounded-lg" />
           ))}
         </div>
       </DetailBlock>
@@ -4432,7 +4433,7 @@ function OverviewBlock({ repo, languages, repoUrl, onLearn }: { repo: Part<RepoI
   const showSite = !!r.homepage && !/^https?:\/\/(www\.)?github\.com\//i.test(r.homepage)
   return (
     <DetailBlock title="Repository" delay={90} aside={<LearnButton id="stats" onLearn={onLearn} />}>
-      <div className="grid grid-cols-2 gap-2 min-[512px]:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <Stat icon={Star} label="Stars" value={compact(r.stars)} href={`${repoUrl}/stargazers`} />
         <Stat icon={GitFork} label="Forks" value={compact(r.forks)} href={`${repoUrl}/forks`} />
         <Stat icon={Eye} label="Watching" value={compact(r.watchers)} href={`${repoUrl}/watchers`} />
@@ -4562,7 +4563,7 @@ function DetailsNotice({
       ? `Anonymous requests are capped at 60 an hour. The rest of the repo details will load again ${rateResetAt ? `after ${clockTime(rateResetAt)}` : "in a little while"}.`
       : "Some details didn't load. Check your connection and try again."
   return (
-    <div role="status" className="flex items-start gap-3 bg-white/[0.025] px-4 py-3.5 min-[512px]:px-6">
+    <div role="status" className="flex items-start gap-3 bg-white/[0.025] px-4 py-3.5 sm:px-6">
       <AlertIcon className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
       <div className="min-w-0 flex-1">
         <p className="text-[13px] font-medium text-neutral-100">{title}</p>
@@ -4572,7 +4573,7 @@ function DetailsNotice({
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-white/10 px-2.5 text-[12px] font-medium text-neutral-200 outline-none transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 min-[819px]:h-8"
+          className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-white/10 px-2.5 text-[12px] font-medium text-neutral-200 outline-none transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 lg:h-8"
         >
           <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
           Retry
@@ -4623,7 +4624,7 @@ function PartError({ part, what, onRetry }: { part: Extract<Part<unknown>, { sta
         <button
           type="button"
           onClick={onRetry}
-          className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-white/10 px-2.5 text-[12px] font-medium text-neutral-200 outline-none transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 min-[819px]:h-8"
+          className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-white/10 px-2.5 text-[12px] font-medium text-neutral-200 outline-none transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 lg:h-8"
         >
           <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2} />
           Retry
@@ -4647,7 +4648,7 @@ function personRoles(issue: Issue, login: string): string[] {
 }
 
 function PersonIdentity({ login, part, user }: { login: string; part: Part<UserInfo>; user: UserInfo | null }) {
-  return <div className="flex items-start gap-4"><Avatar login={login} size={64} className="rounded-xl" /><div className="min-w-0 flex-1"><h3 className="truncate text-[18px] font-semibold tracking-tight text-white">{user?.name ?? login}</h3><p className="mt-0.5 truncate font-mono text-[12.5px] text-neutral-400">@{login}{user?.isOrg && " · Organization"}</p>{part.status === "loading" ? <span className="mt-2.5 block space-y-1.5"><Skeleton className="h-3.5 w-11/12" /><Skeleton className="h-3.5 w-2/3" /></span> : user?.bio && <p className="mt-2.5 text-[13px] leading-relaxed text-neutral-300">{user.bio}</p>}</div></div>
+  return <div className="flex items-start gap-4"><Avatar login={login} size={64} className="rounded-xl" /><div className="min-w-0 flex-1"><h3 className="truncate text-[18px] sm:text-[16px] font-semibold tracking-tight text-white">{user?.name ?? login}</h3><p className="mt-0.5 truncate font-mono text-[12.5px] text-neutral-400">@{login}{user?.isOrg && " · Organization"}</p>{part.status === "loading" ? <span className="mt-2.5 block space-y-1.5"><Skeleton className="h-3.5 w-11/12" /><Skeleton className="h-3.5 w-2/3" /></span> : user?.bio && <p className="mt-2.5 text-[13px] leading-relaxed text-neutral-300">{user.bio}</p>}</div></div>
 }
 
 function PersonRoleTags({ login, roles }: { login: string; roles: string[] }) {
@@ -4676,7 +4677,7 @@ function PersonView({ login, issue, repoUrl }: { login: string; issue: Issue; re
   const user = part.status === "ok" ? part.data : null
   const profile = `https://github.com/${encodeURIComponent(login)}`
   const roles = personRoles(issue, login)
-  return <div className="space-y-5 px-4 py-5 min-[512px]:px-6"><PersonIdentity login={login} part={part} user={user} /><PersonRoleTags login={login} roles={roles} />{part.status === "error" && <PartError part={part} what="this profile" onRetry={reload} />}<PersonProfileDetails user={user} profile={profile} /><PersonRepositoryLinks login={login} profile={profile} repoUrl={repoUrl} /></div>
+  return <div className="space-y-5 px-4 py-5 sm:px-6"><PersonIdentity login={login} part={part} user={user} /><PersonRoleTags login={login} roles={roles} />{part.status === "error" && <PartError part={part} what="this profile" onRetry={reload} />}<PersonProfileDetails user={user} profile={profile} /><PersonRepositoryLinks login={login} profile={profile} repoUrl={repoUrl} /></div>
 }
 
 // ── Claim check ──────────────────────────────────────────────────────────────
@@ -4707,7 +4708,7 @@ function claimVerdict(assignees: string[], asks: CommentInfo[], prs: LinkedPr[],
 }
 
 function ClaimVerdictPanel({ loading, verdict }: { loading: boolean; verdict: Verdict | null }) {
-  if (loading && !verdict) return <Skeleton className="h-[74px] rounded-xl" />
+  if (loading && !verdict) return <Skeleton className="h-18.5 rounded-xl" />
   if (!verdict) return null
   const good = verdict.tone === "good"
   return <div role="status" className={cn("flex items-start gap-3 rounded-xl border px-4 py-3.5", good ? "border-emerald-400/20 bg-emerald-400/[0.05]" : "border-amber-400/25 bg-amber-400/[0.06]")}><span className={cn("mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full", good ? "bg-emerald-400/15 text-emerald-300" : "bg-amber-400/15 text-amber-300")}>{good ? <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.25} /> : <ShieldAlert aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.25} />}</span><div className="min-w-0"><p className="text-[13.5px] font-medium text-neutral-100">{verdict.title}</p><p className="mt-0.5 text-[12.5px] leading-relaxed text-neutral-400">{verdict.text}</p></div></div>
@@ -4720,7 +4721,7 @@ function ClaimNumberNotice({ number }: { number: number | null }) {
 
 function LinkedPullRequests({ part, prs, onRetry }: { part: Part<LinkedPr[]>; prs: LinkedPr[]; onRetry: () => void }) {
   let body: ReactNode
-  if (part.status === "loading") body = <Skeleton className="h-[58px] rounded-lg" />
+  if (part.status === "loading") body = <Skeleton className="h-14.5 rounded-lg" />
   else if (part.status === "error") body = <PartError part={part} what="linked pull requests" onRetry={onRetry} />
   else if (prs.length === 0) body = <p className="rounded-lg border border-white/[0.08] bg-white/[0.02] px-3.5 py-3 text-[13px] text-neutral-400">None yet.</p>
   else body = <ul className="divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.02]">{prs.map((p) => <li key={p.number}><ExtLink href={p.url} className={cn("flex items-center gap-3 px-3.5 py-3 transition-colors hover:bg-white/[0.03]", LINK_FOCUS)}><GitPullRequest aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-400" strokeWidth={2} /><span className="min-w-0 flex-1"><span className="block truncate text-[13px] text-neutral-100">{p.title}</span><span className="block truncate font-mono text-[11.5px] text-neutral-400">#{p.number}{p.author && ` by ${p.author}`}</span></span><span className={cn(CHIP_SOFT, "shrink-0")}><Dot tone={p.state === "open" ? "good" : p.state === "merged" ? "muted" : "bad"} />{p.state === "open" ? "Open" : p.state === "merged" ? "Merged" : "Closed"}</span></ExtLink></li>)}</ul>
@@ -4734,7 +4735,7 @@ function ClaimCommentRow({ comment, onOpenPerson }: { comment: CommentInfo; onOp
 
 function ClaimComments({ part, comments, issue, onOpenPerson, onRetry }: { part: Part<CommentInfo[]>; comments: CommentInfo[]; issue: Issue; onOpenPerson: (login: string) => void; onRetry: () => void }) {
   let body: ReactNode
-  if (part.status === "loading") body = <div className="space-y-2"><Skeleton className="h-[78px] rounded-lg" /><Skeleton className="h-[78px] rounded-lg" /></div>
+  if (part.status === "loading") body = <div className="space-y-2"><Skeleton className="h-19.5 rounded-lg" /><Skeleton className="h-19.5 rounded-lg" /></div>
   else if (part.status === "error") body = <PartError part={part} what="the comments" onRetry={onRetry} />
   else if (comments.length === 0) body = <p className="rounded-lg border border-white/[0.08] bg-white/[0.02] px-3.5 py-3 text-[13px] text-neutral-400">No comments yet.</p>
   else body = <><ul className="divide-y divide-white/[0.06] overflow-hidden rounded-lg border border-white/[0.08] bg-white/[0.02]">{comments.map((comment) => <ClaimCommentRow key={comment.id} comment={comment} onOpenPerson={onOpenPerson} />)}</ul>{issue.comments > comments.length && <p className="mt-2.5 text-[12px] text-neutral-400">Showing the first {comments.length} of {issue.comments}. <ExtLink href={safeUrl(issue.html_url)} className="rounded font-medium text-neutral-200 underline underline-offset-4 outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-white/50">Read the rest on GitHub</ExtLink></p>}</>
@@ -4751,7 +4752,7 @@ function ClaimsView({ issue, repoFull, number, onOpenPerson, onLearn }: { issue:
   const loading = comments.part.status === "loading" || timeline.part.status === "loading"
   const failed = comments.part.status === "error" || timeline.part.status === "error"
   const verdict = claimVerdict(claimSignals(issue).assignees, asks, prs, !loading && !failed)
-  return <div className="space-y-6 px-4 py-5 min-[512px]:px-6"><ClaimVerdictPanel loading={loading} verdict={verdict} /><ClaimNumberNotice number={number} /><ActionRow icon={GraduationCap} title="How to claim an issue" detail="What to check, and what to say" onClick={() => onLearn("claim")} /><LinkedPullRequests part={timeline.part} prs={prs} onRetry={timeline.reload} /><ClaimComments part={comments.part} comments={list} issue={issue} onOpenPerson={onOpenPerson} onRetry={comments.reload} /></div>
+  return <div className="space-y-6 px-4 py-5 sm:px-6"><ClaimVerdictPanel loading={loading} verdict={verdict} /><ClaimNumberNotice number={number} /><ActionRow icon={GraduationCap} title="How to claim an issue" detail="What to check, and what to say" onClick={() => onLearn("claim")} /><LinkedPullRequests part={timeline.part} prs={prs} onRetry={timeline.reload} /><ClaimComments part={comments.part} comments={list} issue={issue} onOpenPerson={onOpenPerson} onRetry={comments.reload} /></div>
 }
 
 // ── The drawer ───────────────────────────────────────────────────────────────
@@ -4774,7 +4775,7 @@ function DrawerHeaderDescription({ view, repo, name, number }: { view: DrawerVie
 
 function ArchivedRepoNotice({ archived }: { archived: boolean }) {
   if (!archived) return null
-  return <div className="flex items-start gap-3 px-4 py-3.5 min-[512px]:px-6"><Archive aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" strokeWidth={2} /><div><p className="text-[13px] font-medium text-neutral-100">This repository is archived</p><p className="mt-0.5 text-[12.5px] leading-relaxed text-neutral-400">It is read-only, so new comments and pull requests can&apos;t be added.</p></div></div>
+  return <div className="flex items-start gap-3 px-4 py-3.5 sm:px-6"><Archive aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" strokeWidth={2} /><div><p className="text-[13px] font-medium text-neutral-100">This repository is archived</p><p className="mt-0.5 text-[12.5px] leading-relaxed text-neutral-400">It is read-only, so new comments and pull requests can&apos;t be added.</p></div></div>
 }
 
 function IssueDrawerRootContent({ issue, repoFull, number, repoUrl, repo, languages, community, issues, tab, rate, repoMissing, networkFailed, onRetry, onOpenPerson, onOpenClaims, onLearn, onTab, onPickSibling }: {
@@ -4794,7 +4795,7 @@ function DrawerViewContent({ view, issue, repoFull, number, repoUrl, details, ta
 
 function DrawerBackControl({ depth, ownerLogin, onBack }: { depth: number; ownerLogin: string; onBack: () => void }) {
   if (depth <= 1) return <Avatar login={ownerLogin} size={44} className="mt-0.5 rounded-lg" />
-  return <button type="button" onClick={onBack} aria-label={depth > 2 ? "Back" : "Back to the issue"} className={CLOSE_BTN}><ArrowLeft className="h-[18px] w-[18px]" strokeWidth={2} /></button>
+  return <button type="button" onClick={onBack} aria-label={depth > 2 ? "Back" : "Back to the issue"} className={CLOSE_BTN}><ArrowLeft className="h-4.5 w-4.5" strokeWidth={2} /></button>
 }
 
 function IssueDetailsDrawer({ issue, open, stack, dir, tab, onClose, onNavigate, onBack, onTab, onDraftProposal, onSwitchIssue, onCloseAutoFocus }: {
@@ -4841,7 +4842,7 @@ function IssueDetailsDrawer({ issue, open, stack, dir, tab, onClose, onNavigate,
     onSwitchIssue({ ...next, isActiveRepo: current.isActiveRepo, repoLastActivityAt: current.repoLastActivityAt, repoMerge: current.repoMerge, matchedLanguage: current.matchedLanguage, language: current.language })
   }
 
-  return <Sheet open={open} onOpenChange={(next) => !next && onClose()}><SheetContent side="right" showCloseButton={false} onCloseAutoFocus={onCloseAutoFocus} onEscapeKeyDown={(event) => { if (depth > 1) { event.preventDefault(); onBack() } }} className="hunt-sheet hunt-detail-drawer z-[1000] flex flex-col gap-0 border-l border-white/10 bg-[#0b0b0b] p-0"><SheetHeader className="shrink-0 gap-0 border-b border-white/[0.07] p-0 text-left"><div className="flex items-start gap-3 px-4 py-3.5 min-[512px]:gap-3.5 min-[512px]:px-6 min-[512px]:py-4"><DrawerBackControl depth={depth} ownerLogin={ownerLogin} onBack={onBack} /><div ref={headRef} tabIndex={-1} className="min-w-0 flex-1 pt-0.5 outline-none"><SheetTitle className="flex min-w-0 items-center gap-1.5 font-mono text-[15px] font-semibold leading-tight text-white"><DrawerHeaderTitle view={view} repoUrl={repoUrl} owner={owner} name={name} verified={verified} /></SheetTitle><SheetDescription className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-neutral-400"><DrawerHeaderDescription view={view} repo={repo} name={name} number={number} /></SheetDescription></div><SheetClose asChild><button type="button" aria-label="Close details" className={CLOSE_BTN}><X className="h-[18px] w-[18px]" strokeWidth={2} /></button></SheetClose></div></SheetHeader><div ref={scrollRef} className="hunt-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain"><div key={`${issueId}:${depth}:${viewId}`} className={dir === "back" ? "hunt-view-back" : dir === "fwd" ? "hunt-view-fwd" : undefined}><DrawerViewContent view={view} issue={issue} repoFull={repoFull} number={number} repoUrl={repoUrl} details={details} tab={tab} rate={rate} repoMissing={repoMissing} networkFailed={networkFailed} onRetry={reload} onOpenPerson={openPerson} onOpenClaims={() => go({ kind: "claims" })} onLearn={learn} onTab={onTab} onPickSibling={pickSibling} /></div></div><div className="shrink-0 border-t border-white/[0.07] bg-[#0b0b0b] px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3.5 min-[512px]:px-6"><div className="grid grid-cols-2 gap-2"><Button type="button" variant="outline" onClick={() => onDraftProposal(issue)} className={OUTLINE_BTN}><PenLine className="h-4 w-4" strokeWidth={2} />Draft proposal</Button><Button asChild variant="outline" className={cn(OUTLINE_BTN, "max-[374px]:gap-1.5")}><a href={`/gitlense?url=${encodeURIComponent(issue.html_url)}`} target="_blank" rel="noopener noreferrer"><Telescope aria-hidden="true" className="h-4 w-4" strokeWidth={2} /><span><span className="max-[359px]:sr-only">Open in </span>GitLense</span><ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5 text-neutral-400" strokeWidth={2.25} /><span className="sr-only"> (opens in a new tab)</span></a></Button><Button asChild className={cn(LIME_BTN, "col-span-2")}><a href={issue.html_url} target="_blank" rel="noopener noreferrer">Open on GitHub<ArrowUpRight className="h-4 w-4" strokeWidth={2.25} /><span className="sr-only"> (opens in a new tab)</span></a></Button></div><p className="mt-2.5 hidden text-[11.5px] leading-snug text-neutral-400 min-[512px]:block">Deeper repo analysis: contributors, commits and releases. Opens in a new tab with this issue filled in.</p></div></SheetContent></Sheet>
+  return <Sheet open={open} onOpenChange={(next) => !next && onClose()}><SheetContent side="right" showCloseButton={false} onCloseAutoFocus={onCloseAutoFocus} onEscapeKeyDown={(event) => { if (depth > 1) { event.preventDefault(); onBack() } }} className="hunt-sheet hunt-detail-drawer z-[1000] flex flex-col gap-0 border-l border-white/10 bg-[#0b0b0b] p-0"><SheetHeader className="shrink-0 gap-0 border-b border-white/[0.07] p-0 text-left"><div className="flex items-start gap-3 px-4 py-3.5 sm:gap-3.5 sm:px-6 sm:py-4"><DrawerBackControl depth={depth} ownerLogin={ownerLogin} onBack={onBack} /><div ref={headRef} tabIndex={-1} className="min-w-0 flex-1 pt-0.5 outline-none"><SheetTitle className="flex min-w-0 items-center gap-1.5 font-mono text-[15px] sm:text-[14px] font-semibold leading-tight text-white"><DrawerHeaderTitle view={view} repoUrl={repoUrl} owner={owner} name={name} verified={verified} /></SheetTitle><SheetDescription className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-neutral-400"><DrawerHeaderDescription view={view} repo={repo} name={name} number={number} /></SheetDescription></div><SheetClose asChild><button type="button" aria-label="Close details" className={CLOSE_BTN}><X className="h-4.5 w-4.5" strokeWidth={2} /></button></SheetClose></div></SheetHeader><div ref={scrollRef} className="hunt-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain"><div key={`${issueId}:${depth}:${viewId}`} className={dir === "back" ? "hunt-view-back" : dir === "fwd" ? "hunt-view-fwd" : undefined}><DrawerViewContent view={view} issue={issue} repoFull={repoFull} number={number} repoUrl={repoUrl} details={details} tab={tab} rate={rate} repoMissing={repoMissing} networkFailed={networkFailed} onRetry={reload} onOpenPerson={openPerson} onOpenClaims={() => go({ kind: "claims" })} onLearn={learn} onTab={onTab} onPickSibling={pickSibling} /></div></div><div className="shrink-0 border-t border-white/[0.07] bg-[#0b0b0b] px-4 pb-[max(calc(var(--spacing)*4),env(safe-area-inset-bottom))] pt-3.5 sm:px-6"><div className="grid grid-cols-2 gap-2"><Button type="button" variant="outline" onClick={() => onDraftProposal(issue)} className={OUTLINE_BTN}><PenLine className="h-4 w-4" strokeWidth={2} />Draft proposal</Button><Button asChild variant="outline" className={cn(OUTLINE_BTN, "max-[374px]:gap-1.5")}><a href={`/gitlense?url=${encodeURIComponent(issue.html_url)}`} target="_blank" rel="noopener noreferrer"><Telescope aria-hidden="true" className="h-4 w-4" strokeWidth={2} /><span><span className="max-[399px]:sr-only">Open in </span>GitLense</span><ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5 text-neutral-400" strokeWidth={2.25} /><span className="sr-only"> (opens in a new tab)</span></a></Button><Button asChild className={cn(LIME_BTN, "col-span-2")}><a href={issue.html_url} target="_blank" rel="noopener noreferrer">Open on GitHub<ArrowUpRight className="h-4 w-4" strokeWidth={2.25} /><span className="sr-only"> (opens in a new tab)</span></a></Button></div><p className="mt-2.5 hidden text-[11.5px] leading-snug text-neutral-400 sm:block">Deeper repo analysis: contributors, commits and releases. Opens in a new tab with this issue filled in.</p></div></SheetContent></Sheet>
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -5462,18 +5463,18 @@ function FiltersSheetContent({ wide, filterProps }: { wide: boolean; filterProps
     <SheetContent
       side={wide ? "right" : "bottom"}
       showCloseButton={false}
-      className={cn("hunt-sheet z-[1000] flex flex-col gap-0 border-white/10 bg-[#0b0b0b] p-0", wide ? "hunt-filters-drawer" : "max-h-[calc(88dvh/var(--hz))] rounded-t-2xl")}
+      className={cn("hunt-sheet z-[1000] flex flex-col gap-0 border-white/10 bg-[#0b0b0b] p-0", wide ? "hunt-filters-drawer" : "max-h-[88dvh] rounded-t-2xl")}
     >
       {!wide && <div aria-hidden="true" className="mx-auto mt-2.5 h-1 w-9 shrink-0 rounded-full bg-neutral-700" />}
       <SheetHeader className={cn("shrink-0 gap-0 px-5 text-left", wide ? "border-b border-white/[0.06]" : "pb-1 pt-2")}>
         <div className={cn("flex items-center justify-between gap-3", wide ? "h-16" : "h-12")}>
-          <SheetTitle className="flex items-center gap-2 text-[15px] font-semibold text-neutral-100">
+          <SheetTitle className="flex items-center gap-2 text-[15px] sm:text-[14px] font-semibold text-neutral-100">
             <SlidersHorizontal className="h-4 w-4 text-neutral-400" strokeWidth={2} />
             Filters
           </SheetTitle>
           <SheetClose asChild>
             <button type="button" aria-label="Close filters" className={CLOSE_BTN}>
-              <X className="h-[18px] w-[18px]" strokeWidth={2} />
+              <X className="h-4.5 w-4.5" strokeWidth={2} />
             </button>
           </SheetClose>
         </div>
@@ -5583,7 +5584,7 @@ function PartialNotice({ onSearchAgain }: { onSearchAgain: () => void }) {
   return (
     <div
       role="status"
-      className="mx-4 mb-3 mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-4 py-3 text-[13px] text-amber-100 min-[512px]:mx-0 min-[512px]:mt-0"
+      className="mx-4 mb-3 mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-amber-400/25 bg-amber-400/[0.06] px-4 py-3 text-[13px] text-amber-100 sm:mx-0 sm:mt-0"
     >
       <span className="flex items-center gap-2">
         <AlertIcon className="h-4 w-4 shrink-0 text-amber-300" />
@@ -5619,7 +5620,7 @@ function IssueList({
   onOpenDetails: (issue: Issue, trigger: HTMLElement, start?: DrawerView | null) => void
 }) {
   return (
-    <ul className="relative divide-y divide-white/[0.05] overflow-hidden border-y border-white/[0.07] bg-[#0d0d0d] min-[512px]:rounded-xl min-[512px]:border">
+    <ul className="relative divide-y divide-white/[0.05] overflow-hidden border-y border-white/[0.07] bg-[#0d0d0d] sm:rounded-xl sm:border">
       <AnimatePresence mode="popLayout">
         {issues.map((issue, i) => {
           const proposal = drafts.byIssue[issue.id]
@@ -5677,7 +5678,7 @@ function ResultsFooter({
   onLoadMore: () => void
 }) {
   return (
-    <div className="px-4 py-5 min-[512px]:px-0">
+    <div className="px-4 py-5 sm:px-0">
       {loadMoreError && (
         <div
           role="alert"
@@ -5741,7 +5742,7 @@ function getHuntDisplayState({ loading, error, searched, count, only, activeOnly
 }
 
 function HuntLoadingContent({ searchRun, progress, picks, searchTarget, difficulty, bountyOnly, onCancel }: { searchRun: number; progress: ProgressState | null; picks: string[]; searchTarget: string; difficulty: Difficulty; bountyOnly: boolean; onCancel: () => void }) {
-  return <div className="mx-auto w-full max-w-[1440px] space-y-4 min-[512px]:px-6 min-[512px]:py-6"><SearchProgress key={searchRun} progress={progress} picks={picks} target={searchTarget} difficulty={difficulty} bounty={bountyOnly} onCancel={onCancel} /><ul aria-hidden="true" className="divide-y divide-white/[0.05] overflow-hidden border-y border-white/[0.07] bg-[#0d0d0d] min-[512px]:rounded-xl min-[512px]:border">{Array.from({ length: 4 }, (_, index) => <SkeletonRow key={index} i={index} />)}</ul></div>
+  return <div className="mx-auto w-full max-w-360 space-y-4 sm:px-6 sm:py-6"><SearchProgress key={searchRun} progress={progress} picks={picks} target={searchTarget} difficulty={difficulty} bounty={bountyOnly} onCancel={onCancel} /><ul aria-hidden="true" className="divide-y divide-white/[0.05] overflow-hidden border-y border-white/[0.07] bg-[#0d0d0d] sm:rounded-xl sm:border">{Array.from({ length: 4 }, (_, index) => <SkeletonRow key={index} i={index} />)}</ul></div>
 }
 
 function HuntSearchStatus({ view, error, retry, picks, difficulty, filterCount, notice, onOpenPicker, onSearch, onRunTemplate, searchRun, progress, searchTarget, bountyOnly, onCancel }: {
@@ -5766,42 +5767,16 @@ function HuntResultsContent({ view, partial, searchAgain, sortedIssues, picks, l
   view: HuntDisplayState["view"]; partial: boolean; searchAgain: () => void; sortedIssues: Issue[]; picks: string[]; loadingMore: boolean; drafts: ReturnType<typeof useProposals>; copiedKey: string | null; copy: (id: string, text: string) => Promise<void>; onOpenDetails: (issue: Issue, trigger: HTMLElement) => void; loadMoreError: string | null; retry: () => void; done: boolean; count: number; onLoadMore: () => void
 }) {
   if (view !== "list") return null
-  return <div className="mx-auto w-full max-w-[1440px] min-[512px]:px-6 min-[512px]:py-6">{partial && <PartialNotice onSearchAgain={searchAgain} />}<IssueList issues={sortedIssues} showLanguage={picks.length > 1} loadingMore={loadingMore} drafts={drafts} copiedKey={copiedKey} copy={copy} onOpenDetails={onOpenDetails} /><ResultsFooter loadMoreError={loadMoreError} onRetry={retry} done={done} loadingMore={loadingMore} count={count} onLoadMore={onLoadMore} /></div>
+  return <div className="mx-auto w-full max-w-360 sm:px-6 sm:py-6">{partial && <PartialNotice onSearchAgain={searchAgain} />}<IssueList issues={sortedIssues} showLanguage={picks.length > 1} loadingMore={loadingMore} drafts={drafts} copiedKey={copiedKey} copy={copy} onOpenDetails={onOpenDetails} /><ResultsFooter loadMoreError={loadMoreError} onRetry={retry} done={done} loadingMore={loadingMore} count={count} onLoadMore={onLoadMore} /></div>
 }
 
 function HuntPageBody({ mainRef, scrolled, setScrolled, viewState, error, loading, loadingMore, count, difficulty, picks, bountyOnly, activeOnly, sortBy, setSortBy, onOpenPicker, stackCounts, only, setOnly, issues, retry, searchAgain, runSearch, runTemplate, notice, searchRun, progress, searchTarget, cancelSearch, partial, sortedIssues, drafts, copiedKey, copy, drawer, loadMoreError, done, loadMore, onSearchLevel, onSearchUnpaid, onShowActive }: {
   mainRef: RefObject<HTMLElement | null>; scrolled: boolean; setScrolled: (value: boolean) => void; viewState: HuntDisplayState; error: string | null; loading: boolean; loadingMore: boolean; count: number; difficulty: Difficulty; picks: string[]; bountyOnly: boolean; activeOnly: boolean; sortBy: SortBy[]; setSortBy: Dispatch<SetStateAction<SortBy[]>>; onOpenPicker: () => void; stackCounts: Record<string, number>; only: string | null; setOnly: (value: string | null) => void; issues: Issue[]; retry: () => void; searchAgain: () => void; runSearch: () => void; runTemplate: (template: Template) => void; notice: string | null; searchRun: number; progress: ProgressState | null; searchTarget: string; cancelSearch: () => void; partial: boolean; sortedIssues: Issue[]; drafts: ReturnType<typeof useProposals>; copiedKey: string | null; copy: (id: string, text: string) => Promise<void>; drawer: ReturnType<typeof useIssueDrawer>; loadMoreError: string | null; done: boolean; loadMore: () => void; onSearchLevel: (difficulty: Difficulty) => void; onSearchUnpaid: () => void; onShowActive: () => void
 }) {
-  return <main ref={mainRef} onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 4)} aria-busy={loading} className="hunt-scroll min-w-0 flex-1 overflow-y-auto overflow-x-hidden pb-[env(safe-area-inset-bottom,0px)]"><h1 className="sr-only min-[819px]:hidden">Hunt Issues</h1>{viewState.view !== "landing" && <ResultsToolbar scrolled={scrolled} busy={loading || loadingMore} mode={viewState.toolbarMode} count={count} filterCount={viewState.filterCount} difficulty={difficulty} picks={picks} bountyOnly={bountyOnly} activeOnly={activeOnly} sortBy={sortBy} onToggleSort={(key) => setSortBy((previous) => toggleSort(previous, key))} onClearSort={() => setSortBy(DEFAULT_SORT)} onOpenPicker={onOpenPicker} />}<HuntSearchStatus view={viewState.view} error={error} retry={retry} picks={picks} difficulty={difficulty} filterCount={viewState.filterCount} notice={notice} onOpenPicker={onOpenPicker} onSearch={runSearch} onRunTemplate={runTemplate} searchRun={searchRun} progress={progress} searchTarget={searchTarget} bountyOnly={bountyOnly} onCancel={cancelSearch} />{(viewState.view === "list" || viewState.view === "empty") && picks.length > 1 && issues.length > 0 && <div className="mx-auto w-full max-w-[1440px] px-4 pb-3 pt-4 min-[512px]:px-6 min-[512px]:pb-0 min-[512px]:pt-6"><StackSwitch picks={picks} counts={stackCounts} value={only} onChange={setOnly} /></div>}<HuntEmptyContent view={viewState.view} hiddenByStack={viewState.hiddenByStack} hiddenByActive={viewState.hiddenByActive} only={only} issueCount={issues.length} done={done} loadingMore={loadingMore} onShowAll={() => setOnly(null)} onLoadMore={loadMore} onShowActive={onShowActive} difficulty={difficulty} searchTarget={searchTarget} bountyOnly={bountyOnly} onTryLevel={onSearchLevel} onIncludeUnpaid={onSearchUnpaid} onChangeStack={onOpenPicker} /><HuntResultsContent view={viewState.view} partial={partial} searchAgain={searchAgain} sortedIssues={sortedIssues} picks={picks} loadingMore={loadingMore} drafts={drafts} copiedKey={copiedKey} copy={copy} onOpenDetails={drawer.openDetails} loadMoreError={loadMoreError} retry={retry} done={done} count={count} onLoadMore={loadMore} /></main>
-}
-
-// Makes the page look like 80% browser zoom at any window 512px wide or more (phones in portrait keep normal size). Set on <html> itself so no site stylesheet can override it, and
-// removed when the page closes. --hz lets window-sized heights and widths be divided by the zoom (see HUNT_CSS).
-const PAGE_ZOOM = 0.8
-function usePageZoom() {
-  useEffect(() => {
-    const root = document.documentElement
-    const apply = () => {
-      if (window.innerWidth >= 512) {
-        root.style.setProperty("zoom", String(PAGE_ZOOM), "important")
-        root.style.setProperty("--hz", String(PAGE_ZOOM))
-      } else {
-        root.style.removeProperty("zoom")
-        root.style.removeProperty("--hz")
-      }
-    }
-    apply()
-    window.addEventListener("resize", apply)
-    return () => {
-      window.removeEventListener("resize", apply)
-      root.style.removeProperty("zoom")
-      root.style.removeProperty("--hz")
-    }
-  }, [])
+  return <main ref={mainRef} onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 4)} aria-busy={loading} className="hunt-scroll min-w-0 flex-1 overflow-y-auto overflow-x-hidden pb-[env(safe-area-inset-bottom,0px)]"><h1 className="sr-only lg:hidden">Hunt Issues</h1>{viewState.view !== "landing" && <ResultsToolbar scrolled={scrolled} busy={loading || loadingMore} mode={viewState.toolbarMode} count={count} filterCount={viewState.filterCount} difficulty={difficulty} picks={picks} bountyOnly={bountyOnly} activeOnly={activeOnly} sortBy={sortBy} onToggleSort={(key) => setSortBy((previous) => toggleSort(previous, key))} onClearSort={() => setSortBy(DEFAULT_SORT)} onOpenPicker={onOpenPicker} />}<HuntSearchStatus view={viewState.view} error={error} retry={retry} picks={picks} difficulty={difficulty} filterCount={viewState.filterCount} notice={notice} onOpenPicker={onOpenPicker} onSearch={runSearch} onRunTemplate={runTemplate} searchRun={searchRun} progress={progress} searchTarget={searchTarget} bountyOnly={bountyOnly} onCancel={cancelSearch} />{(viewState.view === "list" || viewState.view === "empty") && picks.length > 1 && issues.length > 0 && <div className="mx-auto w-full max-w-360 px-4 pb-3 pt-4 sm:px-6 sm:pb-0 sm:pt-6"><StackSwitch picks={picks} counts={stackCounts} value={only} onChange={setOnly} /></div>}<HuntEmptyContent view={viewState.view} hiddenByStack={viewState.hiddenByStack} hiddenByActive={viewState.hiddenByActive} only={only} issueCount={issues.length} done={done} loadingMore={loadingMore} onShowAll={() => setOnly(null)} onLoadMore={loadMore} onShowActive={onShowActive} difficulty={difficulty} searchTarget={searchTarget} bountyOnly={bountyOnly} onTryLevel={onSearchLevel} onIncludeUnpaid={onSearchUnpaid} onChangeStack={onOpenPicker} /><HuntResultsContent view={viewState.view} partial={partial} searchAgain={searchAgain} sortedIssues={sortedIssues} picks={picks} loadingMore={loadingMore} drafts={drafts} copiedKey={copiedKey} copy={copy} onOpenDetails={drawer.openDetails} loadMoreError={loadMoreError} retry={retry} done={done} count={count} onLoadMore={loadMore} /></main>
 }
 
 function HuntClient() {
-  usePageZoom()
   const [picks, setPicks] = useState<string[]>(DEFAULT_PICKS)
   const [difficulty, setDifficulty] = useState<Difficulty>(DEFAULT_DIFFICULTY)
   const [filtersOpen, setFiltersOpen] = useState(false)
@@ -5816,7 +5791,7 @@ function HuntClient() {
   const [notice, setNotice] = useState<string | null>(null)
 
   // Tablets and up get filters as a right-hand drawer; phones get a bottom sheet.
-  const wide = useMediaQuery("(min-width: 512px)")
+  const wide = useMediaQuery("(min-width: 640px)")
 
   const mainRef = useRef<HTMLElement | null>(null)
 
@@ -5949,16 +5924,16 @@ function HuntClient() {
       {/* One Sheet for the filters; the Filters buttons (toolbar, hero) are its triggers. */}
       <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
         <div
-          className="hunt-root flex h-[calc(100dvh/var(--hz))] flex-col overflow-hidden bg-[#090909] text-neutral-200 antialiased"
+          className="hunt-root flex h-[100dvh] flex-col overflow-hidden bg-[#090909] text-neutral-200 antialiased"
           style={{ colorScheme: "dark" }}
         >
           <style>{HUNT_CSS}</style>
 
           <Navbar />
 
-          <div className="flex min-h-0 flex-1 overflow-hidden">
+          <div className="hunt-body flex min-h-0 flex-1 overflow-hidden">
             {/* Desktop sidebar */}
-            <aside className="hidden w-[300px] shrink-0 flex-col border-r border-white/[0.06] bg-[#0b0b0b] min-[819px]:flex">
+            <aside className="hidden w-[280px] shrink-0 flex-col border-r border-white/[0.06] bg-[#0b0b0b] lg:flex">
               <FiltersPanel variant="sidebar" {...filterProps} />
             </aside>
 

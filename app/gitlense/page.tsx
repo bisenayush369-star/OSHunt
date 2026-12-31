@@ -1336,6 +1336,13 @@ const GL_CSS = `
   .gl-spot::before, .gl-spot::after { transition: none; }
   .gl-root *, .gl-root *::before, .gl-root *::after, .gl-sheet, .gl-sheet *, .gl-sheet *::before, .gl-sheet *::after { transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+/* ── Compact desktop scale ────────────────────────────────────────────────────
+   Closer to framer.com: spacing utilities at 80% (h-10 is 32px), matching the other app pages. Only for a mouse or
+   trackpad at 640px and up, so phones and tablets keep the bigger touch targets. */
+@media (min-width: 640px) and (pointer: fine) {
+  .gl-root, .gl-sheet, .gl-menu { --spacing: .2rem; }
+  .gl-root :is(.os-nav, .os-nav-sheet, .os-pal) { --spacing: .25rem; }
+}
 `
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -1416,7 +1423,7 @@ function SectionHead({ eyebrow, title, desc, tone = "sky", aside, id }: { eyebro
           <span aria-hidden="true" className={cn("h-1.5 w-1.5 rounded-full", TONES[tone].dot)} />
           {eyebrow}
         </Caption>
-        <h2 id={id} className="mt-2 text-balance text-[20px] font-semibold leading-tight tracking-normal text-white sm:text-[24px]">
+        <h2 id={id} className="mt-2 text-balance text-[18px] font-semibold leading-tight tracking-normal text-white sm:text-[20px]">
           {title}
         </h2>
         {desc && <p className="mt-1.5 max-w-xl text-[13.5px] leading-relaxed text-neutral-400">{desc}</p>}
@@ -1478,7 +1485,7 @@ function LevelMenu({ value, onChange, className, short }: { value: Level; onChan
         >
           <span className="flex min-w-0 items-center gap-1.5">
             <span aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", TONES[current.tone].dot)} />
-            <span className={cn("text-neutral-400", short && "hidden")}>Level</span>
+            <span className={cn("text-neutral-400 max-[359px]:hidden", short && "hidden")}>Level</span>
             <span className="truncate">{value}</span>
           </span>
           <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-neutral-400" />
@@ -1577,7 +1584,7 @@ function Stat({ icon: Icon, tone, label, value, hint }: { icon: LucideIcon; tone
         <Icon aria-hidden="true" className={cn("h-3.5 w-3.5 shrink-0", TONES[tone].text)} strokeWidth={2} />
         <span className="truncate font-mono text-[11px] font-semibold uppercase tracking-[0.04em] sm:tracking-[0.12em]">{label}</span>
       </dt>
-      <dd className="mt-1 truncate font-mono text-[15px] font-semibold tabular-nums text-neutral-50 sm:text-[16px]">{value}</dd>
+      <dd className="mt-1 truncate font-mono text-[13px] font-semibold tabular-nums text-neutral-50 sm:text-[15px]">{value}</dd>
     </div>
   )
 }
@@ -1693,7 +1700,7 @@ function LevelCards({ value, onChange }: { value: Level; onChange: (l: Level) =>
               <l.icon className="h-5 w-5" strokeWidth={2} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[14.5px] font-semibold tracking-normal text-white">{l.id}</span>
+              <span className="block text-[13.5px] font-semibold tracking-normal text-white">{l.id}</span>
               <span className="mt-0.5 block text-[12px] leading-snug text-neutral-400">{l.tagline}</span>
               <span className={cn("mt-2 block text-[12.5px] italic leading-snug", on ? t.text : "text-neutral-400")}>&ldquo;{l.quote}&rdquo;</span>
             </span>
@@ -1803,7 +1810,7 @@ function ComposerField({
         invalid ? "border-rose-500/60 focus-within:border-rose-400 focus-within:ring-rose-400/20" : "border-white/[0.09] focus-within:border-white/50 focus-within:ring-white/15"
       )}
     >
-      <span aria-hidden="true" className="shrink-0 select-none text-[15px] font-semibold leading-none text-[#39d353]">$</span>
+      <span aria-hidden="true" className="shrink-0 select-none text-[13px] font-semibold leading-none text-[#39d353]">$</span>
       <label htmlFor={inputId} className="sr-only">GitHub repository or issue URL</label>
       <Input
         id={inputId}
@@ -1819,7 +1826,7 @@ function ComposerField({
         placeholder="github.com/owner/repo"
         aria-invalid={invalid || undefined}
         aria-describedby={invalid ? `${inputId}-hint` : undefined}
-        className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-base tracking-[-0.02em] text-neutral-50 shadow-none sm:tracking-normal placeholder:text-[#7d8590] focus-visible:border-0 focus-visible:ring-0 aria-invalid:border-0 aria-invalid:ring-0 sm:text-[13.5px] dark:bg-transparent"
+        className="h-full min-w-0 flex-1 border-0 bg-transparent p-0 font-mono text-base sm:text-[13.5px] tracking-[-0.02em] text-neutral-50 shadow-none sm:tracking-normal placeholder:text-[#7d8590] focus-visible:border-0 focus-visible:ring-0 aria-invalid:border-0 aria-invalid:ring-0 sm:text-[13.5px] dark:bg-transparent"
       />
       <ComposerFieldAction value={value} onClear={onClear} onPaste={onPaste} />
     </div>
@@ -2013,11 +2020,11 @@ function Hero({ composer }: { composer: ReactNode }) {
         <span aria-hidden="true" className="h-3.5 w-px bg-white/15" />
         <span className="text-[12px] text-neutral-300">Open-source onboarding</span>
       </div>
-      <h1 className="gl-blur mt-5 text-balance text-[30px] font-semibold leading-[1.06] tracking-normal text-white sm:text-[44px] lg:text-[52px]" style={cssVars({ "--d": "40ms" })}>
+      <h1 className="gl-blur mt-5 text-balance text-[28px] font-semibold leading-[1.15] tracking-normal text-white sm:text-[32px] lg:text-[36px]" style={cssVars({ "--d": "40ms" })}>
         Understand any repo.
         <br className="hidden sm:block" /> <span className="gl-accent">Ship your first PR.</span>
       </h1>
-      <p className="gl-rise mx-auto mt-4 max-w-xl text-pretty text-[14.5px] leading-relaxed text-neutral-400 sm:text-[16px]" style={cssVars({ "--d": "130ms" })}>
+      <p className="gl-rise mx-auto mt-4 max-w-xl text-pretty text-[13px] leading-relaxed text-neutral-400 sm:text-[13px]" style={cssVars({ "--d": "130ms" })}>
         Paste a GitHub URL. GitLense reads the real files and maps every step from fork to merged pull request, written for your level.
       </p>
       <div className="gl-rise mt-7 sm:mt-9" style={cssVars({ "--d": "210ms" })}>
@@ -2049,7 +2056,7 @@ function PopularCard({ repo, desc, lang, tag, index, onPick }: PopularRepo & { i
         <RepoAvatar owner={owner} size={36} />
         <span className="min-w-0 flex-1">
           <span className="flex min-w-0 items-baseline gap-2">
-            <span className="truncate text-[14px] font-semibold">
+            <span className="truncate text-[13px] font-semibold">
               <span className="text-neutral-400">{owner}/</span>
               <span className="text-neutral-50">{name}</span>
             </span>
@@ -2192,11 +2199,11 @@ function HowItWorks() {
                   <span aria-hidden="true" className={cn("absolute inset-x-5 top-0 h-px opacity-70", t.bar)} />
                   <div className="flex items-center justify-between">
                     <ToneIcon icon={HOW_ICONS[i]} tone={s.tone} className="h-10 w-10" />
-                    <span aria-hidden="true" className={cn("font-mono text-[27px] font-semibold leading-none tabular-nums", t.text)}>
+                    <span aria-hidden="true" className={cn("font-mono text-[22px] font-semibold leading-none tabular-nums", t.text)}>
                       {String(i + 1).padStart(2, "0")}
                     </span>
                   </div>
-                  <h3 className="mt-4 text-[14.5px] font-semibold tracking-normal text-white">{s.title}</h3>
+                  <h3 className="mt-4 text-[13.5px] font-semibold tracking-normal text-white">{s.title}</h3>
                   <p className="mt-1.5 text-[13px] leading-relaxed text-neutral-400">{s.desc}</p>
                   <div aria-hidden="true" className="mt-4 flex flex-1 flex-col justify-end">
                     {HOW_VISUALS[i]}
@@ -2225,7 +2232,7 @@ function HuntCta({ repo }: { repo?: string }) {
             <Compass aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.25} />
             Next
           </Caption>
-          <h2 id="gl-hunt" className="mt-2 text-[14px] font-semibold leading-snug text-white [overflow-wrap:anywhere]">
+          <h2 id="gl-hunt" className="mt-2 text-[13px] font-semibold leading-snug text-white [overflow-wrap:anywhere]">
             {repo ? `Pick an issue in ${repo}` : "Pick an issue to work on"}
           </h2>
           <p className="mt-1.5 max-w-md text-[12.5px] leading-relaxed text-neutral-400">
@@ -2252,7 +2259,7 @@ function StatePanel({ title, message, children }: { title: string; message: Reac
         <AlertIcon className="h-[18px] w-[18px]" />
       </span>
       <div className="min-w-0 flex-1">
-        <h2 className="text-[14px] font-semibold leading-snug text-neutral-100">{title}</h2>
+        <h2 className="text-[13px] font-semibold leading-snug text-neutral-100">{title}</h2>
         <p className="mt-1 text-[12.5px] leading-relaxed text-neutral-400">{message}</p>
         {children && <div className="mt-4 flex flex-wrap items-center gap-2.5">{children}</div>}
       </div>
@@ -2404,7 +2411,7 @@ function AnalysisProgressHeader({ p, facts, meta, files, elapsed }: {
     <div className="flex items-center gap-3 border-b border-white/[0.06] px-4 py-3.5 sm:px-5">
       <RepoAvatar key={p.owner} owner={p.owner} size={40} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[14px] font-semibold tracking-normal text-white">
+        <p className="truncate text-[13px] font-semibold tracking-normal text-white">
           <span className="text-neutral-400">{p.owner}/</span>
           {p.repo}
         </p>
@@ -2607,7 +2614,7 @@ function IssueProgressHeader({ p, issue, number, elapsed }: { p: Progress; issue
     <div className="flex items-center gap-3 border-b border-white/[0.06] px-4 py-3.5 sm:px-5">
       <RepoAvatar key={p.owner} owner={p.owner} size={40} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[14px] font-semibold tracking-normal text-white">
+        <p className="truncate text-[13px] font-semibold tracking-normal text-white">
           <span className="text-neutral-400">{p.owner}/</span>{p.repo}
           <span className="ml-1.5 font-mono font-medium text-neutral-300">#{number}</span>
         </p>
@@ -2741,7 +2748,7 @@ function ResultSkeleton() {
 // Result: header · at a glance · roadmap · areas · files · stack
 // ────────────────────────────────────────────────────────────────────────────
 
-const BODY_TEXT = "max-w-[68ch] text-[14px] leading-[1.7] text-neutral-200"
+const BODY_TEXT = "max-w-[68ch] text-[13px] leading-[1.7] text-neutral-200"
 const TONE_CYCLE: Tone[] = ["sky", "violet", "amber", "lime"]
 
 /** A stable tone per name, so a technology keeps its colour from one visit to the next. */
@@ -2871,7 +2878,7 @@ function RepoHeaderTitle({ a, onAsk, headingRef }: { a: Analysis; onAsk: () => v
     <div className="flex items-start gap-3.5">
       <RepoAvatar key={a.owner} owner={a.owner} size={52} className="rounded-[6px]" />
       <div className="min-w-0 flex-1">
-        <h2 ref={headingRef} tabIndex={-1} className="text-[20px] font-semibold leading-tight tracking-normal outline-none [overflow-wrap:anywhere] sm:text-[26px]">
+        <h2 ref={headingRef} tabIndex={-1} className="text-[18px] font-semibold leading-tight tracking-normal outline-none [overflow-wrap:anywhere] sm:text-[22px]">
           <span className="text-neutral-400">{a.owner}/</span>
           <wbr />
           <span className="text-white">{a.repo}</span>
@@ -3052,7 +3059,7 @@ function Glance({ a }: { a: Analysis }) {
         <div className="flex items-center gap-3.5 rounded-[6px] border border-white/[0.08] bg-white/[0.02] p-3">
           <Ring value={found} max={signals.length} tone={found >= 5 ? "lime" : found >= 3 ? "sky" : "amber"} label={`${found} of ${signals.length} contribution signals found`} />
           <div className="min-w-0">
-            <p className="text-[14px] font-semibold tracking-normal text-white">{verdict}</p>
+            <p className="text-[13px] font-semibold tracking-normal text-white">{verdict}</p>
             <p className="text-[12px] text-neutral-400">
               {found} of {signals.length} contribution signals found in the tree
             </p>
@@ -3128,7 +3135,7 @@ function StepCard({
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <meta.icon aria-hidden="true" className={cn("h-4 w-4 shrink-0", t.text)} strokeWidth={2.25} />
-              <span className={cn("text-[14px] font-semibold tracking-normal", done ? "text-neutral-400 line-through decoration-white/25" : "text-white")}>{meta.title}</span>
+              <span className={cn("text-[13px] font-semibold tracking-normal", done ? "text-neutral-400 line-through decoration-white/25" : "text-white")}>{meta.title}</span>
               {step.generic && (
                 <span title="Built from the repository's file tree, not written for this repository" className={cn(CHIP, "h-5 border-white/10 px-1.5 text-[11px] text-neutral-400")}>
                   From repo facts
@@ -3304,7 +3311,7 @@ function AreaGrid({ areas, onOpen }: { areas: Area[]; onOpen: (a: Area) => void 
                     <m.icon className="h-5 w-5" strokeWidth={2} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[14.5px] font-semibold tracking-normal text-white">{ar.title}</span>
+                    <span className="block text-[13.5px] font-semibold tracking-normal text-white">{ar.title}</span>
                     <span className="mt-0.5 block truncate font-mono text-[11.5px] text-neutral-400">{ar.path}/</span>
                   </span>
                   <ToneChip tone={m.tone}>{m.label}</ToneChip>
@@ -3383,7 +3390,7 @@ function TechGrid({ tech, onOpen }: { tech: TechItem[]; onOpen: (t: TechItem) =>
                 <Monogram name={t.name} tone={tone} className="relative z-10" />
                 <span className="relative z-10 min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="text-[14px] font-semibold tracking-normal text-neutral-50">{t.name}</span>
+                    <span className="text-[13px] font-semibold tracking-normal text-neutral-50">{t.name}</span>
                     {t.role && (
                       <ToneChip tone={tone} className="h-5 px-1.5 text-[11px]">
                         {t.role}
@@ -3475,7 +3482,7 @@ function IssueHeaderTop({ a, issue, noun, onAsk, headingRef }: { a: Analysis; is
           <span className="min-w-0 truncate font-mono text-neutral-200"><span className="text-neutral-400">{a.owner}/</span>{a.repo}</span>
           <span className="shrink-0 font-mono text-neutral-300">#{facts.number}</span>
         </p>
-        <h2 ref={headingRef} tabIndex={-1} className="mt-2.5 text-[20px] font-semibold leading-tight tracking-normal text-white outline-none [overflow-wrap:anywhere] sm:text-[26px]">{facts.title}</h2>
+        <h2 ref={headingRef} tabIndex={-1} className="mt-2.5 text-[18px] font-semibold leading-tight tracking-normal text-white outline-none [overflow-wrap:anywhere] sm:text-[22px]">{facts.title}</h2>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <button type="button" onClick={onAsk} aria-label={`Ask about this ${noun}`} className={cn(ACTION_BTN, "w-10 px-0 sm:w-auto sm:px-3 xl:hidden")}>
@@ -3684,7 +3691,7 @@ function WholeRepoCta({ repo, noun, onWhole }: { repo: string; noun: string; onW
               <Compass aria-hidden="true" className="h-3.5 w-3.5" strokeWidth={2.25} />
               Your next step
             </Caption>
-            <h2 id="gl-whole" className="mt-2.5 text-balance text-[19px] font-semibold leading-tight tracking-normal text-white sm:text-[24px]">
+            <h2 id="gl-whole" className="mt-2.5 text-balance text-[17px] font-semibold leading-tight tracking-normal text-white sm:text-[20px]">
               Want the whole repository too?
             </h2>
             <p className="mt-2 max-w-lg text-[13.5px] leading-relaxed text-neutral-300">
@@ -3774,13 +3781,13 @@ function NumberedTips({ tips, tone }: { tips: string[]; tone: Tone }) {
   )
 }
 
-const SHEET_ACTION = cn(ACTION_BTN, "h-11 w-full justify-center text-[12.5px] lg:h-10")
+const SHEET_ACTION = cn(ACTION_BTN, "h-11 w-full grow basis-[13rem] justify-center whitespace-nowrap text-[12.5px] lg:h-10")
 
 function AreaDetail({ a, area, onFile, onAsk }: { a: Analysis; area: Area; onFile: (path: string, why: string) => void; onAsk: (q: string) => void }) {
   const m = AREA_META[area.kind]
   return (
     <div className="space-y-6">
-      <p className="text-[14px] leading-relaxed text-neutral-100">{withInlineCode(area.summary)}</p>
+      <p className="text-[13px] leading-relaxed text-neutral-100">{withInlineCode(area.summary)}</p>
       <div className="flex flex-wrap gap-1.5">
         <ToneChip tone={m.tone} icon={m.icon}>
           {m.label}
@@ -3809,7 +3816,7 @@ function AreaDetail({ a, area, onFile, onAsk }: { a: Analysis; area: Area; onFil
           </div>
         </section>
       )}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="flex flex-wrap gap-2">
         <a href={treeUrl(a.url, area.path)} target="_blank" rel="noopener noreferrer" className={SHEET_ACTION}>
           <ExternalLink aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
           Open folder on GitHub
@@ -3829,7 +3836,7 @@ function TechDetail({ tech, onFile, onAsk }: { tech: TechItem; onFile: (path: st
   return (
     <div className="space-y-6">
       {tech.note ? (
-        <p className="text-[14px] leading-relaxed text-neutral-100">{withInlineCode(tech.note)}</p>
+        <p className="text-[13px] leading-relaxed text-neutral-100">{withInlineCode(tech.note)}</p>
       ) : (
         <p className="text-[13.5px] leading-relaxed text-neutral-400">No note was written about how this repository uses {tech.name}.</p>
       )}
@@ -3912,7 +3919,7 @@ function FileDiveContent({ a, path, dive, onAsk }: { a: Analysis; path: string; 
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-[14px] leading-relaxed text-neutral-100">{withInlineCode(dive.summary)}</p>
+        <p className="text-[13px] leading-relaxed text-neutral-100">{withInlineCode(dive.summary)}</p>
         <div className="mt-3 flex flex-wrap gap-1.5">
           {dive.lines > 0 && <ToneChip tone="sky" icon={FileCode2}>{grouped(dive.lines)} lines</ToneChip>}
           {dive.truncated && <ToneChip tone="amber" icon={TriangleAlert}>Only the start was read</ToneChip>}
@@ -3932,7 +3939,7 @@ function FileDiveContent({ a, path, dive, onAsk }: { a: Analysis; path: string; 
           <Commands commands={[dive.tryIt]} className="mt-2.5" />
         </section>
       )}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="flex flex-wrap gap-2">
         <a href={blobUrl(a.url, path)} target="_blank" rel="noopener noreferrer" className={SHEET_ACTION}>
           <ExternalLink aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
           View on GitHub
@@ -4079,7 +4086,7 @@ function DetailSheet({ a, detail, level, onChange, onAsk }: { a: Analysis; detai
             <DetailBackButton back={back} onChange={onChange} />
             {heading?.icon}
             <div className="min-w-0 flex-1">
-              <SheetTitle className="truncate text-[16px] font-semibold tracking-normal text-white">{heading?.title ?? "Details"}</SheetTitle>
+              <SheetTitle className="truncate text-[13px] font-semibold tracking-normal text-white">{heading?.title ?? "Details"}</SheetTitle>
               <SheetDescription className="mt-0.5 truncate font-mono text-[11.5px] text-neutral-400">{heading?.sub ?? ""}</SheetDescription>
             </div>
             <SheetClose asChild>
@@ -4118,8 +4125,8 @@ const MD_COMPONENTS: Components = {
   ul: ({ children }) => <ul className="mb-3 list-disc space-y-1.5 pl-5 marker:text-neutral-500 last:mb-0">{children}</ul>,
   ol: ({ children }) => <ol className="mb-3 list-decimal space-y-1.5 pl-5 marker:text-neutral-400 last:mb-0">{children}</ol>,
   li: ({ children }) => <li className="pl-0.5">{children}</li>,
-  h1: ({ children }) => <h4 className="mb-2 mt-4 text-[14px] font-semibold text-white first:mt-0">{children}</h4>,
-  h2: ({ children }) => <h4 className="mb-2 mt-4 text-[14px] font-semibold text-white first:mt-0">{children}</h4>,
+  h1: ({ children }) => <h4 className="mb-2 mt-4 text-[13px] font-semibold text-white first:mt-0">{children}</h4>,
+  h2: ({ children }) => <h4 className="mb-2 mt-4 text-[13px] font-semibold text-white first:mt-0">{children}</h4>,
   h3: ({ children }) => <h5 className="mb-1.5 mt-3 text-[13.5px] font-semibold text-white first:mt-0">{children}</h5>,
   strong: ({ children }) => <strong className="font-semibold text-white">{children}</strong>,
   a: ({ href, children }) => (
@@ -4302,7 +4309,7 @@ function AnswerView({ answer, fresh, onSend, onFile }: { answer: Answer; fresh: 
           <Zap aria-hidden="true" className="h-3 w-3" strokeWidth={2.5} />
           Short answer
         </p>
-        <TypedLine text={answer.tldr} animate={fresh} className="text-[14px] font-medium leading-relaxed text-neutral-50 [overflow-wrap:anywhere]" />
+        <TypedLine text={answer.tldr} animate={fresh} className="text-[13px] font-medium leading-relaxed text-neutral-50 [overflow-wrap:anywhere]" />
       </div>
       {blocks.map((b, i) => (
         <div key={b.key} className={fresh ? "gl-rise" : undefined} style={cssVars({ "--d": `${450 + i * 110}ms` })}>
@@ -4678,7 +4685,7 @@ function ResultView({ a, level, onLevel, onRerun, onWhole, headingRef }: { a: An
 
   return (
     <>
-      <div className="mt-6 grid gap-6 sm:mt-8 xl:grid-cols-[minmax(0,1fr)_388px] xl:items-start xl:gap-8">
+      <div className="mt-6 grid gap-6 sm:mt-8 xl:grid-cols-[minmax(0,1fr)_360px] xl:items-start xl:gap-8">
         <ResultMainSections
           a={a} level={level} issue={issue} issueOnly={issueOnly} nav={nav} onRerun={onRerun} onWhole={onWhole}
           onAsk={focusChat} onFile={openFile} onOpenArea={openArea} onOpenTech={openTech} headingRef={headingRef} repoHeadingRef={repoHeadingRef}
@@ -4763,7 +4770,7 @@ function GitLensePageLayout({ hero, phase, composer, progress, onCancel, failedI
       <style>{GL_CSS}</style>
       {hero && <div aria-hidden="true" className="gl-grid" />}
       <Navbar />
-      <main aria-busy={phase === "loading"} className={cn("mx-auto w-full max-w-[1244px] px-4 pb-24 sm:px-6 lg:px-8", hero ? "pt-10 sm:pt-14 lg:pt-20" : "pt-6 sm:pt-8")}>
+      <main aria-busy={phase === "loading"} className={cn("mx-auto w-full max-w-[1280px] px-4 pb-24 sm:px-[24px]", hero ? "pt-8 sm:pt-10" : "pt-6 sm:pt-8")}>
         <GitLenseComposerArea hero={hero} composer={composer} />
         <GitLenseProgressState phase={phase} progress={progress} onCancel={onCancel} />
         <GitLenseErrorState phase={phase} failedItem={failedItem} error={error} onRetry={onRetry} onFocusInput={onFocusInput} />

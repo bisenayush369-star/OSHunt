@@ -1,5 +1,6 @@
 /*
- * Styles of the navbar (components/ui/HomeNav.tsx, its phone menu) and of the jump menu (components/site/palette.tsx).
+ * Styles of both navbars (components/ui/HomeNav.tsx and Navbar.tsx, with their phone menus) and of the jump menu
+ * (components/site/palette.tsx).
  *
  * This is plain CSS on purpose: no Tailwind classes, no @layer, and every class starts with os-nav (os-pal for the jump menu).
  * Tailwind's utilities and the shared os-* styles in site.css sit in cascade layers, and a page that ships its own
@@ -8,7 +9,35 @@
  * Unlayered rules with a class selector win over such resets, so the bar looks the same on every page.
  *
  * Colours and fonts come from the --os-* tokens in site.css.
+ *
+ * Sizes, the same on every page: a 56px bar, 22px logo mark, 32px links and 30px buttons (40px for touch).
+ * The content is 1280px wide like the tool pages; the landing page is narrower, so the bar follows it there.
  */
+
+/* The height pages leave for the bar. `html:root` so it wins over the 64px in site.css whatever the load order. */
+html:root {
+  --os-nav: 56px;
+}
+html:has(main.lp) {
+  --os-nav-w: 1080px;
+  --os-nav-pad: 20px;
+}
+
+/*
+ * The Hunt page shows itself at 80% (zoom on <html>, with --hz set to the factor). Undo it for the bar and its menus,
+ * so they are the same size there as everywhere else.
+ */
+.os-nav,
+.os-nav-sheet,
+.os-nav-skip,
+.os-pal {
+  zoom: calc(1 / var(--hz, 1));
+}
+
+/* Trending's table header sticks right under the bar, which it assumed was 64px tall. */
+.tr-head {
+  top: var(--os-nav, 56px) !important;
+}
 
 .os-nav,
 .os-nav *,
@@ -60,7 +89,7 @@
   right: 0;
   left: 0;
   z-index: 100;
-  height: 64px;
+  height: var(--os-nav, 56px);
   margin: 0;
   padding: 0;
   border-bottom: 1px solid var(--os-line);
@@ -94,10 +123,10 @@
   justify-content: flex-start;
   gap: 4px;
   width: 100%;
-  max-width: 1280px;
+  max-width: var(--os-nav-w, 1280px);
   height: 100%;
   margin: 0 auto;
-  padding: 0 16px;
+  padding: 0 max(var(--os-nav-pad, 16px), env(safe-area-inset-right)) 0 max(var(--os-nav-pad, 16px), env(safe-area-inset-left));
   border: 0;
   background: none;
   -webkit-backdrop-filter: none;
@@ -105,7 +134,7 @@
 }
 @media (min-width: 640px) {
   .os-nav-in {
-    padding: 0 24px;
+    padding: 0 max(var(--os-nav-pad, 24px), env(safe-area-inset-right)) 0 max(var(--os-nav-pad, 24px), env(safe-area-inset-left));
   }
 }
 
@@ -123,11 +152,23 @@
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  margin: 0 16px 0 0;
+  margin: 0 14px 0 0;
   padding: 4px 0;
   border-radius: 6px;
   color: var(--os-fg);
   text-decoration: none;
+}
+/* The shared logo (components/site/mark.tsx) sized for the bar. The footer keeps its own size. */
+.os-nav-logo > span {
+  gap: 8px;
+}
+.os-nav-logo svg:first-child {
+  width: 19.7px;
+  height: 22px;
+}
+.os-nav-logo svg + svg {
+  width: auto;
+  height: 15px;
 }
 
 .os-nav-links {
@@ -147,12 +188,12 @@
   position: relative;
   display: flex;
   align-items: center;
-  height: 36px;
+  height: 32px;
   margin: 0;
-  padding: 0 12px;
+  padding: 0 11px;
   border-radius: 6px;
   color: var(--os-mut);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 400;
   text-decoration: none;
   transition: color 0.15s;
@@ -161,9 +202,9 @@
 .os-nav-link::after {
   content: "";
   position: absolute;
-  right: 12px;
-  bottom: -15px;
-  left: 12px;
+  right: 11px;
+  bottom: -13px;
+  left: 11px;
   height: 2px;
   background: var(--os-ac);
   transform: scaleX(0);
@@ -190,11 +231,11 @@
   margin: 0 0 0 auto;
 }
 
-/* Same size as what replaces it: Login alone on a phone, Login and Get started from 640px, the shorter desktop buttons from 1024px. */
+/* Same size as what replaces it: Login alone on a phone, Login and Get started from 640px. */
 .os-nav-skel {
   display: block;
-  width: 68px;
-  height: 40px;
+  width: 62px;
+  height: 30px;
   border-radius: 6px;
   background: linear-gradient(90deg, var(--os-s1) 0%, var(--os-s2) 45%, var(--os-s1) 90%);
   background-size: 220% 100%;
@@ -210,12 +251,12 @@
 }
 @media (min-width: 640px) {
   .os-nav-skel {
-    width: 132px;
+    width: 168px;
   }
 }
-@media (min-width: 1024px) {
+@media (pointer: coarse) {
   .os-nav-skel {
-    height: 32px;
+    height: 40px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -228,31 +269,32 @@
   }
 }
 
-/* Login (and Get started) in the bar at every width. Below 1024px the menu button is 40px tall, so the buttons beside it are too. */
+/* Login (and Get started) in the bar at every width. */
 .os-nav-auth {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-@media (max-width: 1023.98px) {
+/* A finger needs a bigger target than a mouse. */
+@media (pointer: coarse) {
   .os-nav-auth .os-nav-btn {
     height: 40px;
     padding: 0 14px;
   }
 }
 
-/* Buttons: 32px in the bar, 40px (--md) in the phone menu. */
+/* Buttons: 30px in the bar, 40px (--md) in the phone menu. */
 .os-nav-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 32px;
+  height: 30px;
   margin: 0;
-  padding: 0 12px;
-  border: 1.5px solid transparent;
+  padding: 0 11px;
+  border: 1px solid transparent;
   border-radius: 6px;
-  font: 600 12.5px/1 var(--os-mono);
+  font: 600 12px/1 var(--os-mono);
   white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
@@ -316,9 +358,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 36px;
+  height: 32px;
   margin: 0;
-  padding: 4px 8px 4px 4px;
+  padding: 3px 7px 3px 3px;
   border: 1px solid var(--os-line2);
   border-radius: 6px;
   background: transparent;
@@ -497,8 +539,8 @@
 .os-nav-burger {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   margin: 0;
   padding: 0;
   border: 1px solid var(--os-line2);
@@ -509,8 +551,14 @@
   transition: background-color 0.15s;
 }
 .os-nav-burger svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
+}
+@media (pointer: coarse) {
+  .os-nav-burger {
+    width: 40px;
+    height: 40px;
+  }
 }
 @media (hover: hover) {
   .os-nav-burger:hover {
@@ -525,7 +573,7 @@
 
 .os-nav-sheet {
   position: fixed;
-  top: 64px;
+  top: var(--os-nav, 56px);
   right: 0;
   bottom: 0;
   left: 0;
@@ -575,6 +623,122 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+
+/* ── The app pages' bar (components/ui/Navbar.tsx) ────────────────────────── */
+/* It takes its own room at the top of the page instead of floating over it, as the pages expect. */
+.os-nav.os-nav--flow {
+  position: sticky;
+  flex-shrink: 0;
+}
+
+/* "More": a link-sized button with its own menu. */
+.os-nav-more {
+  position: relative;
+}
+button.os-nav-link {
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+.os-nav-link[data-active="true"],
+.os-nav-link[aria-expanded="true"] {
+  color: var(--os-fg);
+}
+.os-nav-link[data-active="true"] {
+  font-weight: 500;
+}
+.os-nav-link[data-active="true"]::after {
+  transform: scaleX(1);
+}
+.os-nav-more [aria-expanded="true"] .os-nav-chev {
+  transform: rotate(180deg);
+}
+.os-nav-menu--more {
+  right: auto;
+  left: 0;
+  width: 340px;
+}
+
+/* "Jump to", its key hint, and the coffee button. */
+.os-nav-jump {
+  gap: 8px;
+  padding-right: 5px;
+  color: var(--os-mut);
+  font-weight: 400;
+}
+.os-nav-kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  margin: 0;
+  padding: 0 6px;
+  border: 1px solid var(--os-line2);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--os-s2);
+  color: var(--os-mut);
+  font: 400 12px/1 var(--os-mono);
+}
+.os-nav-long {
+  display: none;
+}
+@media (min-width: 1280px) {
+  .os-nav-long {
+    display: inline;
+  }
+  .os-nav-short {
+    display: none;
+  }
+}
+/* A finger needs a bigger target; a touch screen has no Ctrl key to hint at. */
+@media (pointer: coarse) {
+  .os-nav-end > .os-nav-btn {
+    height: 40px;
+    padding: 0 12px;
+  }
+  .os-nav-kbd {
+    display: none;
+  }
+}
+/* Sign in and Get started show from 1024px; below that they are in the phone menu. */
+.os-nav .os-nav-lg {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .os-nav .os-nav-lg {
+    display: flex;
+  }
+}
+
+/* Extra parts of this bar's phone menu. */
+.os-nav-find {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 12px;
+  color: var(--os-mut);
+  font-weight: 400;
+}
+.os-nav-group {
+  margin: 0;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--os-line);
+}
+.os-nav-group > h2 {
+  margin: 0;
+  padding: 0 12px 4px;
+}
+.os-nav-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 16px 0;
+}
+.os-nav-btn--wide {
+  width: 100%;
 }
 
 /* ── Jump menu (Ctrl+K, Cmd+K or "/") ─────────────────────────────────────── */

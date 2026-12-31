@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils"
  *   --bn-muted   inactive tabs                    #8c8c8c   (keep it at 4.5:1 or better on --bn-bg)
  *   --bn-accent  active icon, pill edge, focus    #a8ff3e
  * Change them with className="[--bn-accent:#ff6b3d]" or style={{ "--bn-accent": "#ff6b3d" }}.
- * Labels use `font-family: var(--font)` when your site defines it, otherwise Outfit, then system-ui.
+ * Labels use the shared OSHunt `--os-mono` type token, matching the rest of the site.
  *
  * Room for the dock: the dock is fixed, so the last content must clear it.
  *  - Normal pages: put <BottomNavSpacer /> at the end of the page or layout.
@@ -204,7 +204,7 @@ function BottomNav({
                     className={cn(
                       // Sizes are px on purpose: touch targets must not balloon when the user raises the browser font size.
                       "group relative flex min-h-[52px] w-full min-w-0 flex-col items-center justify-center rounded-[18px] px-[2px] py-[7px] no-underline",
-                      "[font-family:var(--font,Outfit,system-ui,sans-serif)]",
+                      "[font-family:var(--os-mono)]",
                       // Label grows with the user's font setting, but never past 16px or the width of its tab, so it is not cut off.
                       "text-[length:min(0.6875rem,var(--bn-label-max))] font-medium leading-none tracking-[0.01em]",
                       "text-[color:var(--bn-muted)]",

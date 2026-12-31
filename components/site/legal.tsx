@@ -37,7 +37,7 @@ export function Email() {
 
 interface LegalPageProps {
   title: string
-  /** Shown as written, for example "December 19, 2026". */
+  /** Shown as written, for example "December 19, 2027". */
   updated: string
   intro: ReactNode
   /** The short version: three to five plain sentences. */

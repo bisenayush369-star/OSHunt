@@ -69,13 +69,13 @@ const MONTH = new Intl.DateTimeFormat("en-GB", { month: "short" });
 const HOUR_MIN = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false });
 const FULL = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
-/** 3 Nov 2026 */
+/** 3 Nov 2027 */
 export const shortDate = (value: string | number | Date): string => {
   const t = toMs(value);
   return Number.isFinite(t) ? SHORT_DATE.format(t) : "unknown";
 };
 
-/** 3 Nov 2026, 14:30 */
+/** 3 Nov 2027, 14:30 */
 export const dateTime = (value: string | number | Date): string => {
   const t = toMs(value);
   return Number.isFinite(t) ? FULL.format(t) : "unknown";

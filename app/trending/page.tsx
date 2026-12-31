@@ -410,6 +410,8 @@ const REPO_PATTERN = /^[A-Za-z0-9._-]{1,100}\/[A-Za-z0-9._-]{1,100}$/
 // Colour: the same neutral blacks as every other page, with one amber accent. No green anywhere on this page.
 const TR_CSS = `
 html{scrollbar-color:rgba(141,141,141,.32) transparent}
+/* Keep the shared footer above this page's isolated, fixed backdrop. */
+.tr-root + footer{position:relative;z-index:1}
 .tr-root{--tr-bg:var(--os-bg,#090909);--tr-s1:var(--os-s1,#101010);--tr-s2:var(--os-s2,#171717);--tr-s3:var(--os-s3,#202020);
   --tr-line:var(--os-line,#1d1d1d);--tr-line2:var(--os-line2,#2b2b2b);--tr-line3:var(--os-line3,#4d4d4d);--tr-edge:#6e7681;
   --tr-fg:#efefef;--tr-mut:#a1abb6;--tr-dim:#8d8d8d;--tr-ac:#e3b341;--tr-ac-ink:#1a1203;
@@ -515,7 +517,7 @@ html{scrollbar-color:rgba(141,141,141,.32) transparent}
 .tr-input:focus{border-color:rgba(227,179,65,.7)}
 
 /* ── Search ───────────────────────────────────────────────────────────────── */
-.tr-search{position:relative;display:flex;align-items:center;gap:12px;height:56px;padding:0 14px;border-radius:6px;background:var(--tr-s1);border:1px solid var(--tr-edge);
+.tr-search{position:relative;display:flex;align-items:center;gap:12px;height:48px;padding:0 14px;border-radius:6px;background:var(--tr-s1);border:1px solid var(--tr-edge);
   transition:border-color .2s var(--ease),box-shadow .2s var(--ease)}
 @media (hover:hover) and (pointer:fine){.tr-search:hover{border-color:var(--tr-dim)}}
 .tr-search:focus-within{border-color:var(--tr-ac);outline:2px solid rgba(227,179,65,.9);outline-offset:2px}
@@ -676,6 +678,39 @@ html{scrollbar-color:rgba(141,141,141,.32) transparent}
 .tr-issue{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:12px 14px;border-top:1px solid var(--tr-line);transition:background-color .15s var(--ease)}
 .tr-issue:first-child{border-top:0}
 @media (hover:hover) and (pointer:fine){.tr-issue:hover{background:rgba(141,141,141,.035)}}
+
+/* ── Page title ───────────────────────────────────────────────────────────── */
+.tr-root h1.tr-h1{margin:0;font-size:clamp(21px,1.6vw,24px);line-height:1.25;letter-spacing:-.02em}
+.tr-root p.tr-lede{max-width:112ch;font-size:13px;line-height:1.65}
+
+/* ── Compact desktop scale ────────────────────────────────────────────────────
+   Closer to framer.com: 32px controls, 13px text, spacing utilities at 80%. Only for a mouse or trackpad at 640px and
+   up, so phones and tablets keep the bigger touch targets above. To make everything bigger or smaller, edit this block. */
+@media (min-width:640px) and (pointer:fine){
+  .tr-root{--spacing:.2rem}
+  .tr-root :is(.os-nav,.os-nav-sheet,.os-pal){--spacing:.25rem}
+  .tr-btn{height:32px;font-size:12.5px;gap:6px}
+  .tr-btn svg{width:14px;height:14px}
+  .tr-btn--sm{height:28px;font-size:12px}
+  .tr-btn--icon{width:32px}.tr-btn--icon.tr-btn--sm{width:28px}
+  .tr-btn--more{height:36px;min-width:180px;font-size:13px}
+  .tr-chip{height:22px;font-size:11.5px}
+  .tr-chip-btn{height:26px;font-size:12px}
+  .tr-seg>button{height:28px;font-size:12px}
+  .tr-seg--dense>button{padding:0 2px;font-size:11.5px}
+  .tr-opt{min-height:38px;padding:6px 9px}
+  .tr-pick{min-height:30px;padding-block:5px}
+  .tr-toggle{min-height:38px;padding:7px 12px}
+  .tr-input{height:32px;font-size:12.5px}
+  .tr-search{height:40px;gap:10px;padding:0 12px}
+  .tr-search input{font-size:13.5px}
+  .tr-row{padding-block:10px}
+  .tr-head{height:34px}
+  .tr-card{padding:14px;gap:10px}
+  .tr-jump button{height:38px;font-size:12.5px}
+  .tr-prose{font-size:13px}
+  .tr-kicker{font-size:12px}
+}
 
 @media (prefers-reduced-motion:reduce){
   .tr-root *,.tr-root *::before,.tr-root *::after{animation:none!important;transition:none!important}
@@ -1713,10 +1748,10 @@ function SearchBox({
 
 function Hero(props: { committed: string; language: string; onCommit: (q: string) => void; onOpenRepo: (fullName: string) => void }) {
   return (
-    <header className="relative pb-8 pt-10 sm:pb-10 sm:pt-14">
-      <h1 className="os-display os-h2 max-w-[26ch]">Repositories gaining stars</h1>
-      <p className="os-lede mt-4">A ranked board built from GitHub search. Stars, forks and dates are GitHub&apos;s; growth is worked out from them.</p>
-      <div className="mt-7 max-w-[760px]">
+    <header className="relative pb-6 pt-8">
+      <h1 className="os-display os-h2 tr-h1 max-w-[32ch]">Repositories gaining stars</h1>
+      <p className="os-lede tr-lede mt-2">A ranked board built from GitHub search. Stars, forks and dates are GitHub&apos;s; growth is worked out from them.</p>
+      <div className="mt-5 max-w-[560px]">
         <SearchBox {...props} />
       </div>
     </header>
@@ -1950,7 +1985,7 @@ function FiltersSheet({
               <SlidersHorizontal className="size-4" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <SheetTitle className="text-[16px] font-semibold tracking-tight text-[var(--tr-fg)]">Filters</SheetTitle>
+              <SheetTitle className="text-[14px] font-semibold tracking-tight text-[var(--tr-fg)]">Filters</SheetTitle>
               <SheetDescription className="mt-0.5 text-[12.5px] text-[var(--tr-mut)]">{activeCount > 0 ? `${activeCount} applied, as you choose` : "Applied as you choose"}</SheetDescription>
             </div>
           </div>
@@ -2098,7 +2133,7 @@ function StatTile({ label, value, format, text, detail, onDetail }: { label: str
   return (
     <div className="tr-panel min-w-0 px-4 py-3.5">
       <div className="tr-label">{label}</div>
-      <div className="tr-num mt-1.5 truncate text-[26px] font-semibold leading-none tracking-[-0.02em] text-[var(--tr-fg)]">{text ?? (format ? format(shown) : Math.round(shown))}</div>
+      <div className="tr-num mt-1.5 truncate text-[22px] font-semibold leading-none tracking-[-0.02em] text-[var(--tr-fg)]">{text ?? (format ? format(shown) : Math.round(shown))}</div>
       <div className={cx("mt-2 min-h-[18px] text-[12.5px] leading-snug text-[var(--tr-mut)]", onDetail ? "truncate" : "[overflow-wrap:anywhere]")} title={onDetail ? full : undefined}>
         {onDetail ? (
           <button type="button" onClick={onDetail} className="tr-link max-w-full truncate text-left" title={full}>
@@ -2884,7 +2919,7 @@ function ChartStat({ label, value, detail }: { label: string; value: ReactNode; 
   return (
     <div className="min-w-0 rounded-[6px] border border-[var(--tr-line)] bg-[var(--tr-s1)] px-3 py-2.5">
       <div className="tr-label">{label}</div>
-      <div className="tr-num mt-1 truncate text-[17px] font-semibold leading-tight text-[var(--tr-fg)]">{value}</div>
+      <div className="tr-num mt-1 truncate text-[15px] font-semibold leading-tight text-[var(--tr-fg)]">{value}</div>
       {detail ? <div className="mt-0.5 truncate text-[12px] text-[var(--tr-dim)]">{detail}</div> : null}
     </div>
   )
@@ -3877,7 +3912,7 @@ function DSection({ id, title, note, children }: { id: SectionKey; title: string
   return (
     <section data-sec={id} aria-label={title} className="tr-sec min-w-0">
       <header className="mb-4 flex items-end justify-between gap-4 border-b border-[var(--tr-line)] pb-2.5">
-        <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-[var(--tr-fg)]">{title}</h2>
+        <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[var(--tr-fg)]">{title}</h2>
         {note ? <p className="min-w-0 text-right text-[12px] leading-snug text-[var(--tr-dim)]">{note}</p> : null}
       </header>
       {children}
@@ -4457,7 +4492,7 @@ function CommunityHealthCard({ community, url }: {
       <div className="flex items-end justify-between gap-4">
         <div>
           <div className="tr-label">Health score</div>
-          <div className="tr-num mt-1 text-[30px] font-semibold leading-none tracking-[-0.02em] text-[var(--tr-fg)]">{Math.round(score)}%</div>
+          <div className="tr-num mt-1 text-[24px] font-semibold leading-none tracking-[-0.02em] text-[var(--tr-fg)]">{Math.round(score)}%</div>
         </div>
         <ExternalA href={`${url}/community`} className="tr-link text-[12.5px]">
           What GitHub checks
@@ -4512,7 +4547,7 @@ function SpeedTile({ label, value, detail }: { label: string; value: string; det
   return (
     <div className="tr-panel min-w-0 px-4 py-3.5">
       <div className="tr-label">{label}</div>
-      <div className="tr-num mt-1.5 truncate text-[20px] font-semibold leading-tight text-[var(--tr-fg)]">{value}</div>
+      <div className="tr-num mt-1.5 truncate text-[18px] font-semibold leading-tight text-[var(--tr-fg)]">{value}</div>
       <div className="mt-1 text-[12.5px] leading-snug text-[var(--tr-mut)]">{detail}</div>
     </div>
   )
@@ -4768,12 +4803,12 @@ function IssuesSection({ core, extra, url, now }: { core: PartState<Insight>; ex
         <div className="tr-panel flex flex-wrap items-center justify-between gap-x-6 gap-y-4 p-4">
           <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
             <div>
-              <div className="tr-num text-[24px] font-semibold leading-none text-[var(--tr-fg)]">{issues === null ? "…" : grouped(issues)}</div>
+              <div className="tr-num text-[20px] font-semibold leading-none text-[var(--tr-fg)]">{issues === null ? "…" : grouped(issues)}</div>
               <div className="mt-1.5 text-[12.5px] text-[var(--tr-mut)]">{pulls === null ? "open issues and pull requests" : "open issues"}</div>
             </div>
             {pulls !== null ? (
               <div>
-                <div className="tr-num text-[24px] font-semibold leading-none text-[var(--tr-fg)]">{grouped(pulls)}</div>
+                <div className="tr-num text-[20px] font-semibold leading-none text-[var(--tr-fg)]">{grouped(pulls)}</div>
                 <div className="mt-1.5 text-[12.5px] text-[var(--tr-mut)]">open pull requests</div>
               </div>
             ) : null}
@@ -4973,7 +5008,7 @@ function DetailsSheetHeader({
       <div className="flex items-start gap-3.5 px-4 pb-3 pt-4 sm:px-8 sm:pt-5">
         <Avatar src={row?.avatar ?? repo?.owner.avatarUrl ?? ""} name={owner} size={48} eager />
         <div className="min-w-0 flex-1">
-          <SheetTitle className="tr-clamp3 min-w-0 text-[19px] font-normal leading-tight tracking-tight" title={`${owner}/${repoName}`}>
+          <SheetTitle className="tr-clamp3 min-w-0 text-[17px] font-normal leading-tight tracking-tight" title={`${owner}/${repoName}`}>
             <span className="inline-block max-w-[45%] truncate align-bottom text-[var(--tr-dim)]">{owner}</span>
             <span className="text-[var(--tr-dim)]">/</span>
             <wbr />
@@ -5468,7 +5503,7 @@ function TrendingResultsSection({ page }: { page: ReturnType<typeof useTrendingP
 
 function TrendingPageColumns({ page }: { page: ReturnType<typeof useTrendingPageController> }) {
   return (
-    <div className="pt-8 xl:grid xl:grid-cols-[300px_minmax(0,1fr)] xl:items-start xl:gap-6">
+    <div className="pt-8 xl:grid xl:grid-cols-[280px_minmax(0,1fr)] xl:items-start xl:gap-6">
       <TrendingDesktopFilters page={page} />
       <TrendingResultsSection page={page} />
     </div>
@@ -5480,7 +5515,7 @@ function TrendingPageShell({ page }: { page: ReturnType<typeof useTrendingPageCo
     <div data-accent="amber" className="tr-root relative isolate min-h-screen overflow-x-clip bg-[var(--tr-bg)] text-[var(--tr-fg)] antialiased [color-scheme:dark]">
       <Navbar />
       <div className="tr-bg" aria-hidden="true" />
-      <main className="tr-frame relative mx-auto w-full max-w-[1280px] px-4 pb-28 pt-16 sm:px-6 xl:pb-20">
+      <main className="tr-frame relative mx-auto w-full max-w-[1280px] px-4 pb-28 sm:px-[24px] xl:pb-20">
         <Hero committed={page.params.q} language={page.params.language} onCommit={next => page.setParams({ q: next })} onOpenRepo={page.openByName} />
         <div className="border-t border-[var(--tr-line)]" aria-hidden="true" />
         <TrendingPageColumns page={page} />

@@ -11,19 +11,19 @@ import { ACCOUNT_LINKS, NAV_LINKS, SUPPORT_LINK, isActive, type NavItem } from "
 import { NAV_ICONS } from "@/components/site/icons"
 import { SiteFonts } from "@/components/site/fonts"
 import { BrandLockup } from "@/components/site/mark"
+import { MobileAccountCard } from "@/components/ui/MobileAccountCard"
 import { CommandPalette } from "@/components/site/palette"
 import type { Me } from "@/components/site/session"
 import { getDisplayInitials } from "@/components/lib/profile"
 
 /**
- * The one navbar for every page, built from the HomeNav that came with the project: the logo on the left, the links, an
- * account menu with the name and email, and a menu for phones. `@/components/ui/Navbar` re-exports this file, so app pages
- * and the marketing pages (About, Features) show the same bar and nothing has to change in them.
+ * The navbar of the landing, About and Features pages: the logo on the left, the links, an account menu with the name and
+ * email, and a menu for phones. The app pages use `@/components/ui/Navbar`, which has the same sizes.
  *
  * The bar carries the four tools and the account, nothing else. Bookmarks, Dashboard and the coffee link sit in the account
  * menu (and in the phone menu); About, Features, FAQ and Contact are in the footer. Cmd/Ctrl+K or "/" opens a jump menu.
  * A visitor who is not signed in always sees Login in the bar, on a phone too; Get started joins it from 640px up.
- * Fixed at 64px, the height pages already leave for it.
+ * Fixed at the top, 56px tall (--os-nav).
  *
  * Styling is in components/site/nav.css, plain CSS and not Tailwind classes, so a page's own global CSS (a reset such as
  * `*{margin:0;padding:0}`) cannot change how the bar looks.
@@ -237,7 +237,7 @@ function AccountArea({ me, pathname, open, setOpen, hover, onSignOut }: { me: Me
         }}
         className="os-nav-acct-btn"
       >
-        <Avatar me={me} />
+        <Avatar me={me} size={24} />
         <ChevronDown aria-hidden="true" className="os-nav-chev" strokeWidth={1.75} />
       </button>
       {open ? (
@@ -278,19 +278,13 @@ function MobileSheet({ pathname, me, onClose, onSignOut }: { pathname: Pathname;
           <MenuRow item={SUPPORT_LINK} active={isActive(pathname, SUPPORT_LINK.href)} onNavigate={onClose} />
         </div>
         {me === undefined ? null : me ? (
-          <div className="os-nav-card">
-            <div className="os-nav-card-who">
-              <Avatar me={me} size={36} />
-              <div className="os-nav-txt">
-                <p className="os-nav-name">{me.name || "Your account"}</p>
-                {me.email ? <p className="os-nav-mail">{me.email}</p> : null}
-              </div>
-            </div>
-            <button type="button" onClick={onSignOut} className="os-nav-btn os-nav-btn--line os-nav-btn--md">
-              <LogOut aria-hidden="true" />
-              Sign out
-            </button>
-          </div>
+          <MobileAccountCard
+            variant="home"
+            avatar={<Avatar me={me} size={36} />}
+            name={me.name || "Your account"}
+            email={me.email}
+            onSignOut={onSignOut}
+          />
         ) : (
           <div className="os-nav-pair">
             <Link href="/login" className="os-nav-btn os-nav-btn--line os-nav-btn--md">

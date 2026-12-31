@@ -42,7 +42,7 @@ type QuotaClient = {
 };
 
 export const TIER_LIMITS: Record<Tier, { github: number; ai: number }> = {
-  free: { github: 25, ai: 10 },
+  free: { github: 15, ai: 5 },
   pro: { github: 5000, ai: 500 },
 };
 

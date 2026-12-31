@@ -531,10 +531,11 @@ a.dc-btn{text-decoration:none}
 .dc-note b{font-weight:600;color:var(--dc-fg)}
 
 /* ── Hero: text on the left, prompt on the right; while a search runs it shrinks to the title and the prompt ─────── */
-.dc-hero{display:grid;gap:28px;padding:calc(var(--dc-nav) + 40px) 0 32px;grid-template-areas:"head" "prompt" "steps"}
-@media (min-width:640px){.dc-hero{padding-top:calc(var(--dc-nav) + 56px)}}
+.dc-hero{display:grid;gap:20px;padding:24px 0;grid-template-areas:"head" "prompt" "steps"}
+@media (min-width:640px){.dc-hero{padding-top:32px}}
 .dc-hero-head{grid-area:head;min-width:0}
-.dc-h1{font-size:clamp(30px,3.6vw,46px);line-height:1.12}
+.dc-h1{font-size:clamp(24px,2.2vw,30px);line-height:1.2;letter-spacing:-.02em}
+.dc-root .dc-hero .os-lede{font-size:13px;line-height:1.65}
 .dc-hero-prompt{grid-area:prompt;min-width:0}
 .dc-steps{grid-area:steps;display:grid;gap:12px;margin:0;padding:0;list-style:none}
 .dc-steps li{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;font-size:13px;line-height:1.6;color:var(--dc-mut)}
@@ -542,12 +543,12 @@ a.dc-btn{text-decoration:none}
 .dc-steps b{font-weight:600;color:var(--dc-fg)}
 .dc-steps kbd{vertical-align:baseline}
 @media (min-width:1024px){
-  .dc-hero{grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:56px;align-items:start;grid-template-areas:"head prompt" "steps prompt"}
+  .dc-hero{grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:40px;align-items:start;grid-template-areas:"head prompt" "steps prompt"}
   .dc-hero-prompt{align-self:center}
 }
-.dc-hero[data-compact]{gap:16px;padding-top:calc(var(--dc-nav) + 24px);padding-bottom:20px;grid-template-areas:"head" "prompt"}
+.dc-hero[data-compact]{gap:12px;padding-top:20px;padding-bottom:16px;grid-template-areas:"head" "prompt"}
 .dc-hero[data-compact] :is(.dc-steps,.os-lede){display:none}
-.dc-hero[data-compact] h1{max-width:none;margin-top:8px;font-size:clamp(22px,3vw,28px)}
+.dc-hero[data-compact] h1{max-width:none;font-size:clamp(20px,1.8vw,22px)}
 .dc-hero[data-compact] h1>span{display:inline}
 @media (min-width:1024px){.dc-hero[data-compact]{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "prompt"}}
 
@@ -672,6 +673,48 @@ a.dc-btn{text-decoration:none}
 .dc-root :is(h1,h2,h3){text-wrap:balance}
 
 @media (pointer:coarse){.dc-root :is(input,textarea,select),.dc-input,.dc-prompt textarea{font-size:16px}}
+
+/* ── Compact desktop scale ────────────────────────────────────────────────────
+   Closer to framer.com: 32px controls, 13px text, spacing utilities at 80%. Only for a mouse or trackpad at 640px and
+   up, so phones and tablets keep the bigger touch targets above. To make everything bigger or smaller, edit this block. */
+@media (min-width:640px) and (pointer:fine){
+  .dc-root{--spacing:.2rem}
+  .dc-root :is(.os-nav,.os-nav-sheet,.os-pal){--spacing:.25rem}
+  .dc-btn{height:32px;font-size:12.5px;gap:6px}
+  .dc-btn svg{width:14px;height:14px}
+  .dc-btn--sm{height:28px;font-size:12px}
+  .dc-btn--icon{width:32px}.dc-btn--icon.dc-btn--sm{width:28px}
+  .dc-btn--more{height:36px;min-width:180px}
+  .dc-btn--lg{height:36px}
+  .dc-go{height:34px;padding:0 14px;font-size:12.5px}
+  .dc-actions{margin-top:5px}
+  .dc-chip{height:22px;font-size:11.5px}
+  .dc-chip-btn{height:26px;font-size:12px}
+  .dc-seg>button{height:26px;padding:0;font-size:11px;letter-spacing:-.02em}
+  .dc-opt{min-height:38px;padding:6px 10px}
+  .dc-pick{min-height:30px;font-size:12px}
+  .dc-toggle{min-height:40px;padding:6px 10px}
+  .dc-toggle .box{width:18px;height:18px}
+  .dc-input{height:32px;font-size:12.5px}
+  .dc-prompt textarea{font-size:13px}
+  .dc-sign{font-size:14px}
+  .dc-keybtn{height:26px}
+  .dc-try{padding:4px 8px;font-size:11.5px}
+  .dc-menu-item{min-height:32px;padding-block:6px;font-size:12.5px}
+  .dc-tile{height:32px;gap:8px;padding:0 12px 0 10px;font-size:12px}
+  .dc-tile svg.lucide{width:14px;height:14px}
+  .dc-tile--more{padding:0 10px}
+  .dc-strip-item{height:32px;gap:8px;padding:0 12px 0 10px;font-size:12px}
+  .dc-tray li{height:28px}.dc-tray li button{width:22px;height:22px}
+  .dc-compare{font-size:12.5px}.dc-compare th,.dc-compare td{padding:10px 12px}
+  .dc-card{padding:14px;gap:10px}
+  .dc-jump button{height:38px;font-size:12px}
+  .dc-prose{font-size:13px}
+  .dc-run>li{gap:12px;padding-block:16px}.dc-run>li:first-child{padding-top:4px}
+  .dc-tick{width:20px;height:20px}
+  .dc-stats dd{font-size:13px}
+  .dc-steps{gap:8px}
+}
 
 @media (prefers-reduced-motion:reduce){
   .dc-root *,.dc-root *::before,.dc-root *::after{animation:none!important;transition:none!important}
@@ -1257,7 +1300,7 @@ function ErrorBox({ error, onRetry, title, compactMode }: { error: Failure; onRe
         <span className="grid size-10 place-items-center rounded-[6px] border border-[var(--dc-rose-line)] bg-[var(--dc-rose-fill)] text-[var(--dc-rose)]">
           <TriangleAlert className="size-4" aria-hidden="true" />
         </span>
-        <h2 className="text-[15px] font-semibold text-[var(--dc-rose)]">{heading}</h2>
+        <h2 className="text-[14px] font-semibold text-[var(--dc-rose)]">{heading}</h2>
         <p className="text-[13.5px] leading-relaxed text-[var(--dc-fg)]">{error.message}</p>
         {onRetry && !used ? (
           <button type="button" onClick={onRetry} disabled={left > 0} className="dc-btn mt-1">
@@ -1274,7 +1317,7 @@ function Empty({ icon, title, children, action }: { icon: ReactNode; title: stri
     <div className="dc-panel px-6 py-14 text-center">
       <div className="mx-auto flex max-w-md flex-col items-center gap-3">
         <span className="grid size-10 place-items-center rounded-[6px] border border-[var(--dc-line2)] bg-[var(--dc-s2)] text-[var(--dc-mut)]">{icon}</span>
-        <h2 className="text-[15px] font-semibold text-[var(--dc-fg)]">{title}</h2>
+        <h2 className="text-[14px] font-semibold text-[var(--dc-fg)]">{title}</h2>
         {children ? <p className="text-[13.5px] leading-relaxed text-[var(--dc-mut)]">{children}</p> : null}
         {action}
       </div>
@@ -1773,13 +1816,7 @@ function Hero({ compact, prompt }: { compact: boolean; prompt: ReactNode }) {
   return (
     <header className="dc-hero" data-compact={compact ? "" : undefined}>
       <div className="dc-hero-head">
-        <p className="os-eyebrow m-0">
-          <span className="dc-sl" aria-hidden="true">
-            //
-          </span>
-          <span className="text-[var(--dc-ac)]">discovery</span>
-        </p>
-        <h1 className="os-display dc-h1 mt-3">
+        <h1 className="os-display dc-h1 mt-0">
           <span className="block">Find a repo by</span>{" "}
           <span className="block">
             <span className="text-[var(--dc-ac)]">describing</span> it.
@@ -2332,7 +2369,7 @@ function FiltersSheet({
               <SlidersHorizontal className="size-4" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <SheetTitle className="text-[16px] font-semibold tracking-tight text-[var(--dc-fg)]">Filters</SheetTitle>
+              <SheetTitle className="text-[14px] font-semibold tracking-tight text-[var(--dc-fg)]">Filters</SheetTitle>
               <SheetDescription className="mt-0.5 text-[12.5px] text-[var(--dc-mut)]">{activeCount > 0 ? `${activeCount} applied, as you choose` : "Applied as you choose"}</SheetDescription>
             </div>
           </div>
@@ -2448,7 +2485,7 @@ function CompareSheet({ open, onOpenChange, items, now, onOpenRepo }: { open: bo
       <SheetContent side="right" showCloseButton={false} data-accent="sky" className="dc-root dc-sheet gap-0 border-[var(--dc-line2)] bg-[var(--dc-bg)] p-0 text-[var(--dc-fg)]" style={{ width: "min(100vw, 980px)", maxWidth: "none" }}>
         <SheetHeader className="flex-row items-center justify-between gap-3 border-b border-[var(--dc-line)] p-4 sm:px-8">
           <div className="min-w-0">
-            <SheetTitle className="text-[18px] font-semibold tracking-tight text-[var(--dc-fg)]">Compare</SheetTitle>
+            <SheetTitle className="text-[15px] font-semibold tracking-tight text-[var(--dc-fg)]">Compare</SheetTitle>
             <SheetDescription className="mt-0.5 text-[12.5px] text-[var(--dc-mut)]">The best value in each row is lit when the repositories differ.</SheetDescription>
           </div>
           <SheetClose asChild>
@@ -2531,7 +2568,7 @@ function Facts({ items }: { items: Array<{ label: string; value: ReactNode }> })
       {items.map(item => (
         <div key={item.label} className="min-w-0 bg-[var(--dc-s1)] px-4 py-3">
           <dt className="dc-label">{item.label}</dt>
-          <dd className="dc-num m-0 mt-1 break-words text-[15px] font-semibold text-[var(--dc-fg)]">{item.value}</dd>
+          <dd className="dc-num m-0 mt-1 break-words text-[14px] font-semibold text-[var(--dc-fg)]">{item.value}</dd>
         </div>
       ))}
     </dl>
@@ -2598,7 +2635,7 @@ function OverviewSection({ payload, now }: { payload: DetailPayload; now: number
       <div className="dc-panel p-4 sm:p-5">
         <div className="flex items-baseline justify-between gap-4">
           <h3 className="dc-title m-0">Reliability</h3>
-          <span className="dc-num text-[20px] font-semibold" style={{ color: meterColor(score) }}>
+          <span className="dc-num text-[18px] font-semibold" style={{ color: meterColor(score) }}>
             {score}
             <span className="ml-2 text-[13px] font-medium">{scoreLabel(score)}</span>
           </span>
@@ -2893,7 +2930,7 @@ function ActivitySection({ payload, now }: { payload: DetailPayload; now: number
       <div className="dc-panel flex flex-wrap items-center justify-between gap-x-6 gap-y-2 p-4">
         <div>
           <p className="dc-label m-0">Last push</p>
-          <p className="dc-num m-0 mt-1 text-[15px] font-semibold text-[var(--dc-fg)]">
+          <p className="dc-num m-0 mt-1 text-[14px] font-semibold text-[var(--dc-fg)]">
             {timeAgo(repo.updatedAt, now)} <span className="text-[13px] font-normal text-[var(--dc-dim)]">· {formatDate(repo.updatedAt)}</span>
           </p>
         </div>
@@ -3030,7 +3067,7 @@ function DetailHeader({ repo, error, fullName, prev, next, onNavigate }: {
           <Skel className="size-10 shrink-0 !rounded-[6px]" />
         )}
         <div className="min-w-0">
-          <SheetTitle className="text-[16px] font-semibold leading-tight tracking-tight text-[var(--dc-fg)] [overflow-wrap:anywhere]">
+          <SheetTitle className="text-[15px] font-semibold leading-tight tracking-tight text-[var(--dc-fg)] [overflow-wrap:anywhere]">
             {repo ? (
               <>
                 <span className="font-normal text-[var(--dc-dim)]">{softBreaks(repo.owner)}/</span>
@@ -3443,7 +3480,7 @@ function DiscoveryResultsLayout({
     </button>
   )
   return (
-    <div className="xl:grid xl:grid-cols-[300px_minmax(0,1fr)] xl:items-start xl:gap-8">
+    <div className="xl:grid xl:grid-cols-[280px_minmax(0,1fr)] xl:items-start xl:gap-8">
       <aside aria-label="Filters" className="sticky top-20 hidden max-h-[calc(100vh-6rem)] self-start overflow-y-auto xl:block dc-scroll">
         <div className="dc-panel p-4">
           <div className="mb-5 flex items-center justify-between gap-3">
@@ -3642,7 +3679,7 @@ function Discovery() {
   return (
     <div data-accent="sky" className="dc-root relative isolate min-h-dvh overflow-x-clip antialiased [color-scheme:dark]">
       <Navbar />
-      <main className="relative mx-auto w-full max-w-[1280px] px-4 pb-28 sm:px-6 xl:pb-20">
+      <main className="relative mx-auto w-full max-w-[1280px] px-4 pb-28 sm:px-[24px] xl:pb-20">
         <Hero
           compact={text !== ""}
           prompt={
