@@ -12,6 +12,10 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts
       - run: npm rebuild
+        # npm rebuild also runs `prisma generate`, which needs an address to exist but never connects to it.
+        # This is a made-up one, so install scripts still cannot see the real secret.
+        env:
+          DATABASE_URL: postgresql://build:build@localhost:5432/build
       - run: npx opennextjs-cloudflare build
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
