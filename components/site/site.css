@@ -130,8 +130,14 @@
   }
 
   /* ── Type ───────────────────────────────────────────────── */
-  .os-sans,
   .os-mono {
+    font-family: var(--os-mono);
+  }
+  /* Reading text is Inter (design.md). Headings stay JetBrains Mono. */
+  .os-sans {
+    font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  }
+  .os-sans :where(h1, h2, h3) {
     font-family: var(--os-mono);
   }
   /* A small muted label that names a group of items, like the headings inside the jump menu. Plain text, no decoration. */

@@ -46,7 +46,7 @@ export function LegalNav({ items }: { items: LegalNavItem[] }) {
 
   return (
     <nav aria-label="On this page">
-      <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-[var(--os-mut)]">On this page</p>
+      <p className="text-[12px] font-medium uppercase tracking-[0.12em] text-[var(--os-mut)]">On this page</p>
       <ol className="mt-3 space-y-0.5 border-l border-[color:var(--os-line2)]">
         {items.map((item, index) => {
           const current = item.id === active

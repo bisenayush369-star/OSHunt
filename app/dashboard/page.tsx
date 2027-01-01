@@ -57,7 +57,7 @@ function Meter({ title, text, used, limit, pace, one, many }: { title: string; t
           <span className="text-[24px] font-semibold tracking-[-0.02em] text-[var(--os-fg)]">{used}</span> / {limit}
         </p>
       </div>
-      <p className="mt-1 text-[13px] text-[var(--os-mut)]">{text}</p>
+      <p className="mt-1 text-[13.5px] text-[var(--os-mut)]">{text}</p>
       <div
         role="progressbar"
         aria-label={`${title} used`}
@@ -72,7 +72,7 @@ function Meter({ title, text, used, limit, pace, one, many }: { title: string; t
           <i key={i} data-on={armed && i < filled ? "" : undefined} style={{ transitionDelay: `${i * 16}ms` }} />
         ))}
       </div>
-      <p className="mt-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[13px]">
+      <p className="mt-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[13.5px]">
         <span className={left === 0 ? "font-medium text-[var(--os-danger)]" : "text-[var(--os-body)]"}>
           {left === 0 ? `No ${many} left. They wait for the reset.` : `${left} ${left === 1 ? one : many} left`}
         </span>
@@ -108,7 +108,7 @@ function useUsage() {
     let live = true
     loadMe().then((value) => {
       if (!live) return
-      setMe(value)
+      setMe(value ?? null)
       if (value) void refresh()
     })
     return () => {
@@ -140,7 +140,7 @@ function SignedOutCard() {
   return (
     <div className="os-card mt-8 p-6 sm:p-8">
       <h2 className="text-[16px] font-bold text-[var(--os-fg)]">Sign in to see your usage</h2>
-      <p className="mt-2 max-w-[52ch] text-[13px] leading-[1.7] text-[var(--os-mut)]">Limits belong to your account, so there is nothing to show until you are signed in.</p>
+      <p className="mt-2 max-w-[52ch] text-[14px] leading-[1.65] text-[var(--os-mut)]">Limits belong to your account, so there is nothing to show until you are signed in.</p>
       <div className="mt-5 flex flex-wrap gap-2">
         <Link href="/login?callbackUrl=%2Fdashboard" className="os-btn os-btn-primary">
           Sign in
@@ -201,7 +201,7 @@ function UsageBody({ usage }: { usage: Usage }) {
             <li key={feature.key} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3.5">
               <div className="min-w-0">
                 <p className="text-[14px] font-semibold text-[var(--os-fg)]">{info.label}</p>
-                {info.text ? <p className="text-[12.5px] text-[var(--os-mut)]">{info.text}</p> : null}
+                {info.text ? <p className="text-[13.5px] text-[var(--os-mut)]">{info.text}</p> : null}
               </div>
               {feature.locked ? (
                 <p className="flex items-center gap-1.5 text-[13px] text-[var(--os-mut)]">
@@ -227,7 +227,7 @@ function SupportRow() {
     <div className="mt-12 flex flex-col gap-4 border-t border-[color:var(--os-line)] pt-8 sm:flex-row sm:items-center sm:justify-between">
       <div className="max-w-[58ch]">
         <h2 className="text-[15px] font-bold text-[var(--os-fg)]">OSHunt is free. The AI calls are not.</h2>
-        <p className="mt-1.5 text-[13px] leading-[1.7] text-[var(--os-mut)]">The daily limits keep the bill fair for everyone. If OSHunt helps you, a coffee pays for the servers and the models.</p>
+        <p className="mt-1.5 text-[14px] leading-[1.65] text-[var(--os-mut)]">The daily limits keep the bill fair for everyone. If OSHunt helps you, a coffee pays for the servers and the models.</p>
       </div>
       <Link href="/coffee" className="os-btn os-btn-primary shrink-0">
         <Coffee aria-hidden="true" />
@@ -245,12 +245,12 @@ export default function DashboardPage() {
   return (
     <>
       <Navbar />
-      <main id="main" tabIndex={-1} className="os-sans min-h-dvh bg-[var(--os-bg)] pt-16 text-[var(--os-body)] focus:outline-none">
+      <main id="main" tabIndex={-1} className="os-sans min-h-dvh bg-[var(--os-bg)] text-[var(--os-body)] focus:outline-none">
         <div className="os-wrap max-w-[960px] pb-24 pt-10 sm:pt-14">
           <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
             <div>
-              <h1 className="os-display text-[26px] leading-[1.15]">Your limits</h1>
-              <p className="mt-2 max-w-[60ch] text-[13px] leading-[1.7] text-[var(--os-mut)]">
+              <h1 className="os-display text-[28px] leading-[1.15] sm:text-[34px]">Your limits</h1>
+              <p className="mt-3 max-w-[60ch] text-[14.5px] leading-[1.65] text-[var(--os-mut)]">
                 Two daily allowances and one pace limit. When an allowance runs out, the features that use it wait for the reset. Nothing here is charged.
               </p>
             </div>

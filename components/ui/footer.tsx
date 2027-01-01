@@ -27,61 +27,61 @@ const COLUMNS = FOOTER_COLUMNS.slice(0, 3).map((column, index) =>
 )
 
 const linkClass =
-  "os-focus inline-flex min-h-11 touch-manipulation items-center rounded-sm text-[13px] font-medium leading-[1.2] tracking-[-0.13px] [@media(pointer:fine)]:min-h-8 transition-colors duration-150 [-webkit-tap-highlight-color:transparent] hover:text-[var(--os-fg,#ededed)] active:text-[var(--os-fg,#ededed)]"
+  "os-focus inline-flex min-h-11 touch-manipulation items-center rounded-sm text-[14px] leading-[20px] transition-colors duration-150 [-webkit-tap-highlight-color:transparent] hover:text-[var(--os-fg,#ededed)] active:text-[var(--os-fg,#ededed)] [@media(pointer:fine)]:min-h-[34px]"
 
 export default function Footer() {
   return (
-    <footer className="os-sans border-t border-[color:var(--os-line,#1d1d1f)] bg-[var(--os-bg,#090909)] text-[var(--os-mut,#a1a1a8)]">
-      <div className="mx-auto w-full max-w-[1263px] px-4 pb-[calc(64px+env(safe-area-inset-bottom,0px))] pt-[64px] sm:px-[32px]">
-        <div className="flex flex-col items-start gap-8 lg:flex-row lg:justify-between">
-          <Link
-            href="/"
-            aria-label="OSHunt home"
-            className="os-focus -ml-1 inline-flex touch-manipulation items-center gap-3 rounded-md p-1 [-webkit-tap-highlight-color:transparent]"
-          >
-            {/* white.png has an opaque black background; screen blending drops it into the footer colour. */}
-            <Image src="/white.png" alt="" width={36} height={36} className="h-9 w-9 mix-blend-screen" />
-            <Wordmark className="text-[22px]" />
-          </Link>
-          <nav aria-label="Footer" className="flex flex-wrap gap-x-12 gap-y-4">
-            {COLUMNS.map((column) => (
-              <ul key={column.title} aria-label={column.title} className="min-w-0">
-                {column.links.map((link) => (
-                  <li key={`${column.title}-${link.label}`}>
-                    <Link href={link.href} className={linkClass}>
-                      {link.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            ))}
-          </nav>
-        </div>
+    <footer className="border-t border-[color:var(--os-line,#1d1d1f)] bg-[var(--os-bg,#090909)] text-[var(--os-mut,#a1a1a8)] [font-family:Inter,ui-sans-serif,system-ui,sans-serif]">
+      <div className="mx-auto w-full max-w-[1080px] px-[20px] pb-[calc(32px+env(safe-area-inset-bottom,0px))] pt-[44px]">
+        <Link
+          href="/"
+          aria-label="OSHunt home"
+          className="os-focus -ml-1 inline-flex touch-manipulation items-center gap-2.5 rounded-md p-1 [-webkit-tap-highlight-color:transparent]"
+        >
+          {/* white.png has an opaque black background; screen blending drops it into the footer colour. */}
+          <Image src="/white.png" alt="" width={32} height={32} className="h-8 w-8 mix-blend-screen" />
+          <Wordmark className="text-[18px]" />
+        </Link>
+        <p className="mt-2 max-w-[320px] text-[14px] leading-[1.6]">
+          OSHunt finds open issues for your stack and explains each repo in plain English.
+        </p>
 
-        <div className="mt-8 border-t border-[color:var(--os-line,#1d1d1f)] pt-6">
-          <div className="flex items-center justify-between gap-4">
-            <p className="flex min-w-0 flex-wrap gap-x-1.5 text-[12px] leading-[1.2] tracking-[-0.12px]">
-              <span className="whitespace-nowrap">&copy; {new Date().getFullYear()} OSHunt.</span>
-              <span className="whitespace-nowrap">All rights reserved.</span>
-            </p>
-            <ul className="-mr-2.5 flex items-center">
-              {SOCIAL.map((item) => (
-                <li key={item.label}>
-                  <a
-                    href={item.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={item.label}
-                    className="os-focus flex h-11 w-11 [@media(pointer:fine)]:h-10 [@media(pointer:fine)]:w-10 touch-manipulation items-center justify-center rounded-md text-[var(--os-mut,#a1a1a8)] transition-colors duration-150 [-webkit-tap-highlight-color:transparent] hover:text-[var(--os-fg,#ededed)] active:text-[var(--os-fg,#ededed)]"
-                  >
-                    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px] fill-current">
-                      <path d={item.path} />
-                    </svg>
-                  </a>
+        <nav aria-label="Footer" className="mt-8 grid grid-cols-2 gap-x-6 gap-y-4 sm:flex sm:gap-x-8">
+          {COLUMNS.map((column) => (
+            <ul key={column.title} aria-label={column.title} className="min-w-0">
+              {column.links.map((link) => (
+                <li key={`${column.title}-${link.label}`}>
+                  <Link href={link.href} className={linkClass}>
+                    {link.label}
+                  </Link>
                 </li>
               ))}
             </ul>
-          </div>
+          ))}
+        </nav>
+
+        <div className="mt-8 flex items-center justify-between gap-4 border-t border-[color:var(--os-line,#1d1d1f)] pt-4">
+          <p className="flex min-w-0 flex-wrap gap-x-1.5 text-[13px] leading-[1.6]">
+            <span className="whitespace-nowrap">&copy; {new Date().getFullYear()} OSHunt.</span>
+            <span className="whitespace-nowrap">All rights reserved.</span>
+          </p>
+          <ul className="-mr-2.5 flex items-center">
+            {SOCIAL.map((item) => (
+              <li key={item.label}>
+                <a
+                  href={item.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={item.label}
+                  className="os-focus flex h-11 w-11 touch-manipulation items-center justify-center rounded-md transition-colors duration-150 [-webkit-tap-highlight-color:transparent] hover:text-[var(--os-fg,#ededed)] active:text-[var(--os-fg,#ededed)] [@media(pointer:fine)]:h-10 [@media(pointer:fine)]:w-10"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-[18px] w-[18px] fill-current">
+                    <path d={item.path} />
+                  </svg>
+                </a>
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
     </footer>

@@ -195,7 +195,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy Policy"
-      updated="December 22, 2027"
+      updated="December 22, 2026"
       intro={
         <>
           <p>

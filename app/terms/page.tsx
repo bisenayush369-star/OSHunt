@@ -187,7 +187,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms of Service"
-      updated="December 22, 2027"
+      updated="December 22, 2026"
       intro={
         <p>
           These terms are the agreement between you and OSHunt. By creating an account or using OSHunt, you accept them and the <A href="/privacy">Privacy Policy</A>. If you do not agree, please do not use OSHunt.

@@ -295,30 +295,30 @@ export default function FaqPage() {
     <>
       <Navbar />
       <style>{RISE_CSS}</style>
-      <main id="main" tabIndex={-1} className="os-sans min-h-dvh bg-[var(--os-bg)] pt-16 text-[var(--os-body)] focus:outline-none">
-        <div className="os-wrap max-w-[760px] pb-24 pt-14 sm:pt-20">
+      <main id="main" tabIndex={-1} className="os-sans min-h-dvh bg-[var(--os-bg)] text-[var(--os-body)] focus:outline-none">
+        <div className="os-wrap max-w-[760px] pb-24 pt-10 sm:pt-14">
           <header className="fq-rise text-center" style={rise(0)}>
-            <h1 className="os-display text-[44px] sm:text-[60px]">FAQ</h1>
-            <p className="mx-auto mt-5 max-w-[36ch] text-balance text-[17px] leading-[1.5] text-[var(--os-mut)] sm:text-[19px]">
+            <h1 className="os-display text-[28px] leading-[1.15] sm:text-[34px]">FAQ</h1>
+            <p className="mx-auto mt-3 max-w-[40ch] text-balance text-[14.5px] leading-[1.6] text-[var(--os-mut)] sm:text-[15px]">
               Everything you need to know about OSHunt.
             </p>
           </header>
 
-          <div className="fq-rise mt-10 border-t border-[color:var(--os-line)] sm:mt-14" style={rise(1)}>
+          <div className="fq-rise mt-8 border-t border-[color:var(--os-line)] sm:mt-10" style={rise(1)}>
             {ITEMS.map((item) => (
               <details key={item.id} className="group border-b border-[color:var(--os-line)]">
-                <summary className="os-focus flex min-h-[72px] cursor-pointer touch-manipulation list-none items-center gap-6 px-2 py-5 text-[17px] font-semibold leading-[1.3] text-[var(--os-fg)] transition-colors duration-150 [-webkit-tap-highlight-color:transparent] [&::-webkit-details-marker]:hidden hover:bg-[var(--os-s1)] active:bg-[var(--os-s1)] sm:text-[19px]">
+                <summary className="os-focus flex min-h-[56px] cursor-pointer touch-manipulation list-none items-center gap-4 px-2 py-3.5 text-[15px] font-semibold leading-[1.4] text-[var(--os-fg)] transition-colors duration-150 [-webkit-tap-highlight-color:transparent] [&::-webkit-details-marker]:hidden hover:bg-[var(--os-s1)] active:bg-[var(--os-s1)]">
                   <Plus />
                   <span className="min-w-0 flex-1 text-pretty">{item.q}</span>
                 </summary>
-                <div id={item.id} className="max-w-[66ch] scroll-mt-40 space-y-3 pb-7 pl-[46px] pr-3 text-[15px] leading-[1.75] text-[var(--os-mut)] sm:text-[16px]">
+                <div id={item.id} className="max-w-[66ch] scroll-mt-40 space-y-3 pb-5 pl-[38px] pr-3 text-[14px] leading-[1.7] text-[var(--os-mut)]">
                   {item.a}
                 </div>
               </details>
             ))}
           </div>
 
-          <p className="fq-rise mx-auto mt-10 max-w-[62ch] text-center text-[14px] leading-[1.7] text-[var(--os-mut)]" style={rise(2)}>
+          <p className="fq-rise mx-auto mt-8 max-w-[62ch] text-center text-[14px] leading-[1.7] text-[var(--os-mut)]" style={rise(2)}>
             Not here? Use the{" "}
             <Link href="/contact" className={link}>
               contact page

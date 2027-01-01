@@ -1,6 +1,7 @@
 import { Fragment, type CSSProperties } from "react";
 import type { Metadata, ResolvingMetadata } from "next";
 import Link from "next/link";
+import Navbar from "@/components/ui/Navbar";
 import { Backdrop } from "@/components/contact/backdrop";
 import { ContactChannels } from "@/components/contact/contact-channels";
 import { ContactForm } from "@/components/contact/contact-form";
@@ -55,10 +56,12 @@ const step = (index: number) => ({ "--i": index }) as CSSProperties;
 
 export default function ContactPage() {
   return (
-    <div className="oh-contact relative isolate">
+    <>
+    <Navbar />
+    <div className="oh-contact os-sans relative isolate">
       <Backdrop />
 
-      <main className="mx-auto w-full max-w-6xl px-4 pb-24 pt-10 sm:px-6 sm:pt-16 lg:px-8">
+      <main id="main" tabIndex={-1} className="os-wrap max-w-[1080px] pb-24 pt-10 focus:outline-none sm:pt-14">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
@@ -81,7 +84,7 @@ export default function ContactPage() {
               </li>
             </ol>
           </nav>
-          <h1 className="mt-4 text-balance text-3xl font-semibold tracking-[-0.04em] text-(--oh-strong) sm:text-4xl lg:text-5xl">
+          <h1 className="os-display mt-4 text-[28px] leading-[1.15] text-(--oh-strong) sm:text-[34px]">
             {HEADLINE.map((item, index) => (
               <Fragment key={item.id}>
                 <span className="oh-word-clip">
@@ -93,12 +96,12 @@ export default function ContactPage() {
               </Fragment>
             ))}
           </h1>
-          <p style={step(4)} className="oh-enter mt-4 text-pretty text-base text-(--oh-soft) sm:text-lg">
+          <p style={step(4)} className="oh-enter mt-3 text-pretty text-[15px] leading-[1.7] text-(--oh-soft)">
             Pick a topic, write a few lines, and we’ll reply by email.
           </p>
         </header>
 
-        <div className="mt-10 grid items-start gap-8 lg:mt-14 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-10">
+        <div className="mt-8 grid items-start gap-8 lg:mt-10 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-10">
           <div style={step(5)} className="oh-enter min-w-0">
             <ContactForm />
           </div>
@@ -107,5 +110,6 @@ export default function ContactPage() {
 
       </main>
     </div>
+    </>
   );
 }

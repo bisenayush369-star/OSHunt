@@ -67,7 +67,7 @@ function useStickyHeaderClearance() {
 
 function FieldError({ id, children }: { id: string; children: React.ReactNode }) {
   return (
-    <p id={id} className="flex items-start gap-1.5 text-sm text-destructive">
+    <p id={id} className="flex items-start gap-1.5 text-sm text-[var(--oh-danger)]">
       <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
       <span>{children}</span>
     </p>
@@ -93,7 +93,7 @@ function SentPanel({
       style={{ minHeight: holdHeight }}
       className="flex min-h-[22rem] flex-col items-start justify-center gap-5 p-5 sm:p-8"
     >
-      <span className="flex size-12 items-center justify-center rounded-full border border-primary/40 bg-primary/10 text-primary">
+      <span className="flex size-12 items-center justify-center rounded-[6px] border border-[#a8ff3e]/40 bg-[#a8ff3e]/10 text-[#a8ff3e]">
         <Check aria-hidden className="size-6" />
       </span>
       <div className="min-w-0 space-y-2">
@@ -104,16 +104,16 @@ function SentPanel({
         >
           Message sent
         </h3>
-        <p className="text-muted-foreground">
+        <p className="text-[var(--oh-soft)]">
           We usually reply within {CONTACT.replyTime}, to{" "}
-          <span className="font-medium text-foreground [overflow-wrap:anywhere]">{sentTo}</span>. If you don’t
+          <span className="font-medium text-[var(--oh-strong)] [overflow-wrap:anywhere]">{sentTo}</span>. If you don’t
           see it, check your spam folder.
         </p>
       </div>
       {reference && (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-[var(--oh-soft)]">
           Reference{" "}
-          <code className="ml-1 select-all rounded border bg-muted px-1.5 py-0.5 font-mono text-foreground">
+          <code className="ml-1 select-all rounded-[4px] border bg-[#101010] px-1.5 py-0.5 font-mono text-[var(--oh-strong)]">
             {reference}
           </code>
           . Quote it if you write to us again about this.
@@ -122,7 +122,7 @@ function SentPanel({
       <Button
         type="button"
         variant="outline"
-        className="h-11 cursor-pointer focus-visible:outline-hidden"
+        className="h-11 cursor-pointer rounded-[6px] border-[color:var(--oh-line-strong)] focus-visible:outline-hidden"
         onClick={onReset}
       >
         Send another message
@@ -145,7 +145,7 @@ function ErrorSummary({
       tabIndex={-1}
       role="alert"
       aria-labelledby="contact-error-title"
-      className="rounded-lg border border-destructive/50 bg-destructive/10 p-4 outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+      className="rounded-[6px] border border-[#ff5f56]/50 bg-[#ff5f56]/10 p-4 outline-hidden focus-visible:ring-2 focus-visible:ring-[#a8ff3e]"
     >
       <h3 id="contact-error-title" className="flex items-center gap-2 text-sm font-semibold text-[#efefef]">
         <CircleAlert aria-hidden className="size-4 shrink-0 text-[#ff5f56]" />
@@ -160,7 +160,7 @@ function ErrorSummary({
                 event.preventDefault();
                 document.getElementById(FIELD_ID[field])?.focus();
               }}
-              className="underline underline-offset-4 hover:text-foreground"
+              className="underline underline-offset-4 hover:text-[var(--oh-strong)]"
             >
               {text}
             </a>
@@ -190,8 +190,8 @@ function TopicPicker({ topic, onChange }: { topic: TopicValue; onChange: (value:
               />
               <span
                 className={cn(
-                  "inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm transition-colors duration-200 sm:min-h-10",
-                  "peer-focus-visible:outline-hidden peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background",
+                  "inline-flex min-h-11 items-center gap-2 rounded-[6px] border px-4 text-sm transition-colors duration-200 sm:min-h-10",
+                  "peer-focus-visible:outline-hidden peer-focus-visible:ring-2 peer-focus-visible:ring-[#a8ff3e] peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[#090909]",
                   checked
                     ? "border-[#a8ff3e]/50 bg-[#a8ff3e]/10 font-medium text-[#f5f5f5]"
                     : "text-[#7d7d7d] hover:border-white/15 hover:text-[#efefef]",
@@ -202,7 +202,7 @@ function TopicPicker({ topic, onChange }: { topic: TopicValue; onChange: (value:
                 ) : (
                   <span
                     aria-hidden
-                    className="size-2.5 rounded-full"
+                    className="size-2.5 rounded-[2px]"
                     style={{ backgroundColor: item.dot }}
                   />
                 )}
@@ -238,7 +238,7 @@ function NameField({
         required
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(error && `${FIELD_ID.name}-error`)}
-        className="h-11 focus-visible:outline-hidden"
+        className="oh-field h-11 focus-visible:outline-hidden"
       />
       {error && <FieldError id={`${FIELD_ID.name}-error`}>{error}</FieldError>}
     </div>
@@ -270,9 +270,9 @@ function EmailField({
         required
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy(`${FIELD_ID.email}-hint`, error && `${FIELD_ID.email}-error`)}
-        className="h-11 focus-visible:outline-hidden"
+        className="oh-field h-11 focus-visible:outline-hidden"
       />
-      <p id={`${FIELD_ID.email}-hint`} className="text-sm text-muted-foreground">
+      <p id={`${FIELD_ID.email}-hint`} className="text-sm text-[var(--oh-soft)]">
         Where we’ll reply.
       </p>
       {error && <FieldError id={`${FIELD_ID.email}-error`}>{error}</FieldError>}
@@ -311,7 +311,7 @@ function MessageField({
           `${FIELD_ID.message}-count`,
           error && `${FIELD_ID.message}-error`,
         )}
-        className="min-h-36 max-h-80 focus-visible:outline-hidden"
+        className="oh-field min-h-36 max-h-80 focus-visible:outline-hidden"
       />
       <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-4">
         {error && (
@@ -324,7 +324,7 @@ function MessageField({
           id={`${FIELD_ID.message}-count`}
           className={cn(
             "shrink-0 self-end font-mono text-xs tabular-nums sm:ml-auto sm:self-auto",
-            remaining < 0 ? "text-destructive" : "text-muted-foreground",
+            remaining < 0 ? "text-[var(--oh-danger)]" : "text-[var(--oh-soft)]",
           )}
         >
           {remaining < 0
@@ -372,9 +372,9 @@ function SendFailure({
   return (
     <div
       role="alert"
-      className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm"
+      className="flex items-start gap-3 rounded-[6px] border border-[#ff5f56]/40 bg-[#ff5f56]/10 p-3 text-sm"
     >
-      <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
+      <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-[var(--oh-danger)]" />
       <div className="min-w-0 space-y-1">
         <p>{message}</p>
         <a
@@ -392,7 +392,7 @@ function SendFailure({
 function NoScriptNotice() {
   return (
     <noscript>
-      <p className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm">
+      <p className="rounded-[6px] border border-[#ff5f56]/40 bg-[#ff5f56]/10 p-3 text-sm">
         Sending needs JavaScript. Email{" "}
         <a href={`mailto:${CONTACT.email}`} className="font-medium underline underline-offset-4">
           {CONTACT.email}
@@ -406,7 +406,7 @@ function NoScriptNotice() {
 function SubmitBar({ hydrated, sending }: { hydrated: boolean; sending: boolean }) {
   return (
     <div className="flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
-      <p className="text-sm text-muted-foreground">We only use your details to reply.</p>
+      <p className="text-sm text-[var(--oh-soft)]">We only use your details to reply.</p>
       {/* `disabled` until the page has hydrated: before that nothing is listening, and a native
           submit (Enter in a field, say) would reload the page and lose what was typed. It keeps its
           normal look (disabled:opacity-100) so it doesn't flash when React takes over. */}
@@ -415,7 +415,7 @@ function SubmitBar({ hydrated, sending }: { hydrated: boolean; sending: boolean 
         size="lg"
         disabled={!hydrated}
         aria-disabled={sending}
-        className="h-11 w-full cursor-pointer gap-2 focus-visible:outline-hidden disabled:opacity-100 sm:w-auto sm:min-w-44 aria-disabled:pointer-events-none aria-disabled:opacity-70"
+        className="h-11 w-full cursor-pointer gap-2 rounded-[6px] bg-[#a8ff3e] text-[#0b1403] hover:bg-[#bdff6b] focus-visible:outline-hidden disabled:opacity-100 sm:w-auto sm:min-w-44 aria-disabled:pointer-events-none aria-disabled:opacity-70"
       >
         {sending ? (
           <>
@@ -586,11 +586,11 @@ export function ContactForm() {
       ref={cardRef}
       id="contact-form"
       aria-labelledby="contact-form-title"
-      className="min-w-0 overflow-hidden rounded-xl border border-white/8 bg-[#090909] text-[#efefef]"
+      className="min-w-0 overflow-hidden rounded-[6px] border border-white/8 bg-[#090909] text-[#efefef]"
     >
       <div className="border-b border-white/8 px-5 py-4 sm:px-8">
         <div className="flex items-center justify-between gap-3">
-          <h2 id="contact-form-title" className="text-lg font-semibold tracking-[-0.03em] text-[#f5f5f5] sm:text-xl">
+          <h2 id="contact-form-title" className="text-[17px] font-semibold tracking-[-0.03em] text-[#f5f5f5]">
             Send a message
           </h2>
           <p aria-hidden="true" className="whitespace-nowrap font-mono text-xs text-[#7d7d7d]">

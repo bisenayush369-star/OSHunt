@@ -145,8 +145,8 @@ function FeatureList({ rows }: { rows: Row[] }) {
     <dl className="mt-4 divide-y divide-[color:var(--os-line)] border-y border-[color:var(--os-line)]">
       {rows.map((row) => (
         <div key={row.term} className="grid gap-1 py-3.5 sm:grid-cols-[150px_minmax(0,1fr)] sm:gap-6">
-          <dt className="text-[13px] font-semibold text-[var(--os-fg)]">{row.term}</dt>
-          <dd className="text-[13px] leading-[1.7] text-[var(--os-mut)]">{row.text}</dd>
+          <dt className="text-[13.5px] font-semibold text-[var(--os-fg)]">{row.term}</dt>
+          <dd className="text-[14px] leading-[1.65] text-[var(--os-mut)]">{row.text}</dd>
         </div>
       ))}
     </dl>
@@ -158,8 +158,8 @@ export default function FeaturesPage() {
     <>
       <Navbar />
       <style>{RISE_CSS}</style>
-      <main id="main" tabIndex={-1} className="os-sans min-h-dvh bg-[var(--os-bg)] pt-16 text-[var(--os-body)] focus:outline-none">
-        <div className="os-wrap max-w-[760px] pb-24 pt-12 sm:pt-16">
+      <main id="main" tabIndex={-1} className="os-sans min-h-dvh bg-[var(--os-bg)] text-[var(--os-body)] focus:outline-none">
+        <div className="os-wrap max-w-[760px] pb-24 pt-10 sm:pt-14">
           <header className="ft-rise" style={rise(0)}>
             <h1 className="os-display text-balance text-[28px] leading-[1.15] sm:text-[34px]">Features</h1>
             <p className="mt-4 max-w-[58ch] text-pretty text-[15px] leading-[1.7] text-[var(--os-mut)]">
@@ -193,11 +193,11 @@ export default function FeaturesPage() {
                     <h2 id={`${tool.id}-title`} className="text-[17px] font-semibold text-[var(--os-fg)]">
                       {name}
                     </h2>
-                    <p className="mt-1 text-[13px] leading-[1.7] text-[var(--os-mut)]">{tool.summary}</p>
+                    <p className="mt-1 text-[14px] leading-[1.65] text-[var(--os-mut)]">{tool.summary}</p>
                   </div>
                 </div>
                 <FeatureList rows={tool.rows} />
-                <p className="mt-3 max-w-[62ch] text-[13px] leading-[1.7] text-[var(--os-mut)]">
+                <p className="mt-3 max-w-[62ch] text-[14px] leading-[1.65] text-[var(--os-mut)]">
                   <span className="font-semibold text-[var(--os-fg)]">Good to know. </span>
                   {tool.note}
                 </p>
@@ -217,9 +217,9 @@ export default function FeaturesPage() {
               Across the tools
             </h2>
             <FeatureList rows={EVERYWHERE} />
-            <p className="mt-4 max-w-[62ch] text-[13px] leading-[1.7] text-[var(--os-mut)]">
+            <p className="mt-4 max-w-[62ch] text-[14px] leading-[1.65] text-[var(--os-mut)]">
               What OSHunt will not do is on the{" "}
-              <Link href="/about#limits" className="os-link os-focus rounded-sm">
+              <Link href="/about#ab-never" className="os-link os-focus rounded-sm">
                 About page
               </Link>
               , and the{" "}

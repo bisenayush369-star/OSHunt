@@ -186,7 +186,7 @@
 
 .oh-contact .oh-field {
   border: 1px solid var(--oh-field-edge);
-  border-radius: 0.5rem;
+  border-radius: 6px;
   background-color: var(--oh-field);
   color: var(--oh-text);
   caret-color: var(--oh-accent);
@@ -264,8 +264,7 @@
 
 .oh-contact .oh-word {
   display: inline-block;
-  transform: translateY(114%);
-  animation: oh-word 0.7s var(--oh-ease) forwards;
+  animation: oh-word 0.7s var(--oh-ease) both;
   animation-delay: calc(var(--i, 0) * 70ms + 70ms);
 }
 

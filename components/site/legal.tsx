@@ -37,7 +37,7 @@ export function Email() {
 
 interface LegalPageProps {
   title: string
-  /** Shown as written, for example "December 19, 2027". */
+  /** Shown as written, for example "December 19, 2026". */
   updated: string
   intro: ReactNode
   /** The short version: three to five plain sentences. */
@@ -64,11 +64,11 @@ export function LegalPage({ title, updated, intro, summary, sections, related }:
   return (
     <>
       <Navbar />
-      <main id="main" tabIndex={-1} className="os-sans min-h-dvh bg-[var(--os-bg)] pt-16 text-[var(--os-body)] focus:outline-none">
-        <div className="os-wrap max-w-[1080px] pb-24 pt-12 sm:pt-16">
+      <main id="main" tabIndex={-1} className="os-sans min-h-dvh bg-[var(--os-bg)] text-[var(--os-body)] focus:outline-none">
+        <div className="os-wrap max-w-[1080px] pb-24 pt-10 sm:pt-14">
           <header className="max-w-[720px]">
             <p className="text-[12px] font-medium uppercase tracking-[0.14em] text-[var(--os-ac)]">Legal</p>
-            <h1 className="os-display mt-3 text-balance text-[30px] leading-[1.12] sm:text-[40px]">{title}</h1>
+            <h1 className="os-display mt-3 text-balance text-[28px] leading-[1.15] sm:text-[34px]">{title}</h1>
             <p className="mt-3 text-[13px] text-[var(--os-mut)]">Last updated {updated}</p>
             <div className="mt-6 max-w-[62ch] space-y-3 text-[15px] leading-[1.7] text-[var(--os-mut)]">{intro}</div>
           </header>

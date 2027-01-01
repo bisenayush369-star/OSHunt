@@ -46,9 +46,9 @@ export function CopyButton({
         className={cn("focus-visible:outline-hidden", className)}
       >
         {state === "copied" ? (
-          <Check aria-hidden className="text-primary" />
+          <Check aria-hidden className="text-[#a8ff3e]" />
         ) : state === "failed" ? (
-          <CircleAlert aria-hidden className="text-destructive" />
+          <CircleAlert aria-hidden className="text-[var(--oh-danger)]" />
         ) : (
           <Copy aria-hidden />
         )}

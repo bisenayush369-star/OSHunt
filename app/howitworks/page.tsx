@@ -73,8 +73,8 @@ export default function HowItWorksPage() {
     <>
       <Navbar />
       <style>{RISE_CSS}</style>
-      <main id="main" tabIndex={-1} className="os-sans min-h-dvh bg-[var(--os-bg)] pt-16 text-[var(--os-body)] focus:outline-none">
-        <div className="os-wrap max-w-[760px] pb-24 pt-12 sm:pt-16">
+      <main id="main" tabIndex={-1} className="os-sans min-h-dvh bg-[var(--os-bg)] text-[var(--os-body)] focus:outline-none">
+        <div className="os-wrap max-w-[760px] pb-24 pt-10 sm:pt-14">
           <header className="hw-rise" style={rise(0)}>
             <h1 className="os-display text-balance text-[28px] leading-[1.15] sm:text-[34px]">How it works</h1>
             <p className="mt-4 max-w-[58ch] text-pretty text-[15px] leading-[1.7] text-[var(--os-mut)]">
@@ -93,7 +93,7 @@ export default function HowItWorksPage() {
                     href={tool.href}
                     className="os-focus group flex touch-manipulation items-center gap-4 px-3 py-3.5 transition-colors duration-150 [-webkit-tap-highlight-color:transparent] hover:bg-[var(--os-s1)] active:bg-[var(--os-s2)]"
                   >
-                    <span className="min-w-0 flex-1 text-[13px] leading-[1.6] text-[var(--os-body)]">{WHEN[tool.href] ?? tool.desc}</span>
+                    <span className="min-w-0 flex-1 text-[14px] leading-[1.6] text-[var(--os-body)]">{WHEN[tool.href] ?? tool.desc}</span>
                     <span className="inline-flex shrink-0 items-center gap-1.5 text-[13px] font-semibold text-[var(--os-fg)]">
                       {tool.label}
                       <ArrowRight aria-hidden="true" className="h-4 w-4 text-[var(--os-mut)] transition-transform duration-150 group-hover:translate-x-0.5" />
@@ -127,7 +127,7 @@ export default function HowItWorksPage() {
                         <span className="sr-only">{`Step ${i + 1}: `}</span>
                         {step.title}
                       </h3>
-                      <p className="mt-1 max-w-[62ch] text-pretty text-[13px] leading-[1.7] text-[var(--os-mut)]">{step.text}</p>
+                      <p className="mt-1 max-w-[62ch] text-pretty text-[14px] leading-[1.65] text-[var(--os-mut)]">{step.text}</p>
                       {step.links && (
                         <p className="mt-1 flex flex-wrap gap-x-5 text-[13px]">
                           {step.links.map((link) => (
@@ -158,7 +158,7 @@ export default function HowItWorksPage() {
                   >
                     <span className="min-w-0 flex-1">
                       <span className="block text-[14px] font-semibold text-[var(--os-fg)]">{item.label}</span>
-                      <span className="mt-0.5 block text-[13px] leading-[1.6] text-[var(--os-mut)]">{item.desc}</span>
+                      <span className="mt-0.5 block text-[13.5px] leading-[1.6] text-[var(--os-mut)]">{item.desc}</span>
                     </span>
                     <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-[var(--os-mut)] transition-transform duration-150 group-hover:translate-x-0.5" />
                   </Link>
@@ -171,12 +171,12 @@ export default function HowItWorksPage() {
             <h2 id="limits-title" className="text-[17px] font-semibold text-[var(--os-fg)]">
               Good to know
             </h2>
-            <div className="mt-3 max-w-[62ch] space-y-3 text-[13px] leading-[1.7] text-[var(--os-mut)]">
+            <div className="mt-3 max-w-[62ch] space-y-3 text-[14px] leading-[1.65] text-[var(--os-mut)]">
               <p>Free accounts get a daily allowance of GitHub reads and AI answers. It resets 24 hours after your first use, and the dashboard shows what is left.</p>
               <p>
-                Bounty amounts, merge odds and AI answers each have limits worth knowing. They are listed under{" "}
-                <Link href="/about#limits" className="os-link os-focus rounded-sm">
-                  what OSHunt will not do
+                Bounty amounts and merge odds have limits worth knowing.{" "}
+                <Link href="/about#ab-see" className="os-link os-focus rounded-sm">
+                  See where each one comes from
                 </Link>
                 .
               </p>

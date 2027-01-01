@@ -344,7 +344,7 @@ html:has(main.ab){--os-nav-w:1080px;--os-nav-pad:20px}
 
 .ab-sec{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;padding-block:clamp(36px,5vw,60px);border-top:1px solid var(--ab-line)}
 .ab-sec>*{min-width:0}
-.ab-sec h2{font-size:16px;line-height:1.4;letter-spacing:-.02em}
+.ab-sec h2{scroll-margin-top:calc(var(--os-nav,56px) + 16px);font-size:16px;line-height:1.4;letter-spacing:-.02em}
 .ab-note{max-width:52ch;margin-top:8px;font-size:13px;color:var(--ab-mut)}
 
 /* the example card and where its parts come from */
