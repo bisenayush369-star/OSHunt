@@ -211,15 +211,6 @@ function Logo({ name }: { name: string }) {
   );
 }
 
-/** Where the pane's button or your typing will take you. */
-function Path({ href }: { href: string }) {
-  return (
-    <p className="lp-path" title={href}>
-      Opens <code>{href}</code>
-    </p>
-  );
-}
-
 /* ------------------------------------------------------------------ the window: one pane per tool */
 
 function HuntPane() {
@@ -300,7 +291,6 @@ function HuntPane() {
           Show open issues
         </Link>
         <span className="lp-note">Searching needs a free account.</span>
-        <Path href={href} />
       </div>
     </>
   );
@@ -385,10 +375,6 @@ function LensePane() {
             <strong>{current.who}</strong> {current.text}
           </p>
         </div>
-      </div>
-
-      <div className="lp-foot">
-        <Path href={target ? `/gitlense?url=${target}` : "/gitlense"} />
       </div>
     </>
   );
@@ -975,8 +961,6 @@ html:has(.lp),body:has(.lp){overflow-x:clip}
 .lp-cols>div{min-width:0}
 .lp-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:18px;padding-top:14px;border-top:1px solid var(--lp-line)}
 .lp-note{font-size:12.5px;color:var(--lp-mut)}
-.lp-path{display:flex;gap:6px;min-width:0;max-width:100%;margin-left:auto;font:400 12px var(--lp-mono);color:var(--lp-mut);white-space:nowrap}
-.lp-path code{min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--lp-body)}
 
 /* controls */
 .lp-label{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:9px;font:500 12.5px var(--lp-sans);color:var(--lp-fg)}

@@ -67,8 +67,7 @@ export function LegalPage({ title, updated, intro, summary, sections, related }:
       <main id="main" tabIndex={-1} className="os-sans min-h-dvh bg-[var(--os-bg)] text-[var(--os-body)] focus:outline-none">
         <div className="os-wrap max-w-[1080px] pb-24 pt-10 sm:pt-14">
           <header className="max-w-[720px]">
-            <p className="text-[12px] font-medium uppercase tracking-[0.14em] text-[var(--os-ac)]">Legal</p>
-            <h1 className="os-display mt-3 text-balance text-[28px] leading-[1.15] sm:text-[34px]">{title}</h1>
+            <h1 className="os-display text-balance text-[28px] leading-[1.15] sm:text-[34px]">{title}</h1>
             <p className="mt-3 text-[13px] text-[var(--os-mut)]">Last updated {updated}</p>
             <div className="mt-6 max-w-[62ch] space-y-3 text-[15px] leading-[1.7] text-[var(--os-mut)]">{intro}</div>
           </header>

@@ -40,6 +40,17 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  // The old Netlify address forwards to the real one, so Google keeps one copy of the site instead of two.
+  async redirects() {
+    return [
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: 'oshunt.netlify.app' }],
+        destination: 'https://oshunt.in/:path*',
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [{ source: '/:path*', headers: [...SECURITY_HEADERS, CSP_REPORT_ONLY] }];
   },

@@ -97,7 +97,7 @@ const SECTIONS: LegalSection[] = [
       <>
         <ul>
           <li>
-            <strong>Netlify</strong> hosts the site and keeps server logs.
+            <strong>Cloudflare</strong> hosts the site and keeps server logs.
           </li>
           <li>
             <strong>A managed PostgreSQL database</strong> holds account data, bookmarks and usage records.
