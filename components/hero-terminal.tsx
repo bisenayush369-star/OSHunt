@@ -133,7 +133,7 @@ export default function HeroLiveTerminal({ username = "torvalds" }: HeroLiveTerm
   const [issuesMatched, setIssuesMatched] = useState(1842);
   const reducedMotion = useReducedMotion();
 
-  const timeouts = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const timeouts = useRef<number[]>([]);
 
   useEffect(() => {
     const controller = new AbortController();

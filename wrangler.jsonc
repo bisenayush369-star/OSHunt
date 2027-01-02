@@ -6,6 +6,13 @@
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "observability": { "enabled": true },
+  "vars": {
+    "CLIENT_IP_HEADER": "cf-connecting-ip",
+    "CONTACT_IP_HEADER": "cf-connecting-ip",
+    "AUTH_URL": "https://oshunt.in",
+    "NEXTAUTH_URL": "https://oshunt.in",
+    "GITHUB_CONNECT_REDIRECT_URI": "https://oshunt.in/api/auth/callback/github"
+  },
   // Settings typed into the Cloudflare dashboard (such as DATABASE_URL) are not erased by a new deploy.
   "keep_vars": true
 }

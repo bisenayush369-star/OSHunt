@@ -548,7 +548,7 @@ a.dc-btn{text-decoration:none}
 }
 .dc-hero[data-compact]{gap:12px;padding-top:20px;padding-bottom:16px;grid-template-areas:"head" "prompt"}
 .dc-hero[data-compact] :is(.dc-steps,.os-lede){display:none}
-.dc-hero[data-compact] h1{max-width:none;margin-top:8px;font-size:clamp(20px,1.8vw,22px)}
+.dc-hero[data-compact] h1{max-width:none;font-size:clamp(20px,1.8vw,22px)}
 .dc-hero[data-compact] h1>span{display:inline}
 @media (min-width:1024px){.dc-hero[data-compact]{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "prompt"}}
 
@@ -1816,13 +1816,7 @@ function Hero({ compact, prompt }: { compact: boolean; prompt: ReactNode }) {
   return (
     <header className="dc-hero" data-compact={compact ? "" : undefined}>
       <div className="dc-hero-head">
-        <p className="os-eyebrow m-0">
-          <span className="dc-sl" aria-hidden="true">
-            //
-          </span>
-          <span className="text-[var(--dc-ac)]">discovery</span>
-        </p>
-        <h1 className="os-display dc-h1 mt-3">
+        <h1 className="os-display dc-h1 mt-0">
           <span className="block">Find a repo by</span>{" "}
           <span className="block">
             <span className="text-[var(--dc-ac)]">describing</span> it.

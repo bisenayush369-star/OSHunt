@@ -410,6 +410,8 @@ const REPO_PATTERN = /^[A-Za-z0-9._-]{1,100}\/[A-Za-z0-9._-]{1,100}$/
 // Colour: the same neutral blacks as every other page, with one amber accent. No green anywhere on this page.
 const TR_CSS = `
 html{scrollbar-color:rgba(141,141,141,.32) transparent}
+/* Keep the shared footer above this page's isolated, fixed backdrop. */
+.tr-root + footer{position:relative;z-index:1}
 .tr-root{--tr-bg:var(--os-bg,#090909);--tr-s1:var(--os-s1,#101010);--tr-s2:var(--os-s2,#171717);--tr-s3:var(--os-s3,#202020);
   --tr-line:var(--os-line,#1d1d1d);--tr-line2:var(--os-line2,#2b2b2b);--tr-line3:var(--os-line3,#4d4d4d);--tr-edge:#6e7681;
   --tr-fg:#efefef;--tr-mut:#a1abb6;--tr-dim:#8d8d8d;--tr-ac:#e3b341;--tr-ac-ink:#1a1203;

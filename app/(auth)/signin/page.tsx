@@ -156,7 +156,7 @@ function openProviderInNewTab(provider: ProviderId, csrfToken: string, returnTo:
 
 // Controls are 38px for mouse/trackpad and 44px on touch screens (comfortable tap target).
 // The `!` makes the touch sizes win over whatever defaults the shadcn components ship with.
-const control = "h-[38px] w-full rounded-[10px] [@media(pointer:coarse)]:!h-11"
+const control = "h-[38px] w-full rounded-[6px] [@media(pointer:coarse)]:!h-11"
 
 const labelClass = "text-[13px] font-medium leading-none text-[#a3a3a3]"
 const linkClass =
@@ -250,7 +250,7 @@ const Reticle = ({ spinning, className }: { spinning: boolean; className?: strin
 )
 
 const Heading = ({ title, subtitle }: { title: string; subtitle: string }) => (
-  <h1 className="text-center text-[24px] font-semibold leading-[30px] tracking-[-0.02em] text-white [text-wrap:balance]">
+  <h1 className="text-center min-[360px]:-mx-6 text-[24px] font-semibold leading-[30px] tracking-[-0.02em] text-white [text-wrap:balance]">
     {title}
     <span className="block text-[#8a8a8a]">{subtitle}</span>
   </h1>
@@ -262,7 +262,7 @@ const Stepper = ({ step }: { step: 1 | 2 }) => (
       <div key={s} className="flex items-center">
         <span
           className={cn(
-            "flex size-6 items-center justify-center rounded-full text-[12px] font-semibold transition-colors duration-300",
+            "flex size-6 items-center justify-center rounded-[4px] text-[12px] font-semibold transition-colors duration-300",
             step >= s ? "bg-[#a8ff3e] text-[#0a0a0a]" : "border border-[#2a2a2a] bg-[#1a1a1a] text-[#8a8a8a]"
           )}
         >
@@ -300,7 +300,7 @@ function PasswordStrength({ password, score, results }: { password: string; scor
           {RULES.map((r, i) => (
             <span
               key={r.id}
-              className={cn("h-1 flex-1 rounded-full transition-colors duration-300", i < score ? STRENGTH[score] : "bg-[#262626]")}
+              className={cn("h-1 flex-1 rounded-[1px] transition-colors duration-300", i < score ? STRENGTH[score] : "bg-[#262626]")}
             />
           ))}
         </div>
@@ -317,7 +317,7 @@ function PasswordStrength({ password, score, results }: { password: string; scor
                 <Check className="size-3.5 shrink-0 text-[#a8ff3e]" strokeWidth={3} />
               ) : (
                 <span className="grid size-3.5 shrink-0 place-items-center">
-                  <span className="size-1 rounded-full bg-[#4a4a4a]" />
+                  <span className="size-1 rounded-[1px] bg-[#4a4a4a]" />
                 </span>
               )}
               {r.label}
@@ -406,7 +406,7 @@ function StepOneForm({
                   disabled={busy !== null}
                   className={cn(inputClass, "pr-10 [@media(pointer:coarse)]:pr-11")}
                 />
-                <button type="button" onClick={onTogglePassword} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} className="absolute inset-y-0 right-0 flex w-10 cursor-pointer items-center justify-center rounded-r-[10px] text-[#8a8a8a] transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#a8ff3e]/50 [@media(pointer:coarse)]:w-11">
+                <button type="button" onClick={onTogglePassword} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} className="absolute inset-y-0 right-0 flex w-10 cursor-pointer items-center justify-center rounded-r-[6px] text-[#8a8a8a] transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#a8ff3e]/50 [@media(pointer:coarse)]:w-11">
                   {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                 </button>
               </div>
@@ -475,7 +475,7 @@ function StepTwoForm({
 
       <m.div variants={rise} className="mt-8 flex flex-col gap-2.5">
         <p id="use-case-label" className="text-[13px] font-medium leading-none text-[#d4d4d4]">What&apos;ll you use OSHunt for?</p>
-        <RadioGroup value={useCase} onValueChange={(v) => onUseCaseChange(v as UseCase)} aria-labelledby="use-case-label" className="gap-0 overflow-hidden rounded-[10px] border border-[#262626]">
+        <RadioGroup value={useCase} onValueChange={(v) => onUseCaseChange(v as UseCase)} aria-labelledby="use-case-label" className="gap-0 overflow-hidden rounded-[6px] border border-[#262626]">
           {USE_CASES.map((opt, i) => {
             const id = `use-case-${i}`
             const selected = useCase === opt
@@ -712,7 +712,7 @@ export default function SignupPage() {
   return (
     <div
       className={cn(
-        "os-mono",
+        "os-sans",
         "relative isolate flex min-h-dvh flex-col items-center justify-center overflow-x-clip px-4 pb-[calc(2.5rem+env(safe-area-inset-bottom))] pt-[calc(2.5rem+env(safe-area-inset-top))] text-white antialiased"
       )}
       style={{ backgroundColor: "#090909", colorScheme: "dark" }}

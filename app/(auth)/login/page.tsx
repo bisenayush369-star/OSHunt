@@ -140,7 +140,7 @@ const canAutoFocus = () => typeof window !== "undefined" && window.matchMedia("(
 
 // Controls are 38px for mouse/trackpad and 44px on touch screens (comfortable tap target).
 // The `!` makes the touch sizes win over whatever defaults the shadcn components ship with.
-const control = "h-[38px] w-full rounded-[10px] [@media(pointer:coarse)]:!h-11"
+const control = "h-[38px] w-full rounded-[6px] [@media(pointer:coarse)]:!h-11"
 
 const labelClass = "text-[13px] font-medium leading-none text-[#a3a3a3]"
 const linkClass =
@@ -235,7 +235,7 @@ const Reticle = ({ spinning, className }: { spinning: boolean; className?: strin
 )
 
 const Heading = ({ title, subtitle }: { title: string; subtitle: string }) => (
-  <h1 className="text-center text-[24px] font-semibold leading-[30px] tracking-[-0.02em] text-white [text-wrap:balance]">
+  <h1 className="text-center min-[360px]:-mx-6 text-[24px] font-semibold leading-[30px] tracking-[-0.02em] text-white [text-wrap:balance]">
     {title}
     <span className="block text-[#8a8a8a]">{subtitle}</span>
   </h1>
@@ -248,7 +248,7 @@ const VisibilityToggle = ({ shown, onToggle }: { shown: boolean; onToggle: () =>
     onClick={onToggle}
     aria-label={shown ? "Hide password" : "Show password"}
     aria-pressed={shown}
-    className="absolute inset-y-0 right-0 flex w-10 cursor-pointer items-center justify-center rounded-r-[10px] text-[#8a8a8a] transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#a8ff3e]/50 [@media(pointer:coarse)]:w-11"
+    className="absolute inset-y-0 right-0 flex w-10 cursor-pointer items-center justify-center rounded-r-[6px] text-[#8a8a8a] transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#a8ff3e]/50 [@media(pointer:coarse)]:w-11"
   >
     {shown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
   </button>
@@ -271,7 +271,7 @@ function Banners({ error, notice }: { error: string | null; notice: string | nul
           >
             <div
               role="status"
-              className="mt-6 flex items-start gap-2.5 rounded-[10px] border border-[#a8ff3e]/25 bg-[#a8ff3e]/[0.06] px-3 py-2.5 text-[13px] leading-snug text-[#d6ffa3]"
+              className="mt-6 flex items-start gap-2.5 rounded-[6px] border border-[#a8ff3e]/25 bg-[#a8ff3e]/[0.06] px-3 py-2.5 text-[13px] leading-snug text-[#d6ffa3]"
             >
               <Check aria-hidden className="mt-px size-4 shrink-0 text-[#a8ff3e]" />
               <p>{notice}</p>
@@ -441,7 +441,6 @@ function SignInPanel({
 }
 
 type ResetPasswordPanelProps = {
-  callbackUrl: string
   formError: string | null
   resetStatus: string | null
   resetStep: "request" | "verify"
@@ -886,7 +885,7 @@ export default function LoginPage() {
   return (
     <div
       className={cn(
-        "os-mono",
+        "os-sans",
         "relative isolate flex min-h-dvh flex-col items-center justify-center overflow-x-clip px-4 pb-[calc(2.5rem+env(safe-area-inset-bottom))] pt-[calc(2.5rem+env(safe-area-inset-top))] text-white antialiased"
       )}
       style={{ backgroundColor: "#090909", colorScheme: "dark" }}

@@ -82,7 +82,7 @@ const LoadingAuthState = ({ label }: { label: string }) => (
 export function RequireAuth({
   children,
   fallback,
-  redirectTo = "/login",
+  redirectTo = "/signin",
 }: {
   children: ReactNode
   fallback?: ReactNode

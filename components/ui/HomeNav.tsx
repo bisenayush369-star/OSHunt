@@ -11,6 +11,7 @@ import { ACCOUNT_LINKS, NAV_LINKS, SUPPORT_LINK, isActive, type NavItem } from "
 import { NAV_ICONS } from "@/components/site/icons"
 import { SiteFonts } from "@/components/site/fonts"
 import { BrandLockup } from "@/components/site/mark"
+import { MobileAccountCard } from "@/components/ui/MobileAccountCard"
 import { CommandPalette } from "@/components/site/palette"
 import type { Me } from "@/components/site/session"
 import { getDisplayInitials } from "@/components/lib/profile"
@@ -277,19 +278,13 @@ function MobileSheet({ pathname, me, onClose, onSignOut }: { pathname: Pathname;
           <MenuRow item={SUPPORT_LINK} active={isActive(pathname, SUPPORT_LINK.href)} onNavigate={onClose} />
         </div>
         {me === undefined ? null : me ? (
-          <div className="os-nav-card">
-            <div className="os-nav-card-who">
-              <Avatar me={me} size={36} />
-              <div className="os-nav-txt">
-                <p className="os-nav-name">{me.name || "Your account"}</p>
-                {me.email ? <p className="os-nav-mail">{me.email}</p> : null}
-              </div>
-            </div>
-            <button type="button" onClick={onSignOut} className="os-nav-btn os-nav-btn--line os-nav-btn--md">
-              <LogOut aria-hidden="true" />
-              Sign out
-            </button>
-          </div>
+          <MobileAccountCard
+            variant="home"
+            avatar={<Avatar me={me} size={36} />}
+            name={me.name || "Your account"}
+            email={me.email}
+            onSignOut={onSignOut}
+          />
         ) : (
           <div className="os-nav-pair">
             <Link href="/login" className="os-nav-btn os-nav-btn--line os-nav-btn--md">

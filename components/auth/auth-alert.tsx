@@ -28,7 +28,7 @@ export function AuthAlert({
           <Alert
             id={id}
             variant="destructive"
-            className="rounded-[10px] border-red-500/25 bg-red-500/[0.07] px-3 py-2.5 text-red-200 *:data-[slot=alert-description]:text-red-200/90 [&>svg]:text-red-300"
+            className="rounded-[6px] border-red-500/25 bg-red-500/[0.07] px-3 py-2.5 text-red-200 *:data-[slot=alert-description]:text-red-200/90 [&>svg]:text-red-300"
           >
             <TriangleAlert className="size-4" />
             <AlertDescription className="text-[13px] leading-snug text-red-200/90">{error}</AlertDescription>

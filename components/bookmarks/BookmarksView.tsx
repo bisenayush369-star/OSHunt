@@ -57,7 +57,7 @@ const SOURCES: readonly ("all" | SavedFrom)[] = ["all", "discovery", "trending"]
 const SOURCE_LABEL: Record<"all" | SavedFrom, string> = { all: "All", ...FROM_LABEL }
 const TAB_LABEL: Record<BookmarkTab, string> = { repos: "Repos", issues: "Issues" }
 const FIELD =
-  "h-9 rounded-[6px] border border-[var(--os-line2)] bg-[var(--os-inset)] px-3 font-mono text-[13px] text-[var(--os-fg)] placeholder:text-[var(--os-mut)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--os-ac)]"
+  "h-9 rounded-[6px] border border-[var(--os-line2)] bg-[var(--os-inset)] px-3 font-mono text-[16px] sm:text-[13px] text-[var(--os-fg)] placeholder:text-[var(--os-mut)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--os-ac)]"
 
 interface Props {
   initialTab: BookmarkTab
@@ -236,7 +236,7 @@ export function BookmarksView({ initialTab, initialQuery, initialSort }: Props) 
   return (
     <>
       <Navbar />
-      <main id="main" tabIndex={-1} className="os-sans min-h-dvh bg-[var(--os-bg)] pt-16 text-[var(--os-body)] focus:outline-none">
+      <main id="main" tabIndex={-1} className="os-sans min-h-dvh bg-[var(--os-bg)] text-[var(--os-body)] focus:outline-none">
         <div className="os-wrap max-w-[1040px] pb-24 pt-10 sm:pt-14">
           <BookmarksHeader ready={bm.ready} count={bm.count} limit={bm.limit} />
           {bm.unauthenticated ? (
@@ -324,8 +324,8 @@ function BookmarksHeader({ ready, count, limit }: { ready: boolean; count: numbe
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div>
-        <h1 className="os-display mt-2 text-[26px] leading-[1.15]">Saved for later</h1>
-        <p className="mt-2 max-w-[62ch] text-[13px] leading-[1.7] text-[var(--os-mut)]">
+        <h1 className="os-display text-[28px] leading-[1.15] sm:text-[34px]">Saved for later</h1>
+        <p className="mt-3 max-w-[62ch] text-[14.5px] leading-[1.65] text-[var(--os-mut)]">
           Repos and issues you saved. Open a repo for its full details and the steps to get it running, or an issue for its briefing, without searching again.
         </p>
       </div>
@@ -338,7 +338,7 @@ function BookmarksSignInState() {
   return (
     <div className="os-card mt-8 p-6 sm:p-8">
       <h2 className="text-[16px] font-bold text-[var(--os-fg)]">Sign in to see your bookmarks</h2>
-      <p className="mt-2 max-w-[52ch] text-[13px] leading-[1.7] text-[var(--os-mut)]">Bookmarks belong to your account, so there is nothing to show until you are signed in.</p>
+      <p className="mt-2 max-w-[52ch] text-[14px] leading-[1.65] text-[var(--os-mut)]">Bookmarks belong to your account, so there is nothing to show until you are signed in.</p>
       <div className="mt-5 flex flex-wrap gap-2">
         <Link href={`${BOOKMARK_ROUTES.signIn}?callbackUrl=%2Fbookmarks`} className="os-btn os-btn-primary">
           Sign in
@@ -392,7 +392,7 @@ function BookmarkToolbar({
           </button>
         ))}
       </div>
-      <label className="relative min-w-[200px] flex-1 sm:max-w-[360px]">
+      <label className="relative w-full sm:w-auto sm:min-w-[200px] sm:max-w-[360px] sm:flex-1">
         <span className="sr-only">Search your bookmarks</span>
         <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--os-mut)]" />
         <input
@@ -404,44 +404,42 @@ function BookmarkToolbar({
           className={`${FIELD} w-full pl-9`}
         />
       </label>
-      <label className="flex items-center gap-2 text-[12px] text-[var(--os-mut)]">
+      <div ref={sortRef} className="flex items-center gap-2 text-[12px] text-[var(--os-mut)]">
         <span>Sort</span>
-        <div ref={sortRef} className="flex items-center gap-2 text-[12px] text-[var(--os-mut)]">
-          <span>Sort</span>
-          <div className="relative">
-            <button
-              type="button"
-              aria-haspopup="listbox"
-              aria-expanded={sortOpen}
-              onClick={onToggleSort}
-              className={`${FIELD} flex h-9 min-w-[150px] items-center justify-between gap-3 px-3 text-left text-[var(--os-fg)]`}
+        <div className="relative">
+          <button
+            type="button"
+            aria-haspopup="listbox"
+            aria-expanded={sortOpen}
+            aria-label={`Sort bookmarks. Current: ${SORT_LABELS[sort]}`}
+            onClick={onToggleSort}
+            className={`${FIELD} flex h-9 min-w-[150px] items-center justify-between gap-3 px-3 text-left text-[var(--os-fg)]`}
+          >
+            <span>{SORT_LABELS[sort]}</span>
+            <ChevronDown aria-hidden="true" className={`size-3.5 shrink-0 text-[var(--os-mut)] transition-transform ${sortOpen ? "rotate-180" : ""}`} />
+          </button>
+          {sortOpen ? (
+            <div
+              role="listbox"
+              aria-label="Sort bookmarks"
+              className="absolute right-0 top-full z-20 mt-1.5 w-[180px] rounded-md border border-[var(--os-line2)] bg-[var(--os-s1)] p-1.5 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.85)]"
             >
-              <span>{SORT_LABELS[sort]}</span>
-              <ChevronDown aria-hidden="true" className={`size-3.5 shrink-0 text-[var(--os-mut)] transition-transform ${sortOpen ? "rotate-180" : ""}`} />
-            </button>
-            {sortOpen ? (
-              <div
-                role="listbox"
-                aria-label="Sort bookmarks"
-                className="absolute right-0 top-full z-20 mt-1.5 w-[180px] rounded-md border border-[var(--os-line2)] bg-[var(--os-s1)] p-1.5 shadow-[0_16px_40px_-12px_rgba(0,0,0,0.85)]"
-              >
-                {BOOKMARK_SORTS.map(name => (
-                  <button
-                    key={name}
-                    type="button"
-                    role="option"
-                    aria-selected={sort === name}
-                    onClick={() => onChooseSort(name)}
-                    className={`os-focus flex h-9 w-full items-center rounded-[4px] px-3 text-left font-mono text-[12.5px] transition-colors ${sort === name ? "bg-[var(--os-s3)] text-[var(--os-fg)]" : "text-[var(--os-body)] hover:bg-[var(--os-s2)] hover:text-[var(--os-fg)]"}`}
-                  >
-                    {SORT_LABELS[name]}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
+              {BOOKMARK_SORTS.map(name => (
+                <button
+                  key={name}
+                  type="button"
+                  role="option"
+                  aria-selected={sort === name}
+                  onClick={() => onChooseSort(name)}
+                  className={`os-focus flex h-9 w-full items-center rounded-[4px] px-3 text-left font-mono text-[12.5px] transition-colors ${sort === name ? "bg-[var(--os-s3)] text-[var(--os-fg)]" : "text-[var(--os-body)] hover:bg-[var(--os-s2)] hover:text-[var(--os-fg)]"}`}
+                >
+                  {SORT_LABELS[name]}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
-      </label>
+      </div>
       {hasSources ? (
         <div className="os-seg" role="group" aria-label="Found in">
           {SOURCES.map(name => (
@@ -481,7 +479,7 @@ function BookmarkResultsSummary({
   return (
     <p ref={resultsRef} tabIndex={-1} aria-live="polite" className="os-mono mt-5 text-[12px] text-[var(--os-mut)] focus:outline-none">
       {ready ? (filtered ? `${shownCount} of ${totalCount} ${tab} match` : plural(totalCount, tab === "repos" ? "repo" : "issue")) : " "}
-      {notice ? <span className="ml-3 text-[var(--os-ac]">{notice}</span> : null}
+      {notice ? <span className="ml-3 text-[var(--os-ac)]">{notice}</span> : null}
     </p>
   )
 }
@@ -490,7 +488,7 @@ function LegacyBookmarksNotice({ count, onImport, onDismiss }: { count: number; 
   if (count === 0) return null
   return (
     <div className="os-card mt-3 flex flex-wrap items-center justify-between gap-3 p-4">
-      <p className="text-[13px] text-[var(--os-body)]">Your old bookmark list has {plural(count, "item")} that are not saved here yet.</p>
+      <p className="text-[14px] text-[var(--os-body)]">Your old bookmark list has {plural(count, "item")} that are not saved here yet.</p>
       <div className="flex gap-2">
         <button type="button" className="os-btn os-btn-primary os-btn-sm" onClick={onImport}>Import them</button>
         <button type="button" className="os-btn os-btn-line os-btn-sm" onClick={onDismiss}>Not now</button>
@@ -503,7 +501,7 @@ function BookmarkRefreshNotice({ show, onRetry }: { show: boolean; onRetry: () =
   if (!show) return null
   return (
     <div className="os-card mt-3 flex flex-wrap items-center justify-between gap-3 p-4" role="alert">
-      <p className="text-[13px] text-[var(--os-body)]">The list could not be refreshed. What you see is the last copy that loaded.</p>
+      <p className="text-[14px] text-[var(--os-body)]">The list could not be refreshed. What you see is the last copy that loaded.</p>
       <button type="button" className="os-btn os-btn-line os-btn-sm" onClick={onRetry}>
         <RefreshCw aria-hidden="true" />
         Try again
@@ -539,7 +537,7 @@ function BookmarkLoadingResults() {
 function BookmarkLoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <div className="os-card mt-3 flex flex-wrap items-center justify-between gap-3 p-5" role="alert">
-      <p className="text-[13px] text-[var(--os-body)]">{message} Nothing was changed.</p>
+      <p className="text-[14px] text-[var(--os-body)]">{message} Nothing was changed.</p>
       <button type="button" className="os-btn os-btn-line os-btn-sm" onClick={onRetry}>
         <RefreshCw aria-hidden="true" />
         Try again
@@ -551,7 +549,7 @@ function BookmarkLoadError({ message, onRetry }: { message: string; onRetry: () 
 function BookmarkNoMatches({ tab, query, onClearFilters }: { tab: BookmarkTab; query: string; onClearFilters: () => void }) {
   return (
     <div className="os-card mt-3 p-6">
-      <p className="text-[14px] text-[var(--os-fg]">No {tab === "repos" ? "repo" : "issue"} matches{query ? ` "${query}"` : " this filter"}.</p>
+      <p className="text-[14px] text-[var(--os-fg)]">No {tab === "repos" ? "repo" : "issue"} matches{query ? ` "${query}"` : " this filter"}.</p>
       <button type="button" className="os-btn os-btn-line os-btn-sm mt-4" onClick={onClearFilters}>
         Clear search and filters
       </button>
@@ -648,7 +646,7 @@ function BookmarkManagement({
   return (
     <section aria-label="Manage bookmarks" className="mt-10 border-t border-[var(--os-line)] pt-5">
       {itemCount > 0 ? (
-        <p className="text-[12px] leading-[1.7] text-[var(--os-mut)]">
+        <p className="text-[13.5px] leading-[1.65] text-[var(--os-mut)]">
           Rows show what was saved, so looking at them costs nothing. Opening a repo loads fresh details and uses 1 GitHub read; a briefing uses 1 GitHub read and 1 AI answer.
         </p>
       ) : null}
@@ -689,7 +687,7 @@ function EmptyState({ tab }: { tab: BookmarkTab }) {
   return (
     <div className="os-card mt-3 p-6 sm:p-8">
       <h2 className="text-[16px] font-bold text-[var(--os-fg)]">{tab === "repos" ? "No repos saved yet" : "No issues saved yet"}</h2>
-      <p className="mt-2 max-w-[56ch] text-[13px] leading-[1.7] text-[var(--os-mut)]">
+      <p className="mt-2 max-w-[56ch] text-[14px] leading-[1.65] text-[var(--os-mut)]">
         {tab === "repos"
           ? "Use the bookmark button on a repo in Discovery or Trending. It shows up here with its details, and you can add a note on what you plan to use it for."
           : "Use the bookmark button on an issue in Hunt. It shows up here, and one click opens its briefing in GitLense."}
@@ -728,7 +726,7 @@ function RepoRowIdentity({ facts, details, lead }: { facts: RepoFacts; details: 
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
         <h2 className="min-w-0 break-words font-mono text-[15px] font-semibold leading-snug text-[var(--os-fg)]">
           {details ? (
-            <Link href={details} prefetch={false} className="-my-1 inline-block py-1 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--os-ac]">
+            <Link href={details} prefetch={false} className="-my-1 inline-block py-1 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-[var(--os-ac)]">
               {facts.fullName}
             </Link>
           ) : (
@@ -739,9 +737,9 @@ function RepoRowIdentity({ facts, details, lead }: { facts: RepoFacts; details: 
         {facts.archived ? <span className="os-tag">archived</span> : null}
       </div>
       {lead ? (
-        <p className="mt-1.5 line-clamp-2 text-[13px] leading-[1.65] text-[var(--os-body)]">{lead}</p>
+        <p className="mt-1.5 line-clamp-2 text-[14px] leading-[1.6] text-[var(--os-body)]">{lead}</p>
       ) : (
-        <p className="mt-1.5 text-[13px] leading-[1.65] text-[var(--os-mut)]">Saved before its details were kept. Open it to load them.</p>
+        <p className="mt-1.5 text-[14px] leading-[1.6] text-[var(--os-mut)]">Saved before its details were kept. Open it to load them.</p>
       )}
     </>
   )
@@ -824,7 +822,7 @@ function RepoRowActions({ record, facts, details, onRemove }: {
 function RepoRow({ record, steps, onRemove, saveNote }: RowProps & { steps: GuideProgress | undefined }) {
   const facts = useMemo(() => describeRepo(record), [record])
   const details = detailsHref(facts.fullName)
-  const lead = facts.blurb?.tagline || facts.description
+  const lead = facts.blurb?.tagline || facts.description || undefined
   const stepTotal = steps?.total ?? 0
   const stepsDone = steps ? Math.min(steps.done.length, stepTotal) : 0
 
@@ -877,7 +875,7 @@ function IssueRow({ record, onRemove, saveNote }: RowProps) {
           {issue.createdAt ? <span>opened {relativeTime(issue.createdAt)}</span> : null}
         </p>
         {labels.length > 0 ? <p className="os-mono mt-2 break-words text-[12px] leading-[1.7] text-[var(--os-mut)]">{labels.join("  /  ")}</p> : null}
-        {body ? <p className="mt-2 line-clamp-2 text-[13px] leading-[1.65] text-[var(--os-body)]">{body}</p> : null}
+        {body ? <p className="mt-2 line-clamp-2 text-[14px] leading-[1.6] text-[var(--os-body)]">{body}</p> : null}
 
         <NoteField record={record} saveNote={saveNote} />
 
@@ -953,7 +951,7 @@ function BlurbDetails({ blurb }: { blurb: NonNullable<RepoFacts["blurb"]> }) {
         <ChevronRight aria-hidden="true" className="size-3.5 transition-transform group-open:rotate-90" />
         What it does and who it suits
       </summary>
-      <div className="mt-3 space-y-3 border-l border-[var(--os-line2)] pl-4 text-[13px] leading-[1.65] text-[var(--os-body)]">
+      <div className="mt-3 space-y-3 border-l border-[var(--os-line2)] pl-4 text-[14px] leading-[1.6] text-[var(--os-body)]">
         {blurb.whatItDoes ? <p>{blurb.whatItDoes}</p> : null}
         {blurb.whyDevsLoveIt.length > 0 ? (
           <ul className="list-disc space-y-1 pl-5">
@@ -1044,7 +1042,7 @@ function NoteField({ record, saveNote }: { record: BookmarkRecord; saveNote: Row
         maxLength={NOTE_MAX}
         rows={2}
         placeholder="e.g. auth for the invoicing app"
-        className="mt-1.5 w-full resize-y rounded-[6px] border border-[var(--os-line2)] bg-[var(--os-inset)] px-3 py-2 font-mono text-[13px] leading-[1.6] text-[var(--os-fg)] placeholder:text-[var(--os-mut)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--os-ac)]"
+        className="mt-1.5 w-full resize-y rounded-[6px] border border-[var(--os-line2)] bg-[var(--os-inset)] px-3 py-2 font-mono text-[16px] sm:text-[13px] leading-[1.6] text-[var(--os-fg)] placeholder:text-[var(--os-mut)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--os-ac)]"
       />
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <button type="submit" className="os-btn os-btn-primary os-btn-sm" disabled={busy}>

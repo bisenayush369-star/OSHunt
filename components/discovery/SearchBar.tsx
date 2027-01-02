@@ -193,7 +193,7 @@ function searchInputAccessibility({ enabled, showPanel, hasItems, listId, active
     role: enabled ? "combobox" : undefined,
     "aria-expanded": enabled ? showPanel && hasItems : undefined,
     "aria-controls": enabled && showPanel && hasItems ? listId : undefined,
-    "aria-autocomplete": enabled ? "list" : undefined,
+    "aria-autocomplete": enabled ? ("list" as const) : undefined,
     "aria-activedescendant": showPanel && hasItems && active >= 0 ? `${listId}-opt-${active}` : undefined,
   };
 }
